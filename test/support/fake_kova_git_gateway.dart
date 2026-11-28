@@ -7,7 +7,10 @@
 // check, 202 with the queued maintenance entry), the kovapilot master
 // device restart (`restartEnabled` in status, POST /v1/device/restart -> 202
 // or 403 restart_blocked; null [FakeKovaGitGateway.restartEnabled] is a
-// gateway without it), and the loopback-only 403.
+// gateway without it), the kovapilot master-jh pull at any vehicle state
+// (`pullEnabled` in status; a switch to the installed branch is applied when
+// it is on; null [FakeKovaGitGateway.pullEnabled] is a gateway without it),
+// and the loopback-only 403.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -194,6 +197,10 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   /// gateway).
   String? mutationBlock;
 
+  /// The comma takes a pull of the installed branch at any vehicle state
+  /// (registered phone, updater idle). Null: a kovapilot without it.
+  bool? pullEnabled;
+
   /// The comma takes a restart (registered phone, at any time since
   /// 2026-11-27). Null: a kovapilot without the restart API (no field, 404).
   bool? restartEnabled;
@@ -214,6 +221,17 @@ class FakeKovaGitGateway implements KovaParamsTransport {
       const {'queued', 'staged'}.contains(maintenance!['phase']);
 
   bool get _mutationEnabled => applyEnabled && !pending;
+
+  bool? get _pullEnabled =>
+      pullEnabled == null ? null : pullEnabled! && !pending;
+
+  bool _isPull(Object? operation, Object? branchName) =>
+      operation == 'switch' && branch != null && branchName == branch;
+
+  bool _enabledFor(Object? operation, Object? branchName) =>
+      _pullEnabled != null && _isPull(operation, branchName)
+      ? _pullEnabled!
+      : _mutationEnabled;
 
   Map<String, Object?>? _describe() {
     final m = maintenance;
@@ -327,6 +345,7 @@ class FakeKovaGitGateway implements KovaParamsTransport {
       'mutationBlock': mutationBlock ?? 'parkedOrUpdaterBusy',
     'maintenance': ?_describe(),
     'restartEnabled': ?restartEnabled,
+    'pullEnabled': ?_pullEnabled,
   };
 
   @override
@@ -410,7 +429,16 @@ class FakeKovaGitGateway implements KovaParamsTransport {
     }
     if (uri.path == '/v1/git/apply') {
       applyCalls++;
-      if (!_mutationEnabled) {
+      final Object? asked;
+      try {
+        asked = jsonDecode(body);
+      } on FormatException {
+        return _error(400, 'invalid_git_request', 'invalid Git parameters');
+      }
+      final enabled = asked is Map<String, dynamic>
+          ? _enabledFor(asked['operation'], asked['branch'])
+          : _mutationEnabled;
+      if (!enabled) {
         return _error(
           403,
           'git_mutation_disabled',
@@ -557,7 +585,7 @@ class FakeKovaGitGateway implements KovaParamsTransport {
       'dirty': pending || dirty,
       if (pending || !dirtyKnown) 'dirtyKnown': false,
       'requiresRestart': true,
-      'mutationEnabled': _mutationEnabled,
+      'mutationEnabled': _enabledFor(operation, branchName),
       'changedFileCount': changedFiles(head, commit),
     };
     plan['planDigest'] = fakeSha(jsonEncode(plan), length: 64);

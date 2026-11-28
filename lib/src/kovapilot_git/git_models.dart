@@ -144,6 +144,8 @@ class KovaGitStatus {
     this.maintenance,
     this.restartEnabled = false,
     this.restartSupported = false,
+    this.pullEnabled = false,
+    this.pullSupported = false,
   });
 
   factory KovaGitStatus.fromJson(Object? json) {
@@ -169,6 +171,8 @@ class KovaGitStatus {
       maintenance: _maintenanceOrNull(map['maintenance']),
       restartEnabled: map['restartEnabled'] == true,
       restartSupported: map['restartEnabled'] is bool,
+      pullEnabled: map['pullEnabled'] == true,
+      pullSupported: map['pullEnabled'] is bool,
     );
   }
 
@@ -211,6 +215,14 @@ class KovaGitStatus {
 
   /// This kovapilot has the restart API (it reports `restartEnabled`).
   final bool restartSupported;
+
+  /// The comma takes a pull (the newest commit of the branch it is on) now,
+  /// at any vehicle state (janpoo6427 2026-11-28): registered phone, updates
+  /// on, no update waiting, updater idle.
+  final bool pullEnabled;
+
+  /// This kovapilot takes a pull while driving (it reports `pullEnabled`).
+  final bool pullSupported;
 
   /// A change is with the updater right now.
   bool get applying => maintenance?.active ?? false;
@@ -433,4 +445,11 @@ class KovaGitPlan {
 
   /// A reset to an older commit than the branch head.
   bool get behindBranchHead => commit != branchHead;
+
+  /// A pull: the newest commit of the branch the comma is on. A kovapilot
+  /// that reports `pullEnabled` takes it at any vehicle state.
+  bool get isPull =>
+      operation == KovaGitOperation.switchBranch &&
+      beforeBranch != null &&
+      branch == beforeBranch;
 }

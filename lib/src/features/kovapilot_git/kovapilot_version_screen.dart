@@ -3,7 +3,9 @@
 // the commit history, plus switch/reset previews. 적용 in a preview hands
 // that change to the comma's updater when the comma allows it (registered
 // phone, stopped in Park with steering and longitudinal control released or
-// the car off, updater idle); otherwise it stays off with its reason.
+// the car off, updater idle); otherwise it stays off with its reason. A pull
+// (the newest commit of the branch the comma is on) needs no Park on a
+// kovapilot that reports `pullEnabled` (janpoo6427 2026-11-28).
 // The comma downloads the change and moves to it on its next start; the
 // screen follows the download and says when to restart. 콤마 다시 켜기 asks
 // the comma to restart at any time (janpoo6427 2026-11-27) and follows it
@@ -62,13 +64,25 @@ String kovaMutationBlockText(String? block) => switch (block) {
   _ => KovaGitText.mutationDisabled,
 };
 
+/// Why a pull is off: the phone, or the updater (no vehicle condition).
+String kovaPullBlockText(String? block) => block == 'authorization'
+    ? '등록한 휴대폰으로 연결해야 받을 수 있어요.'
+    : '콤마가 다른 업데이트를 하지 않을 때 받을 수 있어요.';
+
 /// Why 적용 is off for [plan] (or for the screen when [plan] is null), or
 /// null when it can be pressed.
 String? kovaApplyBlockReason(KovaGitStatus? status, KovaGitPlan? plan) {
   if (status?.applying ?? false) return '콤마가 이미 다른 바꾸기를 하고 있어요.';
-  final enabled =
-      (status?.mutationEnabled ?? false) && (plan?.mutationEnabled ?? true);
-  if (!enabled) return kovaMutationBlockText(status?.mutationBlock);
+  // A pull on a kovapilot that takes it while driving: its own answer.
+  final pull = plan != null && plan.isPull && (status?.pullSupported ?? false);
+  final enabled = pull
+      ? status!.pullEnabled && plan.mutationEnabled
+      : (status?.mutationEnabled ?? false) && (plan?.mutationEnabled ?? true);
+  if (!enabled) {
+    return pull
+        ? kovaPullBlockText(status!.mutationBlock)
+        : kovaMutationBlockText(status?.mutationBlock);
+  }
   if (plan == null) return null;
   if (plan.isNoOp) return '이미 이 커밋이라 바꿀 게 없어요.';
   if (!plan.dirtyKnown) return '콤마에서 직접 수정한 파일이 있는지 확인하지 못해서 바꿀 수 없어요.';
@@ -539,6 +553,7 @@ class _ApplyNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reason = kovaApplyBlockReason(status, null);
+    final pullOnly = reason != null && status.pullEnabled;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
@@ -563,6 +578,8 @@ class _ApplyNotice extends StatelessWidget {
               child: Text(
                 reason == null
                     ? '브랜치나 커밋을 골라 미리 본 뒤 적용할 수 있어요. 콤마가 새 버전을 받아 두고, 다시 켤 때 바뀌어요.'
+                    : pullOnly
+                    ? '지금은 지금 쓰는 브랜치의 최신 버전만 받을 수 있어요. 다른 브랜치나 커밋은 $reason'
                     : '지금은 미리보기만 할 수 있어요. $reason',
                 style: const TextStyle(fontSize: 13, height: 1.4),
               ),
