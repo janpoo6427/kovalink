@@ -350,6 +350,7 @@ class TrackedObject {
     this.brakeLights = false,
     this.lane,
     this.moving,
+    this.approximate = false,
   });
 
   /// Gap from the ego front bumper to the object's rear, meters.
@@ -371,6 +372,10 @@ class TrackedObject {
 
   /// Moving over the ground (`moving`, kovapilot radar); null when unknown.
   final bool? moving;
+
+  /// Placed from an approximate source (`approximate`, kovapilot stock rear
+  /// cells: distance only, no speed); drawn as a plain sedan.
+  final bool approximate;
 
   /// Box size used for drawing. Reported sizes win; otherwise a typical
   /// size for the kind.
@@ -410,6 +415,7 @@ class TrackedObject {
         _ => null,
       },
       moving: json['moving'] as bool?,
+      approximate: json['approximate'] as bool? ?? false,
     );
   }
 }

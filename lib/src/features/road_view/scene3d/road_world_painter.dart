@@ -935,9 +935,11 @@ class RoadWorldPainter extends CustomPainter {
   }
 
   /// Built-in body for a tracked vehicle: trucks get the box truck,
-  /// cars a deterministic mix of SUV and sedan (by track id).
+  /// cars a deterministic mix of SUV and sedan (by track id). Approximate
+  /// vehicles (kovapilot stock rear cells) are always the plain sedan.
   static VehicleMeshSet builtinBodyFor(TrackedObject object) {
     if (object.kind == TrackedObjectKind.truck) return BuiltinVehicles.truckSet;
+    if (object.approximate) return BuiltinVehicles.sedanSet;
     final id = object.id;
     if (id == null) return BuiltinVehicles.sedanSet;
     return _hash(id * 31 + 7) < 0.45
