@@ -180,17 +180,21 @@ class SceneDirector {
           size.height * .83,
         );
 
-  static (Size, double, double, double)? _showroomKey;
+  static (Size, double, double, double, double)? _showroomKey;
   static PerspectiveCamera? _showroomCached;
 
   static PerspectiveCamera showroomCamera(
     Size size,
-    EgoVehicleProfile vehicle,
-  ) {
+    EgoVehicleProfile vehicle, {
+    double orbitRadians = 0,
+  }) {
     final d = vehicle.dimensions;
-    final key = (size, d.length, d.width, d.height);
+    final orbit = orbitRadians.isFinite
+        ? math.atan2(math.sin(orbitRadians), math.cos(orbitRadians))
+        : 0.0;
+    final key = (size, d.length, d.width, d.height, orbit);
     if (_showroomKey == key && _showroomCached != null) return _showroomCached!;
-    const yaw = -2.30;
+    final yaw = -2.30 + orbit;
     const pitch = .17;
     final forward = V3(
       math.cos(yaw) * math.cos(pitch),
@@ -271,12 +275,13 @@ class SceneDirector {
     DirectorFrame road,
     Size size,
     EgoVehicleProfile vehicle,
-    double blend,
-  ) {
+    double blend, {
+    double orbitRadians = 0,
+  }) {
     final t = blend.isFinite ? blend.clamp(0.0, 1.0) : 0.0;
     final from = road.camera;
     if (t == 0 || from is! PerspectiveCamera || size.isEmpty) return road;
-    final to = showroomCamera(size, vehicle);
+    final to = showroomCamera(size, vehicle, orbitRadians: orbitRadians);
     double mix(double a, double b) => a + (b - a) * t;
     final yawDelta = math.atan2(
       math.sin(to.yawRadians - from.yawRadians),

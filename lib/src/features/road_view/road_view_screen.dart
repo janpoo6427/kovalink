@@ -98,6 +98,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   late final AnimationController _showroom;
   Timer? _freshnessTimer;
   bool _parkTarget = false;
+  double _parkOrbit = 0;
   DateTime? _expiredTelemetry;
 
   bool get _eligiblePark =>
@@ -116,6 +117,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     if (!mounted) return;
     final target = _eligiblePark;
     if (target != _parkTarget) {
+      if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
       // Continue from the current camera, even during a quick P-D-P change.
       _showroom.animateTo(
@@ -313,11 +315,33 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               constraints.biggest,
               _vehicleModel.profile,
               _showroom.value,
+              orbitRadians: _parkOrbit,
             );
             return Stack(
               fit: StackFit.expand,
               children: [
                 _buildRoadSurface(scene, frame, notice),
+                if (_parkTarget && _eligiblePark && _showroom.value == 1)
+                  Positioned.fromRect(
+                    rect: SceneDirector.showroomBounds(constraints.biggest),
+                    child: GestureDetector(
+                      key: const ValueKey('park-orbit-gesture'),
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (details) {
+                        if (!_eligiblePark || _showroom.value != 1) return;
+                        setState(() {
+                          final width = SceneDirector.showroomBounds(
+                            constraints.biggest,
+                          ).width;
+                          _parkOrbit -= details.delta.dx / width * 2 * math.pi;
+                          _parkOrbit = math.atan2(
+                            math.sin(_parkOrbit),
+                            math.cos(_parkOrbit),
+                          );
+                        });
+                      },
+                    ),
+                  ),
                 if (_showroom.value < 1)
                   Opacity(
                     opacity: (1 - _showroom.value * 2).clamp(0.0, 1.0),
@@ -354,21 +378,23 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       ),
                     ),
                   ),
-                Positioned(
-                  left: 18,
-                  bottom: 22 + MediaQuery.paddingOf(context).bottom,
-                  child: _ModeButton(
-                    mode: mode,
-                    onPressed: () => setState(() {
-                      // The GPU view remounts on return; confirm it again.
-                      _gpuVerified = false;
-                      mode =
-                          RoadViewMode.values[(mode.index + 1) %
-                              RoadViewMode.values.length];
-                      _syncPark();
-                    }),
+                if (!_parkTarget && _showroom.value == 0)
+                  Positioned(
+                    key: const ValueKey('road-view-mode-button'),
+                    left: 18,
+                    bottom: 22 + MediaQuery.paddingOf(context).bottom,
+                    child: _ModeButton(
+                      mode: mode,
+                      onPressed: () => setState(() {
+                        // The GPU view remounts on return; confirm it again.
+                        _gpuVerified = false;
+                        mode =
+                            RoadViewMode.values[(mode.index + 1) %
+                                RoadViewMode.values.length];
+                        _syncPark();
+                      }),
+                    ),
                   ),
-                ),
               ],
             );
           },
