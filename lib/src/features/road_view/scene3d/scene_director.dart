@@ -31,9 +31,13 @@ class DirectorFrame {
     this.path = const PathStyle(),
     this.blindSpots = const [],
     this.leadTone = 0,
+    this.showroom = 0,
   });
 
   final SceneCamera camera;
+
+  /// Studio composition weight: 0 road, 1 stationary showroom.
+  final double showroom;
 
   /// Screen roll (positive = horizon tilts counter-clockwise), radians.
   final double rollRadians;
@@ -157,6 +161,72 @@ class SceneDirector {
       horizonFraction: lerp(lerp(0.50, 0.455, t), lerp(0.48, 0.44, t), s),
       contactFraction: lerp(lerp(0.80, 0.87, t), lerp(0.795, 0.865, t), s),
       distance: lerp(8.6, 9.2, s) / PerspectiveCamera.chaseFramingScale,
+    );
+  }
+
+  /// Rear three-quarter studio camera fitted to the actual body bounds.
+  /// Only the camera moves: the ego remains at its road-world origin.
+  static PerspectiveCamera showroomCamera(
+    Size size,
+    EgoVehicleProfile vehicle,
+  ) {
+    final d = vehicle.dimensions;
+    const yaw = -0.62;
+    const pitch = 0.19;
+    final radius =
+        math.sqrt(
+          d.length * d.length + d.width * d.width + d.height * d.height,
+        ) /
+        2;
+    final focal = math.max(size.width, size.height) * 0.95;
+    final distance =
+        radius + focal * radius / (math.min(size.width, size.height) * 0.36);
+    final target = V3(-d.length / 2, 0, d.height * 0.48);
+    return PerspectiveCamera(
+      eye:
+          target -
+          V3(
+            math.cos(yaw) * math.cos(pitch),
+            math.sin(yaw) * math.cos(pitch),
+            -math.sin(pitch),
+          ).scale(distance),
+      pitchRadians: pitch,
+      yawRadians: yaw,
+      focalPixels: focal,
+      center: Offset(size.width / 2, size.height / 2),
+    );
+  }
+
+  /// Composition only; the caller owns gear trust and wall-clock animation.
+  static DirectorFrame showroomFrame(
+    DirectorFrame road,
+    Size size,
+    EgoVehicleProfile vehicle,
+    double blend,
+  ) {
+    final t = blend.isFinite ? blend.clamp(0.0, 1.0) : 0.0;
+    final from = road.camera;
+    if (t == 0 || from is! PerspectiveCamera || size.isEmpty) return road;
+    final to = showroomCamera(size, vehicle);
+    double mix(double a, double b) => a + (b - a) * t;
+    final yawDelta = math.atan2(
+      math.sin(to.yawRadians - from.yawRadians),
+      math.cos(to.yawRadians - from.yawRadians),
+    );
+    return DirectorFrame(
+      camera: PerspectiveCamera(
+        eye: V3.lerp(from.eye, to.eye, t),
+        yawRadians: from.yawRadians + yawDelta * t,
+        pitchRadians: mix(from.pitchRadians, to.pitchRadians),
+        focalPixels: mix(from.focalPixels, to.focalPixels),
+        center: Offset.lerp(from.center, to.center, t)!,
+        nearDepth: mix(from.nearDepth, to.nearDepth),
+      ),
+      rollRadians: road.rollRadians * (1 - t),
+      path: road.path,
+      blindSpots: road.blindSpots,
+      leadTone: road.leadTone,
+      showroom: t,
     );
   }
 

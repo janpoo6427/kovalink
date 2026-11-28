@@ -590,41 +590,84 @@ class GpuRoadRenderer {
   }
 
   double? _lastTime;
+  double _lastStudio = 0;
+  (double, double, SceneTheme)? _studioWorldKey;
+  RoadWorldMesh? _studioWorld;
 
   Future<GpuFrameStats> update(GpuFrameInput input) async {
     final sw = Stopwatch()..start();
     final scene = input.scene;
+    final studio = input.director.showroom.clamp(0.0, 1.0);
     await _setupPost();
     await viewer.setViewport(input.width, input.height);
+    final lookChanged = _theme != input.theme || _roadType != scene.roadType;
     await _applyLook(input.theme, scene.roadType);
     final look = _look!;
+    if (studio != _lastStudio || (studio > 0 && lookChanged)) {
+      await view.setFogOptions(
+        FogOptions(
+          enabled: studio < 1,
+          distance: look.fogStart,
+          density: look.fogDensity * (1 - studio),
+          height: 0,
+          heightFalloff: 0.035,
+          maximumOpacity: 0.92,
+          cutOffDistance: 900,
+          linearColor: Vector3(
+            look.fogColor[0],
+            look.fogColor[1],
+            look.fogColor[2],
+          ),
+          inScatteringStart: input.theme == SceneTheme.sunset ? 10 : 0,
+          inScatteringSize: input.theme == SceneTheme.sunset ? 24 : -1,
+        ),
+      );
+      _lastStudio = studio;
+    }
     final t = scene.monotonicTimeNanos / 1e9;
     final dt = _lastTime == null ? 0.0 : (t - _lastTime!).clamp(0.0, 0.5);
     _lastTime = t;
 
     // World (rebuilt every frame: it is ego-relative and scrolls).
-    final world = RoadWorldGlb.build(
-      scene,
-      look,
-      layers: input.layers.copyWithPath(false),
+    final studioKey = (
+      input.vehicle.dimensions.length,
+      input.vehicle.dimensions.width,
+      input.theme,
     );
-    final newWorld = await _load(world.glb);
-    final oldWorld = _world;
-    _world = newWorld;
-    if (oldWorld != null) {
-      await viewer.destroyAsset(oldWorld);
+    final reuseStudio =
+        studio == 1 && _studioWorldKey == studioKey && _studioWorld != null;
+    final world = reuseStudio
+        ? _studioWorld!
+        : RoadWorldGlb.build(
+            scene,
+            look,
+            layers: input.layers.copyWithPath(false),
+            showroom: studio,
+            egoLength: input.vehicle.dimensions.length,
+            egoWidth: input.vehicle.dimensions.width,
+          );
+    if (!reuseStudio) {
+      final newWorld = await _load(world.glb, shadows: studio == 0);
+      final oldWorld = _world;
+      _world = newWorld;
+      if (oldWorld != null) {
+        await viewer.destroyAsset(oldWorld);
+      }
     }
+    _studioWorldKey = studio == 1 ? studioKey : null;
+    _studioWorld = studio == 1 ? world : null;
 
     var ribbonTris = 0;
     final oldRibbon = _ribbon;
     _ribbon = null;
-    if (input.layers.path) {
+    if (input.layers.path && studio < 1) {
       final ribbon = RoadWorldGlb.build(
         scene,
         look,
         layers: const SceneLayers(lanes: false, objects: false, scenery: false),
         path: input.director.path,
         ribbonOnly: true,
+        showroom: studio,
       );
       ribbonTris = ribbon.triangles;
       if (ribbon.triangles > 0) {
@@ -716,7 +759,7 @@ class GpuRoadRenderer {
         layoutX: egoX,
         layoutY: egoY,
         steer: steer,
-        spinDelta: scene.speedMps * dt / wheelRadius,
+        spinDelta: studio > 0 ? 0 : scene.speedMps * dt / wheelRadius,
       );
     }
     await ego.setPaint(input.vehicle.appearance.paintArgb);
@@ -761,7 +804,7 @@ class GpuRoadRenderer {
     var shown = 0;
     final oncomingHeadlights = <(double, double)>[];
     for (final o in scene.objects) {
-      if (!input.layers.objects) break;
+      if (!input.layers.objects || studio >= 0.5) break;
       if (o.distanceMeters < -40 || o.distanceMeters > 200) continue;
       // Like the software view: vehicles well behind the ego would fill
       // the chase camera's near field.
@@ -902,6 +945,31 @@ class GpuRoadRenderer {
         ),
       );
     }
+    if (studio > 0) {
+      // Soft studio key/fill, exposure-compensated for the active theme.
+      for (final (x, y, z, level) in [
+        (-dims.length - 2, 4.0, 5.0, 0.8),
+        (1.0, -4.0, 4.0, 0.5),
+      ]) {
+        final pos = toFilament(x, y, z);
+        final aim = toFilament(-dims.length / 2, 0, dims.height / 2);
+        final dir = Vector3(aim[0] - pos[0], aim[1] - pos[1], aim[2] - pos[2])
+          ..normalize();
+        lights.add(
+          DirectLight(
+            type: LightType.FOCUSED_SPOT,
+            color: const LinearColor(0.92, 0.96, 1),
+            intensity: level * studio / look.exposure * 650,
+            position: Vector3(pos[0], pos[1], pos[2]),
+            direction: dir,
+            falloffRadius: 30,
+            spotLightConeInner: 0.5,
+            spotLightConeOuter: 1.1,
+            castShadows: false,
+          ),
+        );
+      }
+    }
     await _syncLights(lights);
 
     await _setCamera(input);
@@ -967,12 +1035,12 @@ class GpuRoadRenderer {
         1200,
         aspect,
       );
-      final p = camera.pitchRadians;
       final e = camera.eye;
       final eye = toFilament(e.x, e.y, e.z);
-      final fwd = toFilament(math.cos(p), 0, -math.sin(p));
-      final up0 = toFilament(math.sin(p), 0, math.cos(p));
-      final left = toFilament(0, 1, 0);
+      final f = camera.forward, u = camera.up, l = camera.left;
+      final fwd = toFilament(f.x, f.y, f.z);
+      final up0 = toFilament(u.x, u.y, u.z);
+      final left = toFilament(l.x, l.y, l.z);
       final r = input.director.rollRadians;
       final up = [
         for (var i = 0; i < 3; i++)
@@ -1035,6 +1103,8 @@ class GpuRoadRenderer {
     _pools.clear();
     _ego = null;
     _world = null;
+    _studioWorld = null;
+    _studioWorldKey = null;
     _ribbon = null;
   }
 }

@@ -133,36 +133,40 @@ class RoadWorldPainter extends CustomPainter {
         look.headlights &&
         viewpoint != SceneViewpoint.topDown;
 
-    _paintSkyAndGround(frame);
-    _paintRoad(frame, road, xs);
-    if (layers.lanes) _paintLanes(frame, xs);
-    if (nightLights) _paintHeadlightPools(frame, look);
-    if (layers.path) _paintPath(frame);
-    if (viewpoint != SceneViewpoint.driver && scene.brakeActive) {
-      _paintBrakePool(frame);
-    }
-    if (layers.objects && director != null) {
-      SceneMarkers.paintBlindSpots(
-        canvas,
-        frame.camera,
-        scene,
-        director.blindSpots,
-        egoLength: vehicle.dimensions.length,
-        egoWidth: vehicle.dimensions.width,
-        timeSeconds: scene.monotonicTimeNanos / 1e9,
-      );
-    }
+    final studio = (director?.showroom ?? 0).clamp(0.0, 1.0);
+    if (studio < 1) {
+      _paintSkyAndGround(frame);
+      _paintRoad(frame, road, xs);
+      if (layers.lanes) _paintLanes(frame, xs);
+      if (nightLights) _paintHeadlightPools(frame, look);
+      if (layers.path) _paintPath(frame);
+      if (viewpoint != SceneViewpoint.driver && scene.brakeActive) {
+        _paintBrakePool(frame);
+      }
+      if (layers.objects && director != null) {
+        SceneMarkers.paintBlindSpots(
+          canvas,
+          frame.camera,
+          scene,
+          director.blindSpots,
+          egoLength: vehicle.dimensions.length,
+          egoWidth: vehicle.dimensions.width,
+          timeSeconds: scene.monotonicTimeNanos / 1e9,
+        );
+      }
 
-    final drawables = <_Drawable>[];
-    if (layers.scenery) _collectScenery(frame, road, drawables);
-    if (layers.objects) _collectObjects(frame, drawables);
-    drawables.sort((a, b) => b.depth.compareTo(a.depth));
-    for (final drawable in drawables) {
-      drawable.paint();
+      final drawables = <_Drawable>[];
+      if (layers.scenery) _collectScenery(frame, road, drawables);
+      if (layers.objects) _collectObjects(frame, drawables);
+      drawables.sort((a, b) => b.depth.compareTo(a.depth));
+      for (final drawable in drawables) {
+        drawable.paint();
+      }
+      if (nightLights && look.wetness > 0.5 && layers.objects) {
+        _paintWetStreaks(frame);
+      }
     }
-    if (nightLights && look.wetness > 0.5 && layers.objects) {
-      _paintWetStreaks(frame);
-    }
+    if (studio > 0) _paintStudio(frame, studio);
 
     if (viewpoint == SceneViewpoint.driver) {
       _paintHood(frame);
@@ -187,7 +191,13 @@ class RoadWorldPainter extends CustomPainter {
         object: null,
       );
     }
-    if (layers.objects) {
+    if (layers.objects && studio < 1) {
+      if (studio > 0) {
+        canvas.saveLayer(
+          Offset.zero & size,
+          Paint()..color = Color.fromRGBO(255, 255, 255, 1 - studio),
+        );
+      }
       if (director != null) {
         SceneMarkers.paintLeadBubble(
           canvas,
@@ -199,8 +209,50 @@ class RoadWorldPainter extends CustomPainter {
       } else {
         _paintLeadBubble(frame);
       }
+      if (studio > 0) canvas.restore();
     }
     canvas.restore();
+  }
+
+  void _paintStudio(_Frame f, double blend) {
+    final rect = Offset.zero & f.size;
+    f.canvas.saveLayer(
+      rect,
+      Paint()..color = Color.fromRGBO(255, 255, 255, blend),
+    );
+    f.canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0, -0.25),
+          radius: 1.05,
+          colors: [Color(0xFF303D4A), Color(0xFF0B1019)],
+        ).createShader(rect),
+    );
+    final d = vehicle.dimensions;
+    List<Offset> ellipse(double extra, double z) => [
+      for (var i = 0; i <= 64; i++)
+        f.camera
+            .project(
+              V3(
+                -d.length / 2 +
+                    math.cos(i * math.pi / 32) * (d.length * 0.66 + extra),
+                math.sin(i * math.pi / 32) * (d.width * 0.9 + extra),
+                z,
+              ),
+            )
+            ?.offset,
+    ].whereType<Offset>().toList();
+    final pad = Path()..addPolygon(ellipse(0, -0.012), true);
+    f.canvas.drawPath(pad, Paint()..color = const Color(0xFF26323F));
+    f.canvas.drawPath(
+      pad,
+      Paint()
+        ..color = const Color(0xFF738698)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+    f.canvas.restore();
   }
 
   /// Warm light pools ahead of the ego's headlights (night, dusk, rain).

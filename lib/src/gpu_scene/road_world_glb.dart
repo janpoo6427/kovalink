@@ -68,12 +68,17 @@ class RoadWorldGlb {
     SceneLayers layers = const SceneLayers(),
     PathStyle path = const PathStyle(),
     bool ribbonOnly = false,
+    double showroom = 0,
+    double egoLength = 4.5,
+    double egoWidth = 1.86,
   }) {
     final b = _WorldBuilder(scene, look, layers, path);
+    b.showroom = showroom.clamp(0.0, 1.0);
     if (ribbonOnly) {
       b._pathRibbon();
     } else {
-      b.run();
+      if (b.showroom < 1) b.run();
+      if (b.showroom > 0) b._studio(egoLength, egoWidth);
     }
     return RoadWorldMesh(
       b.out.toGlb(generator: 'KovaLink road world'),
@@ -97,6 +102,8 @@ class _WorldBuilder {
   final out = GltfSceneBuilder();
   final lamps = <StreetLamp>[];
   int triangles = 0;
+  double showroom = 0;
+  bool _studioMaterial = false;
 
   double get odo => scene.odometerMeters;
   double get wet => look.wetness;
@@ -127,6 +134,10 @@ class _WorldBuilder {
     bool clearcoat = false,
     bool doubleSided = false,
   }) {
+    if (showroom > 0 && !_studioMaterial) {
+      alpha *= 1 - showroom;
+      blend = true;
+    }
     return out.material({
       'name': name,
       if (blend) 'alphaMode': 'BLEND',
@@ -174,6 +185,68 @@ class _WorldBuilder {
       _streetLamps();
     }
     if (layers.path) _pathRibbon();
+  }
+
+  /// Fixed, low-poly cyclorama and flush display pad; no odometer input.
+  void _studio(double length, double width) {
+    _studioMaterial = true;
+    final backdrop = _mat(
+      'StudioBackdrop',
+      [0.015, 0.022, 0.034],
+      alpha: showroom,
+      blend: showroom < 1,
+      unlit: true,
+      doubleSided: true,
+    );
+    final floor = _mat(
+      'StudioFloor',
+      [0.015, 0.022, 0.034],
+      unlit: true,
+      alpha: showroom,
+      blend: showroom < 1,
+      roughness: 0.58,
+    );
+    final pad = _mat(
+      'StudioPad',
+      [0.07, 0.09, 0.12],
+      alpha: showroom,
+      blend: showroom < 1,
+      roughness: 0.4,
+      metallic: 0.25,
+    );
+    final walls = PrimitiveBuffer();
+    // A nearby enclosed backdrop avoids far-floor depth artifacts.
+    _box(walls, [-100, -100, -0.5], [100, 100, 100]);
+    _emit('StudioBackdrop', walls, backdrop);
+    final ground = PrimitiveBuffer();
+    _quad(
+      ground,
+      [
+        [-100, -100, -0.025],
+        [100, -100, -0.025],
+        [100, 100, -0.025],
+        [-100, 100, -0.025],
+      ],
+      [0, 0, 1],
+    );
+    _emit('StudioFloor', ground, floor);
+    final disk = PrimitiveBuffer();
+    final center = toFilament(-length / 2, 0, -0.012);
+    final c = disk.vertex(center[0], center[1], center[2], 0, 1, 0);
+    final ring = <int>[];
+    for (var i = 0; i <= 64; i++) {
+      final a = i * math.pi / 32;
+      final p = toFilament(
+        -length / 2 + math.cos(a) * length * 0.66,
+        math.sin(a) * width * 0.9,
+        -0.012,
+      );
+      ring.add(disk.vertex(p[0], p[1], p[2], 0, 1, 0));
+    }
+    for (var i = 0; i < 64; i++) {
+      _orientUp(disk, c, ring[i], ring[i + 1]);
+    }
+    _emit('StudioPad', disk, pad);
   }
 
   // ------------------------------------------------------------ helpers
