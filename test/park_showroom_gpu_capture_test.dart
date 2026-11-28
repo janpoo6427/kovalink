@@ -14,20 +14,21 @@ void main() {
   test(
     'park GPU studio captures',
     () async {
-      const w = 960, h = 720;
+      final w = int.parse(Platform.environment["KOVA_SHOT_WIDTH"] ?? "960");
+      final h = int.parse(Platform.environment["KOVA_SHOT_HEIGHT"] ?? "720");
       final gpu = await HeadlessGpu.create(w, h);
       final renderer = GpuRoadRenderer(gpu.viewer);
       final out = Directory(Platform.environment['KOVA_PARK_GPU_SHOTS']!);
       out.createSync(recursive: true);
       final road = SceneDirector().update(
         RoadScene.idle,
-        const Size(w * 1.0, h * 1.0),
+        Size(w * 1.0, h * 1.0),
       );
       for (final theme in [SceneTheme.clear, SceneTheme.night]) {
         for (final blend in [0.0, 0.5, 1.0]) {
           final frame = SceneDirector.showroomFrame(
             road,
-            const Size(w * 1.0, h * 1.0),
+            Size(w * 1.0, h * 1.0),
             EgoVehicleProfile.builtIn,
             blend,
           );

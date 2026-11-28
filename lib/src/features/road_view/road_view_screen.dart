@@ -326,8 +326,14 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 if (_showroom.value > 0)
                   Positioned(
                     left: 24,
-                    right: 24,
-                    top: MediaQuery.paddingOf(context).top + 96,
+                    right: constraints.maxWidth > constraints.maxHeight
+                        ? constraints.maxWidth * .70
+                        : 24,
+                    top:
+                        MediaQuery.paddingOf(context).top +
+                        (constraints.maxWidth > constraints.maxHeight
+                            ? 40
+                            : 96),
                     child: IgnorePointer(
                       child: Opacity(
                         opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),

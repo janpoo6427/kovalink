@@ -56,6 +56,44 @@ void main() {
       }
     });
   }
+  for (final viewport in [
+    const Size(344, 882),
+    const Size(412, 915),
+    const Size(915, 412),
+    const Size(800, 800),
+    const Size(1366, 1024),
+  ]) {
+    test('front-facing car fills reserved viewport $viewport', () {
+      final c = SceneDirector.showroomCamera(viewport, vehicle);
+      expect(c.eye.x, greaterThan(0), reason: 'camera is in front of bumper');
+      expect(c.faceVisible(const V3(0, 0, 1), const V3(1, 0, 0)), isTrue);
+      final d = vehicle.dimensions;
+      final points = [
+        for (final x in [-d.length, 0.0])
+          for (final y in [-d.width / 2, d.width / 2])
+            for (final z in [0.0, d.height]) c.project(V3(x, y, z))!.offset,
+      ];
+      final xs = points.map((p) => p.dx).toList()..sort();
+      final ys = points.map((p) => p.dy).toList()..sort();
+      final body = Rect.fromLTRB(xs.first, ys.first, xs.last, ys.last);
+      final reserved = SceneDirector.showroomBounds(viewport);
+      for (final p in points) {
+        expect(reserved.contains(p), isTrue);
+      }
+      expect(
+        body.width / reserved.width > .90 ||
+            body.height / reserved.height > .90,
+        isTrue,
+        reason: 'fills at least one limiting axis, not a tiny car',
+      );
+      expect((body.center - reserved.center).distance, lessThan(2));
+      expect(
+        identical(c, SceneDirector.showroomCamera(viewport, vehicle)),
+        isTrue,
+        reason: 'do not solve framing every animation frame',
+      );
+    });
+  }
   test('large SUV body fits studio without changing its dimensions', () {
     const suv = EgoVehicleProfile(
       displayName: 'large SUV',
