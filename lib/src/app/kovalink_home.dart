@@ -112,6 +112,7 @@ class KovaLinkHome extends StatelessWidget {
     if (settings == null) {
       return RoadViewScreen(
         controller: controller,
+        kovaParams: kovaParams,
         vehicleModel: vehicleModel,
         gpuSurfaceBuilder: gpuSurfaceBuilder,
         gpuViewHost: gpuViewHost,
@@ -127,6 +128,7 @@ class KovaLinkHome extends StatelessWidget {
           children: [
             RoadViewScreen(
               controller: controller,
+              kovaParams: kovaParams,
               vehicleModel: vehicleModel,
               viewpoint: value.viewpoint,
               theme: value.sceneTheme,

@@ -77,7 +77,10 @@ void main() {
         ),
       );
       expect(frame!.director.showroom, 1);
-      expect(find.byKey(const ValueKey('park-showroom-label')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('park-vehicle-features')),
+        findsOneWidget,
+      );
       gateway.scene = scene('drive');
       gateway.notifyListeners();
       await tester.pump();
@@ -96,7 +99,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
       expect(frame!.director.showroom, 0);
-      expect(find.byKey(const ValueKey('park-showroom-label')), findsNothing);
+      expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

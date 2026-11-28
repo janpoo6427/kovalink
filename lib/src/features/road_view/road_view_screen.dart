@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
+import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -33,6 +35,7 @@ class RoadViewScreen extends StatefulWidget {
   const RoadViewScreen({
     required this.controller,
     this.vehicleModel,
+    this.kovaParams,
     this.viewpoint = SceneViewpoint.chase,
     this.theme = SceneTheme.clear,
     this.layers = const SceneLayers(),
@@ -47,6 +50,7 @@ class RoadViewScreen extends StatefulWidget {
     super.key,
   });
   final GatewayController controller;
+  final KovaParamsController? kovaParams;
 
   /// Loaded model pack. Null keeps the bundled default pack.
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
@@ -284,6 +288,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         widget.controller,
         widget.controller.roadStream,
         _showroom,
+        ?widget.kovaParams,
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
@@ -337,37 +342,14 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     child: IgnorePointer(
                       child: Opacity(
                         opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),
-                        child: const Column(
-                          key: ValueKey('park-showroom-label'),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'P  ·  PARKED',
-                              style: TextStyle(
-                                color: Color(0xFF7EDBCE),
-                                fontSize: 13,
-                                letterSpacing: 2.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                            SizedBox(height: 8),
-                            Text(
-                              '쇼룸',
-                              style: TextStyle(
-                                color: Color(0xFFF1F4FA),
-                                fontSize: 30,
-                                fontWeight: FontWeight.w300,
-                              ),
-                            ),
-                            SizedBox(height: 6),
-                            Text(
-                              'D로 전환하면 주행 화면으로 이어집니다',
-                              style: TextStyle(
-                                color: Color(0xFFADB8C9),
-                                fontSize: 12,
-                              ),
-                            ),
-                          ],
+                        child: ParkVehicleFeatures(
+                          document:
+                              widget.controller.mode == GatewayMode.live &&
+                                  widget.kovaParams?.status ==
+                                      KovaLinkStatus.connected
+                              ? widget.kovaParams?.document
+                              : null,
+                          demo: widget.controller.mode == GatewayMode.demo,
                         ),
                       ),
                     ),
