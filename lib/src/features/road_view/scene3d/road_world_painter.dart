@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_markers.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_object_filter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/features/road_view/scene3d/vehicle_mesh_painter.dart';
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
@@ -808,11 +809,10 @@ class RoadWorldPainter extends CustomPainter {
     final lead = scene.leadObject;
     for (final object in scene.objects) {
       if (object.distanceMeters <= -40 || object.distanceMeters > 180) continue;
-      // Cars beside/behind the ego would fill the chase camera's near
-      // field; the top-down view still shows them.
-      if (viewpoint != SceneViewpoint.topDown && object.distanceMeters < -6) {
-        continue;
-      }
+      // Ego-lane cars well behind the ego would fill the chase camera's
+      // near field; side-lane cars behind are drawn while on screen and the
+      // top-down view shows them all (SceneObjectFilter).
+      if (!SceneObjectFilter.draws(object, viewpoint, f.camera)) continue;
       final center = V3(
         object.distanceMeters + object.length / 2,
         object.leftMeters,

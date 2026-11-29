@@ -6,6 +6,7 @@ import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_object_filter.dart';
 import 'package:kovalink/src/gpu_scene/glb_bounds.dart';
 import 'package:kovalink/src/gpu_scene/road_world_glb.dart';
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
@@ -806,9 +807,10 @@ class GpuRoadRenderer {
     for (final o in scene.objects) {
       if (!input.layers.objects || studio >= 0.5) break;
       if (o.distanceMeters < -40 || o.distanceMeters > 200) continue;
-      // Like the software view: vehicles well behind the ego would fill
-      // the chase camera's near field.
-      if (input.viewpoint != SceneViewpoint.topDown && o.distanceMeters < -6) {
+      // Like the software view: ego-lane vehicles well behind the ego would
+      // fill the chase camera's near field; side-lane ones behind are drawn
+      // while on screen (SceneObjectFilter).
+      if (!SceneObjectFilter.draws(o, input.viewpoint, input.director.camera)) {
         continue;
       }
       final body = switch (o.kind) {
