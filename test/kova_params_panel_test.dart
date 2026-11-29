@@ -82,6 +82,23 @@ void main() {
     expect(find.text('크루즈 · 수동 재개 필요'), findsOneWidget);
   });
 
+  testWidgets('shows the automatic cruise preparing while comma starts up', (
+    tester,
+  ) async {
+    final item = (gateway.catalog['settings'] as List)
+        .cast<Map<String, dynamic>>()
+        .first;
+    item['runtimeStates'] = [
+      {
+        'title': {'ko': '크루즈'},
+        'state': 'preparing',
+      },
+    ];
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    expect(find.text('크루즈 · 준비 중'), findsOneWidget);
+  });
+
   testWidgets('shows gateway dependency state alongside the saved setting', (
     tester,
   ) async {

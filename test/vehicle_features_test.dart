@@ -156,4 +156,9 @@ void main() {
     expect(runtimeFeatureLabel('off'), '꺼짐');
     expect(runtimeFeatureLabel('new-state'), '확인할 수 없음');
   });
+
+  test('automatic cruise preparing while comma starts up', () {
+    // kovapilot 11/30: the waiting start reports preparing until comma has started up
+    expect(runtimeFeatureLabel('preparing'), '준비 중');
+  });
 }

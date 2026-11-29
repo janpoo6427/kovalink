@@ -722,6 +722,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
                     '${status.title.resolve(defaultLocale: _locale)} · '
                     '${switch (status.state) {
                       'off' => '끔',
+                      'preparing' => '준비 중',
                       'waiting' => '대기',
                       'awaitingAuthority' => '차량 제어 권한 대기',
                       'active' => '활성',

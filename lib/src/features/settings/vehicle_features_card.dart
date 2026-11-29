@@ -184,6 +184,7 @@ String _blind(bool? value) => switch (value) {
 String runtimeFeatureLabel(String value) => switch (value) {
   'active' => '사용 중',
   'off' => '꺼짐',
+  'preparing' => '준비 중',
   'waiting' => '대기',
   'awaitingAuthority' => '제어 권한 대기',
   'paused' => '일시중지',
