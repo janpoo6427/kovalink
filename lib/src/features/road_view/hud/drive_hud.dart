@@ -477,7 +477,11 @@ class SpeedCluster extends StatelessWidget {
                     ),
                     const SizedBox(width: 7),
                     Text(
-                      scene.engaged ? '조향 보조 작동 중' : '조향 보조 대기',
+                      scene.engaged
+                          ? '조향 보조 작동 중'
+                          : scene.preparing
+                          ? '콤마 준비 중'
+                          : '조향 보조 대기',
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,

@@ -432,6 +432,7 @@ class RoadScene {
     required this.setSpeedMps,
     required this.steeringAngleDegrees,
     required this.engaged,
+    this.preparing = false,
     required this.plannedPath,
     required this.leftLane,
     required this.rightLane,
@@ -486,6 +487,10 @@ class RoadScene {
   final double setSpeedMps;
   final double steeringAngleDegrees;
   final bool engaged;
+
+  /// Comma is getting ready after ignition and cannot engage yet (kovapilot
+  /// selfdriveState.kovaPreparing; false from older kovapilot).
+  final bool preparing;
   final List<ScenePoint> plannedPath;
   final List<ScenePoint> leftLane;
   final List<ScenePoint> rightLane;
@@ -529,6 +534,7 @@ class RoadScene {
     setSpeedMps: setSpeedMps,
     steeringAngleDegrees: steeringAngleDegrees,
     engaged: engaged,
+    preparing: preparing,
     plannedPath: plannedPath,
     leftLane: const [],
     rightLane: const [],
@@ -632,6 +638,7 @@ class RoadScene {
       steeringAngleDegrees: (json['steeringAngleDegrees'] as num? ?? 0)
           .toDouble(),
       engaged: json['engaged'] as bool? ?? false,
+      preparing: json['preparing'] as bool? ?? false,
       gear: _enumByName(
         VehicleGear.values,
         json['gear'] as String?,
