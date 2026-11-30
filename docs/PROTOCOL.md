@@ -394,3 +394,18 @@ phone access is unavailable.
 `tool/e2e/git_gateway_fixture.py`, against a throwaway repository (4 origin
 branches, 25 commits; dirty, updater text, hidden checkout and slow-git
 switches). Skipped unless `KOVA_E2E_GIT_HOOK` is set.
+
+### Display-only object continuity (2026-12-01)
+
+The renderer may ease positions between adjacent observations of the same unique
+ID, source flags and side lane. The raw object list, lead selection, distances,
+velocities and blind-spot warnings remain unchanged. Presentation lag is bounded
+to 1.5m longitudinal / 0.3m lateral with an 80ms time constant. Leads, reverse,
+large jumps, duplicate IDs, source changes and frame gaps bypass/reset smoothing.
+Missing objects are removed immediately; the client never extrapolates occupancy.
+
+Rear cell IDs (-1/-2) and blind-spot IDs (-3/-4) identify occupancy sources, not
+physical cars. The optional `blindSpot` flag is preserved. They must not be
+aliased to positive radar IDs by proximity alone. The server admission gap and
+source-switch jumps therefore remain visible; smooth cross-source tracking needs
+an explicit trustworthy association/validity contract, not invented detections.

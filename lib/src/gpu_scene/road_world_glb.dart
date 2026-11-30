@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
     show RoadGeometry, RoadWorldPainter, SceneLayers;
 import 'package:kovalink/src/gpu_scene/gltf_scene_builder.dart';
@@ -46,6 +48,85 @@ class RoadWorldMesh {
   final Uint8List glb;
   final List<StreetLamp> lamps;
   final int triangles;
+}
+
+/// Exact snapshot of the values consumed by the geometry builder. No clock,
+/// camera, speed, or object identity: equal geometry can reuse its GPU asset.
+/// Points are copied as scalar values so mutable caller lists cannot leave a
+/// stale cache entry. Odometer is never rounded or sampled less frequently.
+class RoadWorldGeometryKey {
+  RoadWorldGeometryKey._(this._values);
+  final List<Object?> _values;
+
+  factory RoadWorldGeometryKey.capture(
+    RoadScene scene,
+    SceneLook look, {
+    SceneLayers layers = const SceneLayers(),
+    PathStyle path = const PathStyle(),
+    bool ribbonOnly = false,
+    double showroom = 0,
+    double egoLength = 4.5,
+    double egoWidth = 1.86,
+  }) {
+    final studio = showroom.clamp(0.0, 1.0);
+    final values = <Object?>[ribbonOnly, studio];
+    void points(List<ScenePoint> points) {
+      values.add(points.length);
+      for (final p in points) {
+        values.addAll([p.forwardMeters, p.leftMeters]);
+      }
+    }
+
+    void ribbon() {
+      points(scene.plannedPath);
+      values.addAll([
+        scene.leadObject?.distanceMeters,
+        look.night,
+        path.leadTone,
+        path.sweep,
+        path.intensity,
+        path.engaged,
+      ]);
+    }
+
+    if (ribbonOnly) {
+      ribbon();
+    } else {
+      if (studio > 0) values.addAll([egoLength, egoWidth]);
+      if (studio < 1) {
+        values.addAll([
+          scene.odometerMeters,
+          scene.roadType,
+          look.wetness,
+          look.night,
+          look.theme,
+          look.streetLights,
+          layers.lanes,
+          layers.scenery,
+          layers.path,
+        ]);
+        points(scene.plannedPath); // RoadGeometry fallback.
+        final lines = scene.laneLines;
+        values.add(lines.length);
+        for (final line in lines) {
+          points(line.points); // Surface tire tracks also use hidden lanes.
+          if (layers.lanes) values.addAll([line.color, line.style, line.fade]);
+        }
+        values.add(scene.roadEdges.length);
+        for (final edge in scene.roadEdges) {
+          points(edge);
+        }
+        if (layers.path) ribbon();
+      }
+    }
+    return RoadWorldGeometryKey._(values);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RoadWorldGeometryKey && listEquals(_values, other._values);
+  @override
+  int get hashCode => Object.hashAll(_values);
 }
 
 /// Builds the static-looking road world for one [RoadScene] frame as a GLB
@@ -485,15 +566,25 @@ class _WorldBuilder {
       for (final line in scene.laneLines)
         if (line.points.length >= 2) line.points,
     ];
+    double? trackX;
+    var centers = <double>[];
     List<double> tint(double x, double y) {
+      if (trackX != x) {
+        trackX = x;
+        final offsets = [
+          for (final lane in lanes) RoadScene.interpolateLeft(lane, x),
+        ];
+        centers = [
+          for (var i = 0; i < offsets.length - 1; i++)
+            (offsets[i] + offsets[i + 1]) / 2,
+        ];
+      }
       var k =
           0.86 +
           0.22 * _noise((x + odo) / 3.5, y / 2.5) +
           0.08 * _noise((x + odo) / 0.9, y / 0.9);
       // Tire tracks: darker polished bands ±0.85 m from each lane center.
-      for (var i = 0; i < lanes.length - 1; i++) {
-        final a = RoadScene.interpolateLeft(lanes[i], x);
-        final c = (a + RoadScene.interpolateLeft(lanes[i + 1], x)) / 2;
+      for (final c in centers) {
         for (final track in const [-0.85, 0.85]) {
           final d = (y - (c + track)).abs();
           if (d < 0.45) k *= 1 - 0.13 * (1 - d / 0.45);

@@ -318,7 +318,7 @@ class RoadWorldPainter extends CustomPainter {
     }
 
     const red = Color(0xFFFF3040);
-    for (final o in scene.objects) {
+    for (final o in scene.renderedObjects) {
       if (o.kind != TrackedObjectKind.vehicle &&
           o.kind != TrackedObjectKind.truck) {
         continue;
@@ -494,7 +494,7 @@ class RoadWorldPainter extends CustomPainter {
   void _paintPath(_Frame f) {
     final path = scene.plannedPath;
     if (path.length < 2) return;
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     final end = math.min(
       path.last.forwardMeters,
       lead == null ? double.infinity : lead.distanceMeters - 0.8,
@@ -807,8 +807,8 @@ class RoadWorldPainter extends CustomPainter {
   // ---------------------------------------------------------------- objects
 
   void _collectObjects(_Frame f, List<_Drawable> out) {
-    final lead = scene.leadObject;
-    for (final object in scene.objects) {
+    final lead = scene.renderedLeadObject;
+    for (final object in scene.renderedObjects) {
       if (object.distanceMeters <= -40 || object.distanceMeters > 180) continue;
       // Ego-lane cars well behind the ego would fill the chase camera's
       // near field; side-lane cars behind are drawn while on screen and the
@@ -1008,7 +1008,7 @@ class RoadWorldPainter extends CustomPainter {
   }
 
   void _paintLeadBubble(_Frame f) {
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     if (lead == null || lead.distanceMeters <= 0) return;
     final anchor = f.camera.project(
       V3(

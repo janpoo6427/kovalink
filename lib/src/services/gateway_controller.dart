@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/models/road_geometry_smoother.dart';
 import 'package:kovalink/src/models/object_orientation.dart';
+import 'package:kovalink/src/models/object_continuity.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/models/road_travel.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
@@ -44,6 +45,7 @@ class GatewayController extends ChangeNotifier {
   final _smoother = RoadGeometrySmoother();
   final _roadTravel = RoadTravel();
   final _objectOrientation = ObjectOrientationTracker();
+  final _objectContinuity = ObjectContinuity();
   Duration _demoElapsed = Duration.zero;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
@@ -241,9 +243,11 @@ class GatewayController extends ChangeNotifier {
         reported: (decoded['odometerMeters'] as num?)?.toDouble(),
         reverse: decoded['gear'] == 'reverse',
       );
-      scene = _objectOrientation.apply(
-        _smoother.apply(
-          RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+      scene = _objectContinuity.apply(
+        _objectOrientation.apply(
+          _smoother.apply(
+            RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+          ),
         ),
       );
       lastTelemetryAt = DateTime.now();
@@ -266,6 +270,7 @@ class GatewayController extends ChangeNotifier {
   void _closeTransport({bool closeSocket = true}) {
     _roadTravel.reset();
     _objectOrientation.reset();
+    _objectContinuity.reset();
     lastTelemetryAt = null;
     _demoTimer?.cancel();
     _demoTimer = null;

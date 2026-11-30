@@ -349,6 +349,7 @@ class TrackedObject {
     this.lane,
     this.moving,
     this.approximate = false,
+    this.blindSpot = false,
     this.motionHeadingRadians,
     this.motionSpeedMps,
   });
@@ -376,6 +377,27 @@ class TrackedObject {
   /// Placed from an approximate source (`approximate`, kovapilot stock rear
   /// cells: distance only, no speed); drawn as a plain sedan.
   final bool approximate;
+  final bool blindSpot;
+
+  /// Presentation-only clone. Source identity, flags and velocities survive.
+  TrackedObject atDisplayPosition(double x, double y) => TrackedObject(
+    distanceMeters: x,
+    leftMeters: y,
+    relativeSpeedMps: relativeSpeedMps,
+    kind: kind,
+    id: id,
+    lengthMeters: lengthMeters,
+    widthMeters: widthMeters,
+    heightMeters: heightMeters,
+    isLead: isLead,
+    brakeLights: brakeLights,
+    lane: lane,
+    moving: moving,
+    approximate: approximate,
+    blindSpot: blindSpot,
+    motionHeadingRadians: motionHeadingRadians,
+    motionSpeedMps: motionSpeedMps,
+  );
 
   /// Estimated ground motion for a radar track crossing the road.
   final double? motionHeadingRadians;
@@ -431,6 +453,7 @@ class TrackedObject {
       },
       moving: json['moving'] as bool?,
       approximate: json['approximate'] as bool? ?? false,
+      blindSpot: json['blindSpot'] as bool? ?? false,
       motionHeadingRadians:
           heading is num && heading.isFinite && heading.abs() <= math.pi
           ? heading.toDouble()
@@ -477,6 +500,7 @@ class RoadScene {
     this.roadEdgeStds = const [],
     this.modelFrameId,
     this.displayObjectHeadings = const {},
+    this.displayObjects,
     // Kept private so callers read [laneLines], which applies the fallback.
     // ignore: prefer_initializing_formals
   }) : _laneLines = laneLines;
@@ -519,6 +543,17 @@ class RoadScene {
 
   /// Display-only orientation; raw tracked objects are never rewritten.
   final Map<TrackedObject, double> displayObjectHeadings;
+  final List<TrackedObject>? displayObjects;
+  List<TrackedObject> get renderedObjects => displayObjects ?? objects;
+  TrackedObject? get renderedLeadObject {
+    final lead = leadObject;
+    if (lead == null || displayObjects == null) return lead;
+    final index = objects.indexOf(lead);
+    return index >= 0 && index < renderedObjects.length
+        ? renderedObjects[index]
+        : lead;
+  }
+
   final VehicleGear gear;
   final bool leftBlinker;
   final bool rightBlinker;
@@ -553,6 +588,7 @@ class RoadScene {
     required List<LaneLine> laneLines,
     required List<List<ScenePoint>> roadEdges,
     Map<TrackedObject, double>? displayObjectHeadings,
+    List<TrackedObject>? displayObjects,
   }) => RoadScene(
     monotonicTimeNanos: monotonicTimeNanos,
     speedMps: speedMps,
@@ -584,6 +620,7 @@ class RoadScene {
     modelFrameId: modelFrameId,
     roadEdgeStds: roadEdgeStds,
     displayObjectHeadings: displayObjectHeadings ?? this.displayObjectHeadings,
+    displayObjects: displayObjects ?? this.displayObjects,
   );
 
   /// The lead object: explicitly marked by the gateway, else (objects

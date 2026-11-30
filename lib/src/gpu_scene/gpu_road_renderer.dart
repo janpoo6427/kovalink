@@ -336,8 +336,9 @@ class GpuRoadRenderer {
   RoadType? _roadType;
   SceneLook? _look;
   ThermionEntity? _sun;
-  final _spots = <ThermionEntity>[];
-  final _points = <ThermionEntity>[];
+  final _lightEntities = <ThermionEntity>[];
+  final _lightStates = <DirectLight>[];
+  (int, int)? _viewport;
   ThermionAsset? _world;
   ThermionAsset? _ribbon;
   final _pools = <String, List<_Slot>>{};
@@ -593,15 +594,21 @@ class GpuRoadRenderer {
 
   double? _lastTime;
   double _lastStudio = 0;
-  (double, double, SceneTheme)? _studioWorldKey;
-  RoadWorldMesh? _studioWorld;
+  RoadWorldGeometryKey? _worldKey;
+  RoadWorldMesh? _worldMesh;
+  RoadWorldGeometryKey? _ribbonKey;
+  int _ribbonTriangles = 0;
 
   Future<GpuFrameStats> update(GpuFrameInput input) async {
     final sw = Stopwatch()..start();
     final scene = input.scene;
     final studio = input.director.showroom.clamp(0.0, 1.0);
     await _setupPost();
-    await viewer.setViewport(input.width, input.height);
+    final viewport = (input.width, input.height);
+    if (_viewport != viewport) {
+      await viewer.setViewport(input.width, input.height);
+      _viewport = viewport;
+    }
     final lookChanged = _theme != input.theme || _roadType != scene.roadType;
     await _applyLook(input.theme, scene.roadType);
     final look = _look!;
@@ -630,54 +637,71 @@ class GpuRoadRenderer {
     final dt = _lastTime == null ? 0.0 : (t - _lastTime!).clamp(0.0, 0.5);
     _lastTime = t;
 
-    // World (rebuilt every frame: it is ego-relative and scrolls).
-    final studioKey = (
-      input.vehicle.dimensions.length,
-      input.vehicle.dimensions.width,
-      input.theme,
+    // Only exactly equal geometry can reuse a live asset. Motion/odometer,
+    // lane fades, path sweeps and showroom blends invalidate immediately.
+    final worldLayers = input.layers.copyWithPath(false);
+    final worldKey = RoadWorldGeometryKey.capture(
+      scene,
+      look,
+      layers: worldLayers,
+      showroom: studio,
+      egoLength: input.vehicle.dimensions.length,
+      egoWidth: input.vehicle.dimensions.width,
     );
-    final reuseStudio =
-        studio == 1 && _studioWorldKey == studioKey && _studioWorld != null;
-    final world = reuseStudio
-        ? _studioWorld!
-        : RoadWorldGlb.build(
-            scene,
-            look,
-            layers: input.layers.copyWithPath(false),
-            showroom: studio,
-            egoLength: input.vehicle.dimensions.length,
-            egoWidth: input.vehicle.dimensions.width,
-          );
-    if (!reuseStudio) {
-      final newWorld = await _load(world.glb, shadows: studio == 0);
-      final oldWorld = _world;
-      _world = newWorld;
-      if (oldWorld != null) {
-        await viewer.destroyAsset(oldWorld);
-      }
-    }
-    _studioWorldKey = studio == 1 ? studioKey : null;
-    _studioWorld = studio == 1 ? world : null;
-
-    var ribbonTris = 0;
-    final oldRibbon = _ribbon;
-    _ribbon = null;
-    if (input.layers.path && studio < 1) {
-      final ribbon = RoadWorldGlb.build(
+    if (_worldKey != worldKey || _world == null) {
+      final world = RoadWorldGlb.build(
         scene,
         look,
-        layers: const SceneLayers(lanes: false, objects: false, scenery: false),
+        layers: worldLayers,
+        showroom: studio,
+        egoLength: input.vehicle.dimensions.length,
+        egoWidth: input.vehicle.dimensions.width,
+      );
+      final next = await _load(world.glb, shadows: studio == 0);
+      final old = _world;
+      _world = next;
+      _worldMesh = world;
+      _worldKey = worldKey;
+      if (old != null) await viewer.destroyAsset(old);
+    }
+    final world = _worldMesh!;
+
+    if (input.layers.path && studio < 1) {
+      final ribbonKey = RoadWorldGeometryKey.capture(
+        scene,
+        look,
         path: input.director.path,
         ribbonOnly: true,
         showroom: studio,
       );
-      ribbonTris = ribbon.triangles;
-      if (ribbon.triangles > 0) {
-        _ribbon = await _load(ribbon.glb, shadows: false);
+      if (_ribbonKey != ribbonKey) {
+        final ribbon = RoadWorldGlb.build(
+          scene,
+          look,
+          layers: const SceneLayers(
+            lanes: false,
+            objects: false,
+            scenery: false,
+          ),
+          path: input.director.path,
+          ribbonOnly: true,
+          showroom: studio,
+        );
+        final next = ribbon.triangles > 0
+            ? await _load(ribbon.glb, shadows: false)
+            : null;
+        final old = _ribbon;
+        _ribbon = next;
+        _ribbonKey = ribbonKey;
+        _ribbonTriangles = ribbon.triangles;
+        if (old != null) await viewer.destroyAsset(old);
       }
-    }
-    if (oldRibbon != null) {
-      await viewer.destroyAsset(oldRibbon);
+    } else {
+      final old = _ribbon;
+      _ribbon = null;
+      _ribbonKey = null;
+      _ribbonTriangles = 0;
+      if (old != null) await viewer.destroyAsset(old);
     }
 
     // Ego.
@@ -802,10 +826,10 @@ class GpuRoadRenderer {
 
     // Other road users.
     final used = <String, int>{};
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     var shown = 0;
     final oncomingHeadlights = <(double, double)>[];
-    for (final o in scene.objects) {
+    for (final o in scene.renderedObjects) {
       if (!input.layers.objects || studio >= 0.5) break;
       if (o.distanceMeters < -40 || o.distanceMeters > 200) continue;
       // Like the software view: ego-lane vehicles well behind the ego would
@@ -982,7 +1006,7 @@ class GpuRoadRenderer {
 
     await _setCamera(input);
     return GpuFrameStats(
-      worldTriangles: world.triangles + ribbonTris,
+      worldTriangles: world.triangles + _ribbonTriangles,
       vehicles: shown + 1,
       lights: lights.length + 1,
       buildMs: sw.elapsedMilliseconds,
@@ -1019,15 +1043,71 @@ class GpuRoadRenderer {
   }
 
   Future<void> _syncLights(List<DirectLight> lights) async {
-    // Simple and robust: recreate punctual lights each frame (few lights).
-    for (final e in [..._spots, ..._points]) {
-      await viewer.removeLight(e);
+    // Keep positional slots; changes of light type/static settings recreate
+    // that slot. Supported LightManager setters update only changed values.
+    while (_lightEntities.length > lights.length) {
+      await viewer.removeLight(_lightEntities.last);
+      _lightEntities.removeLast();
+      _lightStates.removeLast();
     }
-    _spots.clear();
-    _points.clear();
-    for (final l in lights) {
-      final e = await viewer.addDirectLight(l);
-      (l.type == LightType.POINT ? _points : _spots).add(e);
+    final manager = app.lightManager;
+    for (var i = 0; i < lights.length; i++) {
+      final next = lights[i];
+      if (i == _lightEntities.length) {
+        _lightEntities.add(await viewer.addDirectLight(next));
+        _lightStates.add(next);
+        continue;
+      }
+      final old = _lightStates[i];
+      if (old.type != next.type ||
+          old.castShadows != next.castShadows ||
+          old.colorTemperature != next.colorTemperature ||
+          old.sunAngularRadius != next.sunAngularRadius ||
+          old.sunHaloSize != next.sunHaloSize ||
+          old.sunHaloFallof != next.sunHaloFallof) {
+        final entity = await viewer.addDirectLight(next);
+        await viewer.removeLight(_lightEntities[i]);
+        _lightEntities[i] = entity;
+      } else {
+        final e = _lightEntities[i];
+        if (old.position != next.position) {
+          manager.setPosition(
+            e,
+            next.position.x,
+            next.position.y,
+            next.position.z,
+          );
+        }
+        if (old.direction != next.direction) {
+          manager.setDirection(
+            e,
+            next.direction.x,
+            next.direction.y,
+            next.direction.z,
+          );
+        }
+        if (old.color != next.color) {
+          manager.setColor(e, next.color.r, next.color.g, next.color.b);
+        }
+        if (old.falloffRadius != next.falloffRadius) {
+          manager.setFalloff(e, next.falloffRadius);
+        }
+        final coneChanged =
+            old.spotLightConeInner != next.spotLightConeInner ||
+            old.spotLightConeOuter != next.spotLightConeOuter;
+        if (coneChanged) {
+          manager.setSpotLightCone(
+            e,
+            next.spotLightConeInner,
+            next.spotLightConeOuter,
+          );
+        }
+        // Focused-spot luminous intensity depends on the cone angle.
+        if (old.intensity != next.intensity || coneChanged) {
+          manager.setIntensity(e, next.intensity);
+        }
+      }
+      _lightStates[i] = next;
     }
   }
 
@@ -1101,7 +1181,7 @@ class GpuRoadRenderer {
   }
 
   Future<void> dispose() async {
-    for (final e in [..._spots, ..._points]) {
+    for (final e in _lightEntities) {
       await viewer.removeLight(e);
     }
     if (_sun != null) {
@@ -1111,8 +1191,13 @@ class GpuRoadRenderer {
     _pools.clear();
     _ego = null;
     _world = null;
-    _studioWorld = null;
-    _studioWorldKey = null;
+    _worldMesh = null;
+    _worldKey = null;
+    _ribbonKey = null;
+    _ribbonTriangles = 0;
+    _lightEntities.clear();
+    _lightStates.clear();
+    _viewport = null;
     _ribbon = null;
   }
 }
