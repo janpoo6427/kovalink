@@ -43,9 +43,10 @@ class PathStyle {
 
 /// Result of [RoadWorldGlb.build]: GLB bytes plus lamp positions.
 class RoadWorldMesh {
-  const RoadWorldMesh(this.glb, this.lamps, this.triangles);
+  RoadWorldMesh(this.geometry, this.lamps, this.triangles);
 
-  final Uint8List glb;
+  final GltfSceneBuilder geometry;
+  late final Uint8List glb = geometry.toGlb(generator: "KovaLink road world");
   final List<StreetLamp> lamps;
   final int triangles;
 }
@@ -161,11 +162,7 @@ class RoadWorldGlb {
       if (b.showroom < 1) b.run();
       if (b.showroom > 0) b._studio(egoLength, egoWidth);
     }
-    return RoadWorldMesh(
-      b.out.toGlb(generator: 'KovaLink road world'),
-      b.lamps,
-      b.triangles,
-    );
+    return RoadWorldMesh(b.out, b.lamps, b.triangles);
   }
 }
 

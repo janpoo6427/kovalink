@@ -82,6 +82,9 @@ class PrimitiveBuffer {
 /// meshes, node hierarchy, PBR materials with extensions (clearcoat,
 /// emissive strength, unlit, transmission). No textures.
 class GltfSceneBuilder {
+  final List<({String name, List<GltfPrimitive> primitives})> meshes = [];
+  List<Map<String, Object?>> get materials => List.unmodifiable(_materials);
+  bool _encoded = false;
   final _materials = <Map<String, Object?>>[];
   final _materialIndex = <String, int>{};
   final _meshes = <Map<String, Object>>[];
@@ -108,6 +111,14 @@ class GltfSceneBuilder {
   /// Adds a mesh made of [primitives]; returns the mesh index or -1 when
   /// every primitive is empty.
   int mesh(String name, List<GltfPrimitive> primitives) {
+    if (_encoded) throw StateError("Cannot append meshes after GLB serialization");
+    final retained = primitives.where((p) => p.indices.isNotEmpty).toList();
+    if (retained.isEmpty) return -1;
+    meshes.add((name: name, primitives: retained));
+    return meshes.length - 1;
+  }
+
+  void _encodeMesh(String name, List<GltfPrimitive> primitives) {
     final prims = <Map<String, Object>>[];
     for (final p in primitives) {
       if (p.indices.isEmpty) continue;
@@ -128,9 +139,7 @@ class GltfSceneBuilder {
         'mode': 4,
       });
     }
-    if (prims.isEmpty) return -1;
     _meshes.add({'name': name, 'primitives': prims});
-    return _meshes.length - 1;
   }
 
   /// Adds a node; root nodes are listed in the scene. Returns its index.
@@ -221,10 +230,16 @@ class GltfSceneBuilder {
   }
 
   Uint8List toGlb({String generator = 'KovaLink gpu scene'}) {
+    if (!_encoded) {
+      for (final mesh in meshes) {
+        _encodeMesh(mesh.name, mesh.primitives);
+      }
+      _encoded = true;
+    }
     while (_bin.length % 4 != 0) {
       _bin.addByte(0);
     }
-    final binBytes = _bin.takeBytes();
+    final binBytes = _bin.toBytes();
     final gltf = <String, Object>{
       'asset': {
         'version': '2.0',

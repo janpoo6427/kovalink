@@ -67,6 +67,7 @@ class RendererReport {
     this.nativeLog = const [],
     this.note,
     this.frames,
+    this.sceneUpdateTiming,
   });
 
   final RendererState state;
@@ -100,6 +101,9 @@ class RendererReport {
   /// Frames the 3D engine drew during the last check (null = unknown).
   final RendererFrames? frames;
 
+  /// Awaited scene update CPU time, not presented FPS or GPU frame time.
+  final String? sceneUpdateTiming;
+
   RendererReport copyWith({
     RendererState? state,
     String? quality,
@@ -112,6 +116,7 @@ class RendererReport {
     List<String>? nativeLog,
     String? Function()? note,
     RendererFrames? Function()? frames,
+    String? Function()? sceneUpdateTiming,
   }) => RendererReport(
     state: state ?? this.state,
     quality: quality ?? this.quality,
@@ -124,6 +129,9 @@ class RendererReport {
     nativeLog: nativeLog ?? this.nativeLog,
     note: note != null ? note() : this.note,
     frames: frames != null ? frames() : this.frames,
+    sceneUpdateTiming: sceneUpdateTiming != null
+        ? sceneUpdateTiming()
+        : this.sceneUpdateTiming,
   );
 
   bool get _saver => quality == '절약';
@@ -181,6 +189,7 @@ class RendererReport {
       ..writeln('텍스처: $textureSource (시도 ${attempt + 1})')
       ..writeln('화면 확인: $probe')
       ..writeln('3D 그림: ${frames?.describe ?? '-'}')
+      ..writeln('장면 갱신 처리: ${sceneUpdateTiming ?? '-'} (화면 FPS 아님)')
       ..writeln('기기: $deviceLine')
       ..writeln('GPU: $gpuLine');
     for (final key in device.keys.toList()..sort()) {
@@ -279,6 +288,10 @@ class RendererDiagnostics extends ChangeNotifier
   void setFrames(RendererFrames? frames) {
     value = value.copyWith(frames: () => frames);
     if (frames != null) log('3D 그림: ${frames.describe}');
+  }
+
+  void setSceneUpdateTiming(String? timing) {
+    value = value.copyWith(sceneUpdateTiming: () => timing);
   }
 
   void setQuality(String quality) {

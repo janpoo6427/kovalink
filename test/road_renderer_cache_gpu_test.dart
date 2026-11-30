@@ -73,7 +73,7 @@ void main() {
       final gpu = await HeadlessGpu.create(320, 240);
       final viewer = CountingViewer(app: gpu.app);
       await viewer.initialized;
-      final renderer = GpuRoadRenderer(viewer);
+      final renderer = GpuRoadRenderer(viewer, persistentGeometry: false);
       Future<void> update(
         RoadScene scene, {
         double studio = 0,

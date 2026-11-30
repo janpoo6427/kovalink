@@ -1,3 +1,4 @@
+import "persistent_road_geometry.dart";
 import 'dart:async';
 import 'dart:math' as math;
 
@@ -322,7 +323,11 @@ class _Slot {
 /// worker's headless captures (EGL surfaceless), so captures show exactly
 /// the scene code, meshes and materials the app uses.
 class GpuRoadRenderer {
-  GpuRoadRenderer(this.viewer, {this.assetPrefix = 'asset://'});
+  GpuRoadRenderer(
+    this.viewer, {
+    this.assetPrefix = "asset://",
+    bool persistentGeometry = true,
+  }) : _persistentSupported = persistentGeometry;
 
   final ThermionViewer viewer;
 
@@ -594,6 +599,9 @@ class GpuRoadRenderer {
 
   double? _lastTime;
   double _lastStudio = 0;
+  PersistentRoadGeometry? _persistentWorld;
+  PersistentRoadGeometry? _persistentRibbon;
+  bool _persistentSupported;
   RoadWorldGeometryKey? _worldKey;
   RoadWorldMesh? _worldMesh;
   RoadWorldGeometryKey? _ribbonKey;
@@ -648,7 +656,7 @@ class GpuRoadRenderer {
       egoLength: input.vehicle.dimensions.length,
       egoWidth: input.vehicle.dimensions.width,
     );
-    if (_worldKey != worldKey || _world == null) {
+    if (_worldKey != worldKey || (_world == null && _persistentWorld == null)) {
       final world = RoadWorldGlb.build(
         scene,
         look,
@@ -657,9 +665,28 @@ class GpuRoadRenderer {
         egoLength: input.vehicle.dimensions.length,
         egoWidth: input.vehicle.dimensions.width,
       );
-      final next = await _load(world.glb, shadows: studio == 0);
+      // Crossfade changes every PBR material; retain the exact GLB path
+      // instead of recreating many material owners and geometry assets.
+      final usePersistent = _persistentSupported && studio == 0;
+      if (!usePersistent) await _persistentWorld?.setVisible(false);
+      if (usePersistent) {
+        _persistentWorld ??= PersistentRoadGeometry(viewer);
+        try {
+          await _persistentWorld!.update(world, shadows: studio == 0);
+          await _persistentWorld!.setVisible(true);
+        } on UnsupportedError {
+          await _persistentWorld!.dispose();
+          _persistentWorld = null;
+          _persistentSupported = false;
+          await _persistentRibbon?.dispose();
+          _persistentRibbon = null;
+          _ribbonKey = null;
+        }
+      }
       final old = _world;
-      _world = next;
+      _world = usePersistent && _persistentSupported
+          ? null
+          : await _load(world.glb, shadows: studio == 0);
       _worldMesh = world;
       _worldKey = worldKey;
       if (old != null) await viewer.destroyAsset(old);
@@ -687,7 +714,26 @@ class GpuRoadRenderer {
           ribbonOnly: true,
           showroom: studio,
         );
-        final next = ribbon.triangles > 0
+        // Showroom blending changes material alpha every frame; match the
+        // world fallback instead of rebuilding all ribbon material owners.
+        final usePersistentRibbon = _persistentSupported && studio == 0;
+        if (!usePersistentRibbon) await _persistentRibbon?.setVisible(false);
+        if (usePersistentRibbon) {
+          _persistentRibbon ??= PersistentRoadGeometry(viewer);
+          try {
+            await _persistentRibbon!.update(ribbon, shadows: false);
+            await _persistentRibbon!.setVisible(true);
+          } on UnsupportedError {
+            await _persistentRibbon!.dispose();
+            _persistentRibbon = null;
+            _persistentSupported = false;
+            // Existing world stays valid this frame; rebuild via GLB next.
+            _worldKey = null;
+          }
+        }
+        final next =
+            (!usePersistentRibbon || !_persistentSupported) &&
+                ribbon.triangles > 0
             ? await _load(ribbon.glb, shadows: false)
             : null;
         final old = _ribbon;
@@ -697,6 +743,8 @@ class GpuRoadRenderer {
         if (old != null) await viewer.destroyAsset(old);
       }
     } else {
+      await _persistentRibbon?.dispose();
+      _persistentRibbon = null;
       final old = _ribbon;
       _ribbon = null;
       _ribbonKey = null;
@@ -1187,6 +1235,10 @@ class GpuRoadRenderer {
     if (_sun != null) {
       await viewer.removeLight(_sun!);
     }
+    await _persistentWorld?.dispose();
+    await _persistentRibbon?.dispose();
+    _persistentWorld = null;
+    _persistentRibbon = null;
     await viewer.destroyAssets();
     _pools.clear();
     _ego = null;
