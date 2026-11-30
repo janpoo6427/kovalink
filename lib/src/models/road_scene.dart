@@ -261,7 +261,7 @@ enum LaneChangePhase {
 }
 
 /// kovapilot automatic lane change (modelV2.meta.kovaAutoLaneChange).
-enum AutoLaneChangeAuto { none, pending, waiting, returning, unknown }
+enum AutoLaneChangeAuto { none, pending, waiting, returning, edgeLane, unknown }
 
 enum LaneChangeSide { left, right }
 

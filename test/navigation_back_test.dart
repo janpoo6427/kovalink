@@ -155,6 +155,71 @@ Finder _tab(String label) => find.descendant(
 );
 
 void main() {
+  testWidgets('background resume clears nested pages and dialogs to drive', (
+    tester,
+  ) async {
+    final stack = await _pumpApp(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(find.byTooltip('설정'));
+    await _settle(tester);
+    final navigator = stack.navigator!;
+    navigator.pushNamed(KovaRoutes.diagnostics);
+    await _settle(tester);
+    showDialog<void>(
+      context: navigator.context,
+      builder: (_) => const AlertDialog(title: Text('resume test')),
+    );
+    await _settle(tester);
+    expect(stack.pages.length, 3);
+    expect(stack.popups, 1);
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive]);
+    expect(stack.popups, 0);
+    expect(find.byTooltip('설정'), findsOneWidget);
+    await _done(tester);
+  });
+
+  testWidgets('inactive-only interruption keeps settings', (tester) async {
+    final stack = await _pumpApp(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(find.byTooltip('설정'));
+    await _settle(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await _settle(tester);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
+    await _done(tester);
+  });
+
+  testWidgets('resume on drive retains the existing route', (tester) async {
+    final stack = await _pumpApp(tester);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final route = stack.routes.single;
+    for (final state in [
+      AppLifecycleState.inactive,
+      AppLifecycleState.hidden,
+      AppLifecycleState.paused,
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]) {
+      tester.binding.handleAppLifecycleStateChanged(state);
+    }
+    await _settle(tester);
+    expect(stack.routes, [route]);
+    await _done(tester);
+  });
+
   testWidgets('the app opens on the drive screen and back there closes it', (
     tester,
   ) async {

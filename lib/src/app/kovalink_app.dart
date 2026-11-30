@@ -88,6 +88,8 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   bool _modelLoaded = false;
   late final KovaLinkPages _pages;
   final _screenAwake = ScreenAwake();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  bool _wasBackgrounded = false;
 
   @override
   void initState() {
@@ -178,9 +180,21 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     switch (state) {
       case AppLifecycleState.resumed:
         autoConnect?.setForeground(true);
+        if (_wasBackgrounded) {
+          _wasBackgrounded = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                WidgetsBinding.instance.lifecycleState !=
+                    AppLifecycleState.resumed) {
+              return;
+            }
+            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+          });
+        }
       case AppLifecycleState.paused ||
           AppLifecycleState.hidden ||
           AppLifecycleState.detached:
+        _wasBackgrounded = true;
         autoConnect?.setForeground(false);
       case AppLifecycleState.inactive:
         break;
@@ -248,6 +262,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     const accent = KovaLinkApp.accentColor;
     return MaterialApp(
       title: 'KovaLink',
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       themeMode: switch (settings.value.appTheme) {
         AppThemeMode.system => ThemeMode.system,

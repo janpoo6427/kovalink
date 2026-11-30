@@ -46,6 +46,7 @@ Future<KovaParamsController> _pumpHome(
   double t = 85,
 }) async {
   final controller = GatewayController()
+    ..mode = GatewayMode.demo
     ..scene = DemoDriveScenario(route: route).sceneAt(_s(t));
   addTearDown(controller.dispose);
   final gateway = FakeKovaGateway();

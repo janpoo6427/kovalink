@@ -83,6 +83,34 @@ Future<HudLayout> pumpHud(
 }
 
 void main() {
+  test('edge lane status is additive and keeps unknown fallback', () {
+    for (final side in ['left', 'right']) {
+      final status = RoadScene.fromJson(
+        frame(
+          autoLaneChange: laneChange(
+            phase: 'preLaneChange',
+            direction: side,
+            auto: 'edgeLane',
+          ),
+        ),
+      ).autoLaneChange!;
+      expect(status.auto, AutoLaneChangeAuto.edgeLane);
+      expect(
+        laneChangeStateText(status),
+        '${side == 'left' ? '왼쪽' : '오른쪽'} 끝 차선 · 자동 변경 제한',
+      );
+    }
+    final unknown = RoadScene.fromJson(
+      frame(
+        autoLaneChange: laneChange(
+          phase: 'preLaneChange',
+          auto: 'future-state',
+        ),
+      ),
+    ).autoLaneChange!;
+    expect(unknown.auto, AutoLaneChangeAuto.unknown);
+  });
+
   test('gateway frame parses navigation, guidance text and lane change', () {
     final scene = RoadScene.fromJson(
       frame(navigation: v2, tbt: turn, autoLaneChange: laneChange()),

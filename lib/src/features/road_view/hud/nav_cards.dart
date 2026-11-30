@@ -143,6 +143,7 @@ String laneChangeStateText(AutoLaneChangeStatus status) {
       return switch (status.auto) {
         AutoLaneChangeAuto.pending => '$side깜빡이 대기 · 곧 자동 변경',
         AutoLaneChangeAuto.waiting => '$side옆 차선 확인 기다림',
+        AutoLaneChangeAuto.edgeLane => '$side끝 차선 · 자동 변경 제한',
         AutoLaneChangeAuto.none => '$side깜빡이 · 핸들을 밀어 주세요',
         _ => '$side깜빡이 켜짐',
       };

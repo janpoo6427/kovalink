@@ -189,7 +189,9 @@ class KovaGitStatus {
     final files = map['dirtyFiles'];
     final count = map['dirtyCount'];
     final pin = map['pinned'];
-    final pinCommit = pin is Map && pin['commit'] is String &&
+    final pinCommit =
+        pin is Map &&
+            pin['commit'] is String &&
             _fullSha.hasMatch(pin['commit'] as String)
         ? pin['commit'] as String
         : null;
@@ -554,8 +556,13 @@ class KovaGitPlan {
   final int? dirtyCount;
   final List<String> dirtyFiles;
 
-  /// Already on the target commit: nothing would change.
-  bool get isNoOp => commit == beforeHead && changedFileCount == 0;
+  /// Equal content is not a no-op when branch tracking or dirty files change.
+  bool get isNoOp =>
+      commit == beforeHead &&
+      changedFileCount == 0 &&
+      beforeBranch == branch &&
+      dirtyKnown &&
+      !dirty;
 
   /// A reset to an older commit than the branch head.
   bool get behindBranchHead => commit != branchHead;
