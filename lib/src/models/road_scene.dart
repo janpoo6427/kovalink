@@ -476,6 +476,11 @@ class RoadScene {
     required this.steeringAngleDegrees,
     required this.engaged,
     this.preparing = false,
+    this.engagementKnown = true,
+    this.telemetryFresh = true,
+    this.plannedPathReported = true,
+    this.navigationReported = true,
+    this.objectsReported = true,
     required this.plannedPath,
     required this.leftLane,
     required this.rightLane,
@@ -532,6 +537,13 @@ class RoadScene {
   final double setSpeedMps;
   final double steeringAngleDegrees;
   final bool engaged;
+
+  /// Availability is separate from a confirmed false/empty observation.
+  final bool engagementKnown;
+  final bool telemetryFresh;
+  final bool plannedPathReported;
+  final bool navigationReported;
+  final bool objectsReported;
 
   /// Comma is getting ready after ignition and cannot engage yet (kovapilot
   /// selfdriveState.kovaPreparing; false from older kovapilot).
@@ -595,6 +607,11 @@ class RoadScene {
     setSpeedMps: setSpeedMps,
     steeringAngleDegrees: steeringAngleDegrees,
     engaged: engaged,
+    engagementKnown: engagementKnown,
+    telemetryFresh: telemetryFresh,
+    plannedPathReported: plannedPathReported,
+    navigationReported: navigationReported,
+    objectsReported: objectsReported,
     preparing: preparing,
     plannedPath: plannedPath,
     leftLane: const [],
@@ -686,12 +703,46 @@ class RoadScene {
     rightLane: [],
     objects: [],
   );
+
+  /// No old speed, gear, warning, object or assistance truth survives expiry.
+  static const unavailable = RoadScene(
+    monotonicTimeNanos: 0,
+    speedMps: 0,
+    setSpeedMps: 0,
+    steeringAngleDegrees: 0,
+    engaged: false,
+    engagementKnown: false,
+    telemetryFresh: false,
+    plannedPathReported: false,
+    navigationReported: false,
+    objectsReported: false,
+    plannedPath: [],
+    leftLane: [],
+    rightLane: [],
+    objects: [],
+  );
   double get setSpeedKph => setSpeedMps * 3.6;
 
   factory RoadScene.fromJson(
     Map<String, dynamic> json, {
     double? displayOdometerMeters,
   }) {
+    final speed = (json['speedMps'] as num).toDouble();
+    final timestamp = (json['monotonicTimeNanos'] as num).toDouble();
+    if (!speed.isFinite || !timestamp.isFinite || timestamp < 0) {
+      throw const FormatException('Invalid telemetry base values');
+    }
+    // Optional metadata must not discard current speed/assistance data.
+    T? optional<T>(String key, T? Function(Map<String, dynamic>) parse) {
+      final value = json[key];
+      if (value is! Map<String, dynamic>) return null;
+      try {
+        return parse(value);
+      } on Object {
+        return null;
+      }
+    }
+
     // Schema 1 gateways sent the model's right-positive `y` unchanged;
     // schema 2 sends this app's left-positive frame.
     final mirror = json['schemaVersion'] == 1;
@@ -705,6 +756,10 @@ class RoadScene {
       steeringAngleDegrees: (json['steeringAngleDegrees'] as num? ?? 0)
           .toDouble(),
       engaged: json['engaged'] as bool? ?? false,
+      engagementKnown: json['engaged'] is bool,
+      plannedPathReported: json.containsKey('plannedPath'),
+      navigationReported: json.containsKey('navigation'),
+      objectsReported: json.containsKey('objects'),
       preparing: json['preparing'] as bool? ?? false,
       gear: _enumByName(
         VehicleGear.values,
@@ -715,20 +770,19 @@ class RoadScene {
       rightBlinker: json['rightBlinker'] as bool? ?? false,
       brakeActive: json['brakeActive'] as bool? ?? false,
       speedLimitKph: (json['speedLimitKph'] as num?)?.toDouble(),
-      tbt: switch (json['tbt']) {
-        Map<String, dynamic> value => TbtInstruction.fromJson(value),
-        _ => null,
-      },
+      tbt: optional('tbt', (value) {
+        final tbt = TbtInstruction.fromJson(value);
+        return tbt.distanceMeters.isFinite && tbt.distanceMeters >= 0
+            ? tbt
+            : null;
+      }),
       plannedPath: points('plannedPath'),
       leftLane: points('leftLane'),
       rightLane: points('rightLane'),
       objects: (json['objects'] as List<dynamic>? ?? const [])
           .map((value) => TrackedObject.fromJson(value as Map<String, dynamic>))
           .toList(growable: false),
-      cameraProjection: switch (json['cameraProjection']) {
-        Map<String, dynamic> value => CameraProjection.fromJson(value),
-        _ => null,
-      },
+      cameraProjection: optional('cameraProjection', CameraProjection.fromJson),
       laneLines: switch (json['laneLines']) {
         List<dynamic> value =>
           value
@@ -755,24 +809,15 @@ class RoadScene {
           displayOdometerMeters ??
           (json['odometerMeters'] as num? ?? 0).toDouble(),
       roadName: json['roadName'] as String?,
-      trafficSignal: switch (json['trafficSignal']) {
-        Map<String, dynamic> value => TrafficSignal.fromJson(value),
-        _ => null,
-      },
+      trafficSignal: optional('trafficSignal', TrafficSignal.fromJson),
       roadAlerts: (json['roadAlerts'] as List<dynamic>? ?? const [])
           .map((item) => RoadAlert.fromJson(item as Map<String, dynamic>))
           .toList(growable: false),
       laneGuidance: (json['laneGuidance'] as List<dynamic>? ?? const [])
           .map((item) => LaneGuide.fromJson(item as Map<String, dynamic>))
           .toList(growable: false),
-      navigation: switch (json['navigation']) {
-        Map<String, dynamic> value => NavigationLink.fromJson(value),
-        _ => null,
-      },
-      autoLaneChange: switch (json['autoLaneChange']) {
-        Map<String, dynamic> value => AutoLaneChangeStatus.fromJson(value),
-        _ => null,
-      },
+      navigation: optional('navigation', NavigationLink.fromJson),
+      autoLaneChange: optional('autoLaneChange', AutoLaneChangeStatus.fromJson),
     );
   }
 

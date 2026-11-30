@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/models/display_units.dart';
@@ -5,7 +6,7 @@ import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/widgets/liquid_glass.dart';
 
 /// Turn-by-turn only. Lane-change and BSM information lives in settings.
-class NavCards extends StatelessWidget {
+class NavCards extends StatefulWidget {
   const NavCards({
     required this.scene,
     required this.compact,
@@ -27,11 +28,62 @@ class NavCards extends StatelessWidget {
       scene.tbt != null;
 
   @override
+  State<NavCards> createState() => _NavCardsState();
+}
+
+class _NavCardsState extends State<NavCards> {
+  Timer? _expiry;
+  bool _placeholder = false;
+  Size? _lastCardSize;
+  @override
+  void didUpdateWidget(covariant NavCards oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // Capture the preceding laid-out card, not its instruction contents.
+    if (NavCards.showsTbt(oldWidget.scene)) {
+      final box = context.findRenderObject();
+      if (box is RenderBox && box.hasSize) _lastCardSize = box.size;
+    }
+    if (NavCards.showsTbt(widget.scene) || widget.scene.navigationReported) {
+      _expiry?.cancel();
+      _expiry = null;
+      _placeholder = false;
+    } else if (NavCards.showsTbt(oldWidget.scene)) {
+      _placeholder = true;
+      _expiry?.cancel();
+      _expiry = Timer(const Duration(milliseconds: 500), () {
+        if (mounted) setState(() => _placeholder = false);
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final tbt = showsTbt(scene) ? scene.tbt : null;
-    if (tbt == null) return const SizedBox.shrink();
+    final scene = widget.scene;
+    final compact = widget.compact;
+    final tbt = NavCards.showsTbt(scene) ? scene.tbt : null;
+    if (tbt == null) {
+      return _placeholder
+          ? SizedBox(
+              width: _lastCardSize?.width ?? NavCards.width,
+              height: _lastCardSize?.height,
+              child: const _Card(
+                key: ValueKey('tbt-unavailable'),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: _Line('내비 정보 확인 중', muted: true),
+                ),
+              ),
+            )
+          : const SizedBox.shrink();
+    }
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: width),
+      constraints: const BoxConstraints(maxWidth: NavCards.width),
       child: TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
     );
   }
@@ -93,7 +145,9 @@ class TbtCard extends StatelessWidget {
               ),
             ],
           ),
-          if (text != null && text.isNotEmpty) _Line(text, bold: true),
+          _Line(text != null && text.isNotEmpty ? text : '—', bold: true),
+          if (next == null || tbt.nextDistanceMeters == null)
+            const _Line('다음 —'),
           if (next != null && tbt.nextDistanceMeters != null)
             Row(
               mainAxisSize: MainAxisSize.min,
@@ -105,6 +159,7 @@ class TbtCard extends StatelessWidget {
                 _Line(formatDistance(tbt.nextDistanceMeters!)),
               ],
             ),
+          if (remaining == null) const _Line('목적지까지 —'),
           if (remaining != null)
             _Line(
               '목적지까지 ${formatDistance(remaining)}'

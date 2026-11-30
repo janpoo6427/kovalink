@@ -102,8 +102,11 @@ class SceneDirector {
     _tone = follow(_tone, leadToneFor(scene), 0.45);
 
     // Engage sweep: starts when steering assist turns on.
-    if (_engaged == false && scene.engaged) _sweepStart = _clock;
-    _engaged = scene.engaged;
+    if (scene.engagementKnown && _engaged == false && scene.engaged) {
+      _sweepStart = _clock;
+    }
+    if (!scene.engagementKnown || !scene.engaged) _sweepStart = -1;
+    _engaged = scene.engagementKnown ? scene.engaged : null;
     var sweep = -1.0;
     if (_sweepStart >= 0) {
       final u = (_clock - _sweepStart) / sweepSeconds;

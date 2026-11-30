@@ -38,6 +38,10 @@ class GatewayController extends ChangeNotifier {
 
   static const demoFrameInterval = Duration(milliseconds: 50);
 
+  /// Local receive watchdog; independent of vehicle timestamps and packets.
+  static const telemetryTimeout = Duration(seconds: 1);
+  Timer? _telemetryTimer;
+  bool telemetryStale = false;
   Timer? _demoTimer;
   DemoDriveScenario? _scenario;
 
@@ -67,6 +71,7 @@ class GatewayController extends ChangeNotifier {
       errorMessage,
       connectedEndpoint,
       gatewayAuthenticated,
+      telemetryStale,
       demoRoute,
     );
     if (now == _lastStatus) return;
@@ -206,7 +211,8 @@ class GatewayController extends ChangeNotifier {
     connectedEndpoint = endpoint;
     gatewayAuthenticated = authenticated;
     lastTelemetryAt = null;
-    scene = RoadScene.idle;
+    scene = RoadScene.unavailable;
+    telemetryStale = true;
     mode = GatewayMode.live;
     _socketSubscription = socket.listen(
       _handleMessage,
@@ -237,6 +243,12 @@ class GatewayController extends ChangeNotifier {
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('telemetry frame은 JSON object여야 합니다.');
       }
+      // Validate before mutating travel/filter state.
+      final speed = (decoded['speedMps'] as num).toDouble();
+      final nanos = (decoded['monotonicTimeNanos'] as num).toDouble();
+      if (!speed.isFinite || !nanos.isFinite || nanos < 0) {
+        throw const FormatException('Invalid telemetry base values');
+      }
       final roadDistance = _roadTravel.update(
         (decoded['monotonicTimeNanos'] as num).toInt(),
         (decoded['speedMps'] as num).toDouble(),
@@ -251,6 +263,19 @@ class GatewayController extends ChangeNotifier {
         ),
       );
       lastTelemetryAt = DateTime.now();
+      telemetryStale = false;
+      errorMessage = null;
+      _telemetryTimer?.cancel();
+      _telemetryTimer = Timer(telemetryTimeout, () {
+        if (mode != GatewayMode.live) return;
+        telemetryStale = true;
+        scene = RoadScene.unavailable;
+        _smoother.reset();
+        _roadTravel.reset();
+        _objectOrientation.reset();
+        _objectContinuity.reset();
+        notifyListeners();
+      });
       notifyListeners();
     } on Object {
       errorMessage = '차에서 받은 주행 정보를 읽을 수 없어요.';
@@ -268,6 +293,11 @@ class GatewayController extends ChangeNotifier {
   }
 
   void _closeTransport({bool closeSocket = true}) {
+    _telemetryTimer?.cancel();
+    _telemetryTimer = null;
+    telemetryStale = false;
+    scene = RoadScene.unavailable;
+    _smoother.reset();
     _roadTravel.reset();
     _objectOrientation.reset();
     _objectContinuity.reset();

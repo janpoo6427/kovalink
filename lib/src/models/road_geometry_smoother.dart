@@ -48,6 +48,10 @@ class RoadGeometrySmoother {
   /// Keep the last geometry this long when frames arrive without it.
   static const holdMs = 500.0;
 
+  /// Only an omitted path may bridge a brief partial-model gap. A reported
+  /// empty/invalid path explicitly ends it, and never renews this deadline.
+  static const partialPathHoldMs = 200.0;
+
   static const showProb = 0.5;
   static const hideProb = 0.3;
   static const egoShowProb = 0.35;
@@ -81,6 +85,8 @@ class RoadGeometrySmoother {
   bool _ready = false;
   double? _lastMs;
   double _geometryMs = double.negativeInfinity;
+  double _pathMs = double.negativeInfinity;
+  List<ScenePoint>? _lastPath;
   int? _lastFrameId;
   RoadScene? _out;
 
@@ -97,6 +103,8 @@ class RoadGeometrySmoother {
     _ready = false;
     _lastMs = null;
     _geometryMs = double.negativeInfinity;
+    _pathMs = double.negativeInfinity;
+    _lastPath = null;
     _lastFrameId = null;
     _out = null;
   }
@@ -116,30 +124,42 @@ class RoadGeometrySmoother {
         scene.roadEdges.any((e) => e.length >= 2);
     final previous = _out;
     if (!hasGeometry) {
-      if (previous != null && t - _geometryMs <= holdMs) {
+      if (!scene.plannedPathReported &&
+          previous != null &&
+          t - _geometryMs <= holdMs) {
         return _keep(scene, previous);
       }
-      _filters.clear();
-      _ready = false;
-      _out = null;
-      for (var i = 0; i < 4; i++) {
-        _laneOn[i] = false;
-        _laneLevel[i] = 0;
-        _laneLast[i] = null;
-      }
-      for (final b in _bounds) {
-        b.reset();
-      }
+      _clearGeometry();
       return scene;
     }
     final frameId = scene.modelFrameId;
-    if (previous != null && frameId != null && frameId == _lastFrameId) {
-      return _keep(scene, previous);
+    if (frameId != null && frameId == _lastFrameId) {
+      if (previous != null && t - _geometryMs <= holdMs) {
+        return _keep(scene, previous);
+      }
+      // A repeated source frame is not new evidence, even when websocket
+      // frames are arriving. Keep the id after clearing to prevent revival.
+      _clearGeometry();
+      return scene.withGeometry(
+        plannedPath: const [],
+        laneLines: const [],
+        roadEdges: const [],
+      );
     }
     _lastFrameId = frameId;
     _geometryMs = t;
 
-    final path = _line('path', _cutSteep(scene.plannedPath), t);
+    List<ScenePoint>? path;
+    if (scene.plannedPathReported) {
+      path = _line('path', _cutSteep(scene.plannedPath), t);
+      _lastPath = path;
+      _pathMs = path == null ? double.negativeInfinity : t;
+    } else if (_lastPath != null && t - _pathMs <= partialPathHoldMs) {
+      path = _lastPath;
+    } else {
+      _lastPath = null;
+      _filters.remove('path');
+    }
 
     // Lane slots 0..3 (far left, ego left, ego right, far right).
     final slots = List<LaneLine?>.filled(4, null);
@@ -232,11 +252,57 @@ class RoadGeometrySmoother {
     return out;
   }
 
-  RoadScene _keep(RoadScene scene, RoadScene previous) => scene.withGeometry(
-    plannedPath: previous.plannedPath,
-    laneLines: previous.laneLines,
-    roadEdges: previous.roadEdges,
-  );
+  void _clearGeometry() {
+    _filters.clear();
+    _ready = false;
+    _out = null;
+    _lastPath = null;
+    _pathMs = double.negativeInfinity;
+    _laneOn.fillRange(0, 4, false);
+    _laneLevel.fillRange(0, 4, 0);
+    _laneLast.fillRange(0, 4, null);
+    _laneLastLine.fillRange(0, 4, null);
+    _edgeOn.fillRange(0, 2, false);
+    for (final boundary in _bounds) {
+      boundary.reset();
+    }
+  }
+
+  RoadScene _keep(RoadScene scene, RoadScene previous) {
+    var path = previous.plannedPath;
+    if (scene.plannedPathReported && _cutSteep(scene.plannedPath).length < 2) {
+      // Explicit removal/invalid path wins even if a producer reuses its id.
+      path = const [];
+      _lastPath = null;
+      _pathMs = double.negativeInfinity;
+      _filters.remove('path');
+      _out = previous.withGeometry(
+        plannedPath: const [],
+        laneLines: previous.laneLines,
+        roadEdges: previous.roadEdges,
+      );
+    } else if (!scene.plannedPathReported &&
+        (scene.laneLines.any((l) => l.points.length >= 2) ||
+            scene.roadEdges.any((e) => e.length >= 2)) &&
+        _pathAge(scene) > partialPathHoldMs) {
+      path = const [];
+      _lastPath = null;
+      _pathMs = double.negativeInfinity;
+      _filters.remove('path');
+      _out = previous.withGeometry(
+        plannedPath: const [],
+        laneLines: previous.laneLines,
+        roadEdges: previous.roadEdges,
+      );
+    }
+    return scene.withGeometry(
+      plannedPath: path,
+      laneLines: previous.laneLines,
+      roadEdges: previous.roadEdges,
+    );
+  }
+
+  double _pathAge(RoadScene scene) => scene.monotonicTimeNanos / 1e6 - _pathMs;
 
   // ------------------------------------------------------------ lanes
 

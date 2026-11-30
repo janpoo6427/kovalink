@@ -166,6 +166,22 @@ class DriveHud extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
+        if (scene.telemetryFresh && !scene.objectsReported)
+          Positioned(
+            left: HudLayout.margin,
+            top: math.max(layout.signalRow.bottom + 12, showNumbers ? 128 : 72),
+            child: const Text(
+              '주변 차량 정보 확인 중',
+              key: ValueKey('objects-unavailable'),
+              style: TextStyle(fontSize: 12, color: HudColors.unit),
+            ),
+          ),
+        if (!showNumbers && !scene.telemetryFresh)
+          const Positioned(
+            left: HudLayout.margin,
+            top: HudLayout.speedTop,
+            child: Text('주행 정보 수신 지연', key: ValueKey('telemetry-unavailable')),
+          ),
         if (showNumbers)
           Positioned(
             left: HudLayout.margin,
@@ -419,7 +435,7 @@ class SpeedCluster extends StatelessWidget {
     final setSpeed = unit.roundedFromMps(scene.setSpeedMps);
     return Semantics(
       label:
-          '현재 속도 $speed ${unit.label}, 기어 ${switch (scene.gear) {
+          '${scene.telemetryFresh ? '현재 속도 $speed ${unit.label}' : '주행 정보 수신 지연, 속도 확인 불가'}, 기어 ${switch (scene.gear) {
             VehicleGear.park => 'P',
             VehicleGear.reverse => 'R',
             VehicleGear.neutral => 'N',
@@ -438,12 +454,18 @@ class SpeedCluster extends StatelessWidget {
                 key: const ValueKey('speed-number'),
                 width: numberWidth(context, compact: compact),
                 child: Text(
-                  '$speed',
+                  scene.telemetryFresh ? '$speed' : '—',
                   textAlign: TextAlign.right,
                   maxLines: 1,
                   softWrap: false,
                   overflow: TextOverflow.visible,
-                  style: numberStyle(compact: compact),
+                  style: scene.telemetryFresh
+                      ? numberStyle(compact: compact)
+                      : numberStyle(compact: compact).copyWith(
+                          color: HudColors.unit,
+                          shadows: const [],
+                          fontWeight: FontWeight.w400,
+                        ),
                 ),
               ),
               const SizedBox(width: unitGap),
@@ -477,7 +499,11 @@ class SpeedCluster extends StatelessWidget {
                     ),
                     const SizedBox(width: 7),
                     Text(
-                      scene.engaged
+                      !scene.telemetryFresh
+                          ? '주행 정보 수신 지연'
+                          : !scene.engagementKnown
+                          ? '조향 상태 확인 중'
+                          : scene.engaged
                           ? '조향 보조 작동 중'
                           : scene.preparing
                           ? '콤마 준비 중'
@@ -494,26 +520,27 @@ class SpeedCluster extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              if (scene.setSpeedMps > 0)
-                _Pill(
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      const Text(
-                        '설정',
-                        style: TextStyle(fontSize: 12, color: HudColors.muted),
+              _Pill(
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Text(
+                      '설정',
+                      style: TextStyle(fontSize: 12, color: HudColors.muted),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      scene.telemetryFresh && scene.setSpeedMps > 0
+                          ? '$setSpeed'
+                          : '—',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w800,
                       ),
-                      const SizedBox(width: 6),
-                      Text(
-                        '$setSpeed',
-                        style: const TextStyle(
-                          fontSize: 14,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
+              ),
             ],
           ),
         ],
