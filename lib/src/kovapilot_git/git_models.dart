@@ -177,6 +177,8 @@ class KovaGitStatus {
     this.parked,
     this.dirtyCount,
     this.dirtyFiles = const [],
+    this.pinnedCommit,
+    this.pinnedBranch,
   });
 
   factory KovaGitStatus.fromJson(Object? json) {
@@ -186,6 +188,11 @@ class KovaGitStatus {
     final updater = map['updaterState'];
     final files = map['dirtyFiles'];
     final count = map['dirtyCount'];
+    final pin = map['pinned'];
+    final pinCommit = pin is Map && pin['commit'] is String &&
+            _fullSha.hasMatch(pin['commit'] as String)
+        ? pin['commit'] as String
+        : null;
     return KovaGitStatus(
       head: _sha(map, 'head'),
       branch: _optionalString(map, 'branch'),
@@ -212,6 +219,10 @@ class KovaGitStatus {
       dirtyFiles: files is List
           ? List.unmodifiable(files.whereType<String>())
           : const [],
+      pinnedCommit: pinCommit,
+      pinnedBranch: pinCommit != null && pin is Map && pin['branch'] is String
+          ? pin['branch'] as String
+          : null,
     );
   }
 
@@ -278,6 +289,14 @@ class KovaGitStatus {
 
   /// Up to 20 of them.
   final List<String> dirtyFiles;
+
+  /// An older commit picked from KovaLink (not the head of its branch): the
+  /// comma does not update by itself until the head is picked again
+  /// (janpoo6427 2026-11-30, decision B). Null: not pinned or not reported.
+  final String? pinnedCommit;
+  final String? pinnedBranch;
+
+  bool get pinned => pinnedCommit != null;
 
   /// A change is with the updater right now (in place: being changed or
   /// checked after a restart; a changed folder waiting for a restart can be
@@ -457,6 +476,8 @@ class KovaGitPlan {
     this.mutationEnabled = false,
     this.inPlace = false,
     this.guarded = true,
+    this.pins = false,
+    this.pinHonored = true,
     this.dirtyCount,
     this.dirtyFiles = const [],
   });
@@ -492,6 +513,8 @@ class KovaGitPlan {
       planDigest: digest,
       inPlace: map['inPlace'] == true,
       guarded: map['guarded'] != false,
+      pins: map['pins'] == true,
+      pinHonored: map['pinHonored'] != false,
       dirtyCount: dirtyCount is int && dirtyCount >= 0 ? dirtyCount : null,
       dirtyFiles: files is List
           ? List.unmodifiable(files.whereType<String>())
@@ -521,6 +544,13 @@ class KovaGitPlan {
   /// come up. False: an older commit without that (and without changing from
   /// KovaLink in place, so getting back needs SSH).
   final bool guarded;
+
+  /// Not the head of the branch: after it the comma stops updating by itself
+  /// until the head is picked again (decision B).
+  final bool pins;
+
+  /// False: that commit does not know the pin and updates itself as before.
+  final bool pinHonored;
   final int? dirtyCount;
   final List<String> dirtyFiles;
 

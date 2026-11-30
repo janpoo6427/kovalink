@@ -1095,6 +1095,37 @@ class _StatusCard extends StatelessWidget {
                     style: const TextStyle(height: 1.5),
                   ),
                 ),
+                if (status.pinned)
+                  _Fact(
+                    label: '자동 업데이트',
+                    value: Wrap(
+                      key: const ValueKey('git-pinned'),
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          '고정됨:',
+                          style: TextStyle(
+                            color: _warn,
+                            fontWeight: FontWeight.w700,
+                            height: 1.5,
+                          ),
+                        ),
+                        KovaCommitChip(status.pinnedCommit!),
+                        const Text(
+                          '· 자동 업데이트 멈춤',
+                          style: TextStyle(
+                            color: _warn,
+                            fontWeight: FontWeight.w700,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    note:
+                        '링크에서 옛 커밋을 골라서 다시 켜도 이 커밋 그대로예요. ${status.pinnedBranch ?? '브랜치'}의 최신을 고르면 다시 자동 업데이트해요.',
+                  ),
                 if (status.restartSupported) _restartRow(),
               ],
             ),
@@ -1835,6 +1866,22 @@ class _PlanFacts extends StatelessWidget {
                   : '적용하면 kovapilot을 다시 시작해야 해요.',
               style: const TextStyle(height: 1.5),
             ),
+          ),
+        if (plan.inPlace && plan.pins && !plan.isNoOp)
+          _Fact(
+            label: '자동 업데이트',
+            value: const Text(
+              '이 커밋으로 고정돼 자동 업데이트가 멈춰요.',
+              key: ValueKey('git-plan-pins'),
+              style: TextStyle(fontWeight: FontWeight.w700, height: 1.5),
+            ),
+            note: '다시 켜도 이 커밋 그대로예요. ${plan.branch}의 최신을 고르면 풀려요.',
+          ),
+        if (plan.inPlace && plan.pins && !plan.pinHonored)
+          _Warning(
+            key: const ValueKey('git-plan-pin-unknown'),
+            text:
+                '이 커밋은 고정을 모르는 옛 판이라, 콤마가 시동 끈 동안 최신을 받아 다음에 다시 켤 때 최신으로 바뀔 수 있어요.',
           ),
         if (plan.inPlace && !plan.guarded)
           _Warning(

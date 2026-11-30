@@ -227,6 +227,13 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   /// Previews say the target goes back by itself when it does not come up.
   bool guarded = true;
 
+  /// Previews say the target keeps a pin from KovaLink (decision B).
+  bool pinHonored = true;
+
+  /// The commit KovaLink pinned (an older commit than its branch head), in place only.
+  String? pinnedCommit;
+  String? pinnedBranch;
+
   /// Local edits the comma reports (in place only).
   List<String> dirtyFiles = const [];
 
@@ -272,6 +279,9 @@ class FakeKovaGitGateway implements KovaParamsTransport {
     upstream = 'origin/$branch';
     dirty = false;
     dirtyFiles = const [];
+    final older = origin[branch]?.sha != head.sha;
+    pinnedCommit = older ? head.sha : null;
+    pinnedBranch = older ? branch : null;
     maintenance = {...m, 'phase': 'staged'};
   }
 
@@ -399,6 +409,9 @@ class FakeKovaGitGateway implements KovaParamsTransport {
     if (inPlace) ...{
       'inPlace': true,
       'parked': parked,
+      'pinned': pinnedCommit == null
+          ? null
+          : {'commit': pinnedCommit, 'branch': pinnedBranch},
       'dirtyCount': dirtyFiles.length,
       'dirtyFiles': dirtyFiles,
     },
@@ -657,6 +670,8 @@ class FakeKovaGitGateway implements KovaParamsTransport {
       if (inPlace) ...{
         'inPlace': true,
         'guarded': guarded,
+        'pins': commit.sha != target.sha,
+        'pinHonored': pinHonored,
         'dirtyCount': dirtyFiles.length,
         'dirtyFiles': dirtyFiles,
       },
