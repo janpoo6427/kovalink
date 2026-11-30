@@ -65,17 +65,26 @@ bool _bool(Map<String, dynamic> json, String key, {bool? fallback}) {
 }
 
 enum KovaGitMaintenancePhase {
-  /// The updater has the request and is downloading it.
+  /// The updater has the request and is downloading it (a kovapilot from
+  /// 2026-11-30: the comma is changing its folder now).
   queued,
 
-  /// Downloaded and ready; the comma moves to it on its next start.
+  /// Downloaded and ready; the comma moves to it on its next start (from
+  /// 2026-11-30: the folder is changed, a restart runs it).
   staged,
+
+  /// Started after an in-place change; the comma checks it comes up.
+  verifying,
 
   /// The comma now runs the requested commit.
   installed,
 
   /// The updater stopped; [KovaGitMaintenance.reason] says where.
-  failed;
+  failed,
+
+  /// It did not build or come up; the previous commit is back
+  /// ([KovaGitMaintenance.reason] says why).
+  rolledBack;
 
   static KovaGitMaintenancePhase? fromWire(Object? value) {
     for (final phase in values) {
@@ -93,6 +102,8 @@ class KovaGitMaintenance {
     required this.branch,
     this.commit,
     this.reason,
+    this.rolledBackFrom,
+    this.detail = const [],
   });
 
   factory KovaGitMaintenance.fromJson(Object? json) {
@@ -102,11 +113,17 @@ class KovaGitMaintenance {
       throw const KovaGitFormatException('maintenance phase is unknown');
     }
     final commit = map['commit'];
+    final from = map['rolledBackFrom'];
+    final detail = map['detail'];
     return KovaGitMaintenance(
       phase: phase,
       branch: _string(map, 'branch'),
       commit: isFullCommitSha(commit) ? commit as String : null,
       reason: _optionalString(map, 'reason'),
+      rolledBackFrom: isFullCommitSha(from) ? from as String : null,
+      detail: detail is List
+          ? List.unmodifiable(detail.whereType<String>())
+          : const [],
     );
   }
 
@@ -115,13 +132,23 @@ class KovaGitMaintenance {
   final String? commit;
 
   /// Why it failed (`checkoutChanged`, `stagingMissing`,
-  /// `workingTreeChanged`, `stagingFailed`), or null.
+  /// `workingTreeChanged`, `stagingFailed`; in place: `fetchFailed`,
+  /// `submoduleFetchFailed`, `targetMissing`, `switchFailed`,
+  /// `restoreFailed`, `interrupted`; rolled back: `buildFailed`,
+  /// `startTimeout`), or null.
   final String? reason;
+
+  /// The commit that did not come up (rolled back only).
+  final String? rolledBackFrom;
+
+  /// Processes that died while it came up (rolled back only).
+  final List<String> detail;
 
   /// Still with the updater: nothing else can be applied meanwhile.
   bool get active =>
       phase == KovaGitMaintenancePhase.queued ||
-      phase == KovaGitMaintenancePhase.staged;
+      phase == KovaGitMaintenancePhase.staged ||
+      phase == KovaGitMaintenancePhase.verifying;
 }
 
 /// `maintenance` of a `POST /v1/git/apply` answer.
@@ -146,6 +173,10 @@ class KovaGitStatus {
     this.restartSupported = false,
     this.pullEnabled = false,
     this.pullSupported = false,
+    this.inPlace = false,
+    this.parked,
+    this.dirtyCount,
+    this.dirtyFiles = const [],
   });
 
   factory KovaGitStatus.fromJson(Object? json) {
@@ -153,6 +184,8 @@ class KovaGitStatus {
     // UpdaterState is a free-form Params string on the device; anything that
     // is not a string is treated as unknown rather than failing the screen.
     final updater = map['updaterState'];
+    final files = map['dirtyFiles'];
+    final count = map['dirtyCount'];
     return KovaGitStatus(
       head: _sha(map, 'head'),
       branch: _optionalString(map, 'branch'),
@@ -173,6 +206,12 @@ class KovaGitStatus {
       restartSupported: map['restartEnabled'] is bool,
       pullEnabled: map['pullEnabled'] == true,
       pullSupported: map['pullEnabled'] is bool,
+      inPlace: map['inPlace'] == true,
+      parked: map['parked'] is bool ? map['parked'] as bool : null,
+      dirtyCount: count is int && count >= 0 ? count : null,
+      dirtyFiles: files is List
+          ? List.unmodifiable(files.whereType<String>())
+          : const [],
     );
   }
 
@@ -224,8 +263,31 @@ class KovaGitStatus {
   /// This kovapilot takes a pull while driving (it reports `pullEnabled`).
   final bool pullSupported;
 
-  /// A change is with the updater right now.
-  bool get applying => maintenance?.active ?? false;
+  /// A kovapilot from 2026-11-30 (janpoo6427): a change from here runs in
+  /// the comma's folder right away, at any vehicle state, and removes local
+  /// edits; the comma runs it after a restart and goes back to the previous
+  /// commit by itself when it does not build or come up.
+  final bool inPlace;
+
+  /// Offroad, or stopped in Park with openpilot released; null when the
+  /// comma does not say. A restart after a change is offered only then.
+  final bool? parked;
+
+  /// How many files the comma has changed or added (null: not reported).
+  final int? dirtyCount;
+
+  /// Up to 20 of them.
+  final List<String> dirtyFiles;
+
+  /// A change is with the updater right now (in place: being changed or
+  /// checked after a restart; a changed folder waiting for a restart can be
+  /// changed again).
+  bool get applying {
+    final phase = maintenance?.phase;
+    if (!inPlace) return maintenance?.active ?? false;
+    return phase == KovaGitMaintenancePhase.queued ||
+        phase == KovaGitMaintenancePhase.verifying;
+  }
 
   bool get detached => branch == null;
 
@@ -393,6 +455,10 @@ class KovaGitPlan {
     this.beforeBranch,
     this.dirtyKnown = true,
     this.mutationEnabled = false,
+    this.inPlace = false,
+    this.guarded = true,
+    this.dirtyCount,
+    this.dirtyFiles = const [],
   });
 
   factory KovaGitPlan.fromJson(Object? json) {
@@ -409,6 +475,8 @@ class KovaGitPlan {
     if (digest is! String || !_digest.hasMatch(digest)) {
       throw const KovaGitFormatException('planDigest must be a SHA-256 hex');
     }
+    final files = map['dirtyFiles'];
+    final dirtyCount = map['dirtyCount'];
     return KovaGitPlan(
       operation: operation,
       branch: _string(map, 'branch'),
@@ -422,6 +490,12 @@ class KovaGitPlan {
       mutationEnabled: _bool(map, 'mutationEnabled', fallback: false),
       changedFileCount: count,
       planDigest: digest,
+      inPlace: map['inPlace'] == true,
+      guarded: map['guarded'] != false,
+      dirtyCount: dirtyCount is int && dirtyCount >= 0 ? dirtyCount : null,
+      dirtyFiles: files is List
+          ? List.unmodifiable(files.whereType<String>())
+          : const [],
     );
   }
 
@@ -439,6 +513,16 @@ class KovaGitPlan {
   final bool mutationEnabled;
   final int changedFileCount;
   final String planDigest;
+
+  /// Applied in the comma's folder right away (a kovapilot from 2026-11-30).
+  final bool inPlace;
+
+  /// The target goes back to the previous commit by itself when it does not
+  /// come up. False: an older commit without that (and without changing from
+  /// KovaLink in place, so getting back needs SSH).
+  final bool guarded;
+  final int? dirtyCount;
+  final List<String> dirtyFiles;
 
   /// Already on the target commit: nothing would change.
   bool get isNoOp => commit == beforeHead && changedFileCount == 0;

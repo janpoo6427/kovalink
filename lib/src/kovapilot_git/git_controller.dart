@@ -134,6 +134,19 @@ class KovaGitController extends ChangeNotifier {
   KovaGitException? logFailure;
   String query = '';
 
+  /// The origin branch whose history is shown, or null for the comma's
+  /// own (HEAD). Only a kovapilot that changes in place
+  /// ([KovaGitStatus.inPlace]) shows another branch's history, so an older
+  /// commit of it is reached in one change (janpoo6427 2026-11-30).
+  String? historyBranch;
+
+  /// Bumped when the screen should ask to restart after an in-place change:
+  /// the change just finished, or the comma came to Park with it waiting
+  /// (janpoo6427 2026-11-30, decision 1 A). [restartAskParked] says which
+  /// question.
+  int restartAsk = 0;
+  bool restartAskParked = false;
+
   String? get endpoint => _endpoint;
   bool get hasMoreLog => nextCursor != null;
 
@@ -166,12 +179,15 @@ class KovaGitController extends ChangeNotifier {
     return null;
   }
 
-  /// The only branch a reset is checked against: the current branch
+  /// The only branch a reset is checked against: the branch whose history is
+  /// shown on a comma that changes in place, else the current branch
   /// ([defaultResetBranch]) while HEAD is on one, null when HEAD is detached
   /// or origin does not have it ([resetBlock] says which).
   String? get resetBranch {
     final current = status;
-    if (current == null || current.detached) return null;
+    if (current == null) return null;
+    if (current.inPlace && historyBranch != null) return historyBranch;
+    if (current.detached) return null;
     return defaultResetBranch;
   }
 
@@ -180,17 +196,52 @@ class KovaGitController extends ChangeNotifier {
   KovaGitResetBlock? get resetBlock {
     final current = status;
     if (current == null) return null;
+    if (current.inPlace && historyBranch != null) return null;
     if (current.detached) return KovaGitResetBlock.detached;
     if (defaultResetBranch == null) return KovaGitResetBlock.notFetched;
     return null;
   }
 
-  /// Reset preview request for [commit] inside the current branch, or null
-  /// while [resetBlock] is set. Never another branch.
+  /// Reset preview request for [commit] inside [resetBranch], or null
+  /// while [resetBlock] is set.
   KovaGitPlanRequest? resetRequest(String commit) {
     final branch = resetBranch;
     if (branch == null) return null;
     return KovaGitPlanRequest.resetTo(branch: branch, commit: commit);
+  }
+
+  /// Shows the history of the fetched origin [branch] (null: the comma's
+  /// own). Only on a comma that changes in place.
+  Future<void> showHistoryOf(String? branch) async {
+    if (branch == historyBranch) return;
+    if (branch != null && !(status?.inPlace ?? false)) return;
+    historyBranch = branch;
+    await _reloadLog();
+  }
+
+  Future<void> _reloadLog() async {
+    final client = _client;
+    if (client == null) return;
+    final generation = ++_generation;
+    loadingMore = true;
+    logFailure = null;
+    _notify();
+    try {
+      final page = await client.log(limit: pageSize, branch: historyBranch);
+      if (generation != _generation || _disposed) return;
+      log = List.unmodifiable(page.entries);
+      nextCursor = page.nextCursor;
+    } on KovaGitException catch (error) {
+      if (generation != _generation || _disposed) return;
+      log = const [];
+      nextCursor = null;
+      logFailure = error;
+    } finally {
+      if (generation == _generation && !_disposed) {
+        loadingMore = false;
+        _notify();
+      }
+    }
   }
 
   /// True when [branch] is what the comma runs now.
@@ -242,8 +293,14 @@ class KovaGitController extends ChangeNotifier {
       // so the three reads go one after another.
       final nextStatus = await client.status();
       final nextBranches = await client.branches();
-      final page = await client.log(limit: pageSize);
+      if (!nextStatus.inPlace ||
+          (historyBranch != null &&
+              !nextBranches.any((b) => b.name == historyBranch))) {
+        historyBranch = null;
+      }
+      final page = await client.log(limit: pageSize, branch: historyBranch);
       if (generation != _generation || _disposed) return;
+      _noteRestartAsk(status, nextStatus);
       status = nextStatus;
       branches = List.unmodifiable(nextBranches);
       log = List.unmodifiable(page.entries);
@@ -264,8 +321,38 @@ class KovaGitController extends ChangeNotifier {
   bool get downloading =>
       status?.maintenance?.phase == KovaGitMaintenancePhase.queued;
 
+  /// An in-place change waits for a restart or is checked after one: read
+  /// the status again soon to see Park and the result.
+  bool get _watchingInPlace {
+    final current = status;
+    if (current == null || !current.inPlace) return false;
+    final phase = current.maintenance?.phase;
+    return phase == KovaGitMaintenancePhase.staged ||
+        phase == KovaGitMaintenancePhase.verifying;
+  }
+
+  void _noteRestartAsk(KovaGitStatus? before, KovaGitStatus after) {
+    final m = after.maintenance;
+    if (before == null ||
+        !after.inPlace ||
+        m == null ||
+        m.phase != KovaGitMaintenancePhase.staged) {
+      return;
+    }
+    final prior = before.maintenance;
+    final wasStaged =
+        prior?.phase == KovaGitMaintenancePhase.staged &&
+        prior?.commit == m.commit &&
+        prior?.branch == m.branch;
+    final parked = after.parked ?? false;
+    if (!wasStaged || (parked && !(before.parked ?? false))) {
+      restartAskParked = parked;
+      restartAsk++;
+    }
+  }
+
   void _syncFollow() {
-    if (_disposed || !downloading) {
+    if (_disposed || !(downloading || _watchingInPlace)) {
       _follow?.cancel();
       _follow = null;
       return;
@@ -284,12 +371,16 @@ class KovaGitController extends ChangeNotifier {
       final next = await client.status();
       if (generation != _generation || _disposed) return;
       final wasDownloading = downloading;
+      final before = status;
+      _noteRestartAsk(before, next);
       status = next;
-      if (wasDownloading && !downloading) {
+      if ((wasDownloading && !downloading) ||
+          before?.maintenance?.phase != next.maintenance?.phase) {
         // Staged, failed or already installed: read everything once more.
         unawaited(refresh());
         return;
       }
+      _syncFollow();
       _notify();
     } on KovaGitException catch (error) {
       if (!error.retryable) {
@@ -410,7 +501,11 @@ class KovaGitController extends ChangeNotifier {
     logFailure = null;
     _notify();
     try {
-      final page = await client.log(limit: pageSize, cursor: cursor);
+      final page = await client.log(
+        limit: pageSize,
+        cursor: cursor,
+        branch: historyBranch,
+      );
       if (generation != _generation || _disposed) return;
       final known = {for (final e in log) e.commit};
       log = List.unmodifiable([

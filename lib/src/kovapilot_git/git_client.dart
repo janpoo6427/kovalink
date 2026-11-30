@@ -293,13 +293,20 @@ class KovaGitClient {
     parseKovaGitBranches,
   );
 
-  /// One page of HEAD history. [limit] 1..100, [cursor] 0..10000 (the
-  /// gateway's bounds; anything else is refused before sending).
-  Future<KovaGitLogPage> log({int limit = 20, int cursor = 0}) async {
+  /// One page of HEAD history, or of the fetched origin [branch] (a
+  /// kovapilot from 2026-11-30 picks an older commit of another branch in
+  /// one change). [limit] 1..100, [cursor] 0..10000 (the gateway's bounds;
+  /// anything else is refused before sending).
+  Future<KovaGitLogPage> log({
+    int limit = 20,
+    int cursor = 0,
+    String? branch,
+  }) async {
     if (limit < 1 ||
         limit > maxLogLimit ||
         cursor < 0 ||
-        cursor > maxLogCursor) {
+        cursor > maxLogCursor ||
+        (branch != null && branch.isEmpty)) {
       throw const KovaGitException(
         KovaGitFailure.invalidRequest,
         KovaGitText.invalidRequest,
@@ -308,7 +315,11 @@ class KovaGitClient {
     return _parse(
       await _call(
         () => transport.get(
-          _uri('/v1/git/log', {'limit': '$limit', 'cursor': '$cursor'}),
+          _uri('/v1/git/log', {
+            'limit': '$limit',
+            'cursor': '$cursor',
+            'branch': ?branch,
+          }),
           timeout,
         ),
       ),
