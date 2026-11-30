@@ -13,6 +13,7 @@ import 'package:kovalink/src/gpu_scene/scene_look.dart';
 import 'package:kovalink/src/gpu_scene/vehicle_gpu_glb.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/object_orientation.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_figures.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
 import 'package:kovalink/src/vehicle_mesh/mesh_builder.dart';
@@ -828,23 +829,21 @@ class GpuRoadRenderer {
       final slot = pool[index];
       final length = o.lengthMeters ?? layout.length;
       final crossing = o.crossingHeading;
-      final yaw = crossing ?? _laneYaw(scene, o.distanceMeters + length / 2);
-      final oncoming =
-          crossing == null &&
-          o.relativeSpeedMps < -scene.speedMps - 1 &&
-          body != GpuBody.pedestrian &&
-          body != GpuBody.cone;
+      final pose = ObjectOrientation.pose(
+        scene,
+        o,
+        length,
+        _laneYaw(scene, o.distanceMeters + length / 2),
+      );
+      final oncoming = pose.oncoming;
       final speed =
           (crossing == null ? null : o.motionSpeedMps) ??
           (scene.speedMps + o.relativeSpeedMps).abs();
-      final rear = crossing == null ? null : o.crossingRear(crossing, length);
       await _place(
         slot,
-        rearX:
-            rear?.x ??
-            (oncoming ? o.distanceMeters + length : o.distanceMeters),
-        leftY: rear?.y ?? o.leftMeters,
-        yaw: oncoming ? yaw + math.pi : yaw,
+        rearX: pose.rearX,
+        leftY: pose.leftY,
+        yaw: pose.yaw,
         sx: length / layout.length,
         sy: (o.widthMeters ?? layout.width) / layout.width,
         sz: (o.heightMeters ?? layout.height) / layout.height,

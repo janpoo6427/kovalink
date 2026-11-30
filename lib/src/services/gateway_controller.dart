@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/models/road_geometry_smoother.dart';
+import 'package:kovalink/src/models/object_orientation.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/models/road_travel.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
@@ -42,6 +43,7 @@ class GatewayController extends ChangeNotifier {
   /// Smooths live model geometry for display (the demo is already smooth).
   final _smoother = RoadGeometrySmoother();
   final _roadTravel = RoadTravel();
+  final _objectOrientation = ObjectOrientationTracker();
   Duration _demoElapsed = Duration.zero;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
@@ -88,10 +90,10 @@ class GatewayController extends ChangeNotifier {
     final scenario = DemoDriveScenario(route: demoRoute, seed: seed);
     _scenario = scenario;
     _demoElapsed = Duration.zero;
-    scene = scenario.sceneAt(_demoElapsed);
+    scene = _objectOrientation.apply(scenario.sceneAt(_demoElapsed));
     _demoTimer = Timer.periodic(demoFrameInterval, (_) {
       _demoElapsed += demoFrameInterval;
-      scene = scenario.sceneAt(_demoElapsed);
+      scene = _objectOrientation.apply(scenario.sceneAt(_demoElapsed));
       notifyListeners();
     });
     notifyListeners();
@@ -239,8 +241,10 @@ class GatewayController extends ChangeNotifier {
         reported: (decoded['odometerMeters'] as num?)?.toDouble(),
         reverse: decoded['gear'] == 'reverse',
       );
-      scene = _smoother.apply(
-        RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+      scene = _objectOrientation.apply(
+        _smoother.apply(
+          RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+        ),
       );
       lastTelemetryAt = DateTime.now();
       notifyListeners();
@@ -261,6 +265,7 @@ class GatewayController extends ChangeNotifier {
 
   void _closeTransport({bool closeSocket = true}) {
     _roadTravel.reset();
+    _objectOrientation.reset();
     lastTelemetryAt = null;
     _demoTimer?.cancel();
     _demoTimer = null;

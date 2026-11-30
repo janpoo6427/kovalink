@@ -11,6 +11,7 @@ import 'package:kovalink/src/features/road_view/scene3d/vehicle_mesh_painter.dar
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/object_orientation.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_figures.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh.dart';
@@ -871,20 +872,24 @@ class RoadWorldPainter extends CustomPainter {
               final set = builtinBodyFor(object);
               final (nl, nw, nh) = set.lod0.size;
               final length = object.lengthMeters ?? nl;
-              final crossing = object.crossingHeading;
-              final rear = crossing == null
-                  ? null
-                  : object.crossingRear(crossing, length);
+              final pose = ObjectOrientation.pose(
+                scene,
+                object,
+                length,
+                _laneYaw(object.distanceMeters + length / 2),
+              );
               _paintMeshVehicle(
                 f,
                 set,
                 VehiclePose(
-                  rearX: rear?.x ?? object.distanceMeters,
-                  leftY: rear?.y ?? object.leftMeters,
+                  // Canvas rotates around the unrotated box center, while
+                  // the GPU takes the rotated rear anchor. Convert explicitly.
+                  rearX: pose.rearX + length / 2 * (math.cos(pose.yaw) - 1),
+                  leftY: pose.leftY + length / 2 * math.sin(pose.yaw),
                   length: length,
                   width: object.widthMeters ?? nw,
                   height: object.heightMeters ?? nh,
-                  yaw: crossing ?? _laneYaw(object.distanceMeters + length / 2),
+                  yaw: pose.yaw,
                 ),
                 paintArgb: body.toARGB32(),
                 lamps: VehicleLamps(brake: object.brakeLights),

@@ -476,6 +476,7 @@ class RoadScene {
     this.autoLaneChange,
     this.roadEdgeStds = const [],
     this.modelFrameId,
+    this.displayObjectHeadings = const {},
     // Kept private so callers read [laneLines], which applies the fallback.
     // ignore: prefer_initializing_formals
   }) : _laneLines = laneLines;
@@ -515,6 +516,9 @@ class RoadScene {
   final List<ScenePoint> leftLane;
   final List<ScenePoint> rightLane;
   final List<TrackedObject> objects;
+
+  /// Display-only orientation; raw tracked objects are never rewritten.
+  final Map<TrackedObject, double> displayObjectHeadings;
   final VehicleGear gear;
   final bool leftBlinker;
   final bool rightBlinker;
@@ -548,6 +552,7 @@ class RoadScene {
     required List<ScenePoint> plannedPath,
     required List<LaneLine> laneLines,
     required List<List<ScenePoint>> roadEdges,
+    Map<TrackedObject, double>? displayObjectHeadings,
   }) => RoadScene(
     monotonicTimeNanos: monotonicTimeNanos,
     speedMps: speedMps,
@@ -577,6 +582,8 @@ class RoadScene {
     navigation: navigation,
     autoLaneChange: autoLaneChange,
     modelFrameId: modelFrameId,
+    roadEdgeStds: roadEdgeStds,
+    displayObjectHeadings: displayObjectHeadings ?? this.displayObjectHeadings,
   );
 
   /// The lead object: explicitly marked by the gateway, else (objects
