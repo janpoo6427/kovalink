@@ -300,39 +300,37 @@ class AutoLaneChangeStatus {
       AutoLaneChangeSetting.unknown,
     );
     return AutoLaneChangeStatus(
-        setting: setting,
-        mode: json.containsKey('mode')
-            ? _enumByName(
-                AutoLaneChangeMode.values,
-                json['mode'] as String?,
-                AutoLaneChangeMode.unknown,
-              )
-            : switch (setting) {
-                AutoLaneChangeSetting.on => AutoLaneChangeMode.auto,
-                AutoLaneChangeSetting.off => AutoLaneChangeMode.nudge,
-                AutoLaneChangeSetting.unknown => AutoLaneChangeMode.unknown,
-              },
-        phase: _enumByName(
-          LaneChangePhase.values,
-          json['laneChange'] as String?,
-          LaneChangePhase.unknown,
-        ),
-        direction: switch (json['direction']) {
-          String name =>
-            LaneChangeSide.values
-                .where((side) => side.name == name)
-                .firstOrNull,
-          _ => null,
-        },
-        auto: _enumByName(
-          AutoLaneChangeAuto.values,
-          json['auto'] as String?,
-          AutoLaneChangeAuto.unknown,
-        ),
-        blindSpotLeft: json['blindSpotLeft'] as bool?,
-        blindSpotRight: json['blindSpotRight'] as bool?,
-        blindSpotFresh: json['blindSpotFresh'] as bool?,
-      );
+      setting: setting,
+      mode: json.containsKey('mode')
+          ? _enumByName(
+              AutoLaneChangeMode.values,
+              json['mode'] as String?,
+              AutoLaneChangeMode.unknown,
+            )
+          : switch (setting) {
+              AutoLaneChangeSetting.on => AutoLaneChangeMode.auto,
+              AutoLaneChangeSetting.off => AutoLaneChangeMode.nudge,
+              AutoLaneChangeSetting.unknown => AutoLaneChangeMode.unknown,
+            },
+      phase: _enumByName(
+        LaneChangePhase.values,
+        json['laneChange'] as String?,
+        LaneChangePhase.unknown,
+      ),
+      direction: switch (json['direction']) {
+        String name =>
+          LaneChangeSide.values.where((side) => side.name == name).firstOrNull,
+        _ => null,
+      },
+      auto: _enumByName(
+        AutoLaneChangeAuto.values,
+        json['auto'] as String?,
+        AutoLaneChangeAuto.unknown,
+      ),
+      blindSpotLeft: json['blindSpotLeft'] as bool?,
+      blindSpotRight: json['blindSpotRight'] as bool?,
+      blindSpotFresh: json['blindSpotFresh'] as bool?,
+    );
   }
 }
 
@@ -351,6 +349,8 @@ class TrackedObject {
     this.lane,
     this.moving,
     this.approximate = false,
+    this.motionHeadingRadians,
+    this.motionSpeedMps,
   });
 
   /// Gap from the ego front bumper to the object's rear, meters.
@@ -377,6 +377,19 @@ class TrackedObject {
   /// cells: distance only, no speed); drawn as a plain sedan.
   final bool approximate;
 
+  /// Estimated ground motion for a radar track crossing the road.
+  final double? motionHeadingRadians;
+  final double? motionSpeedMps;
+
+  double? get crossingHeading =>
+      approximate || isLead ? null : motionHeadingRadians;
+
+  /// Preserve the observed center when turning the mesh across the road.
+  ({double x, double y}) crossingRear(double heading, double bodyLength) => (
+    x: distanceMeters + bodyLength / 2 * (1 - math.cos(heading)),
+    y: leftMeters - bodyLength / 2 * math.sin(heading),
+  );
+
   /// Box size used for drawing. Reported sizes win; otherwise a typical
   /// size for the kind.
   double get length => lengthMeters ?? _defaultSize.$1;
@@ -394,6 +407,7 @@ class TrackedObject {
 
   factory TrackedObject.fromJson(Map<String, dynamic> json) {
     final kindName = json['kind'] as String? ?? 'unknown';
+    final heading = json['motionHeadingRadians'];
     return TrackedObject(
       distanceMeters: (json['distanceMeters'] as num).toDouble(),
       leftMeters: (json['leftMeters'] as num).toDouble(),
@@ -409,13 +423,19 @@ class TrackedObject {
       isLead: json['isLead'] as bool? ?? false,
       brakeLights: json['brakeLights'] as bool? ?? false,
       lane: switch (json['lane']) {
-        String name => TrackedObjectLane.values
-            .where((value) => value.name == name)
-            .firstOrNull,
+        String name =>
+          TrackedObjectLane.values
+              .where((value) => value.name == name)
+              .firstOrNull,
         _ => null,
       },
       moving: json['moving'] as bool?,
       approximate: json['approximate'] as bool? ?? false,
+      motionHeadingRadians:
+          heading is num && heading.isFinite && heading.abs() <= math.pi
+          ? heading.toDouble()
+          : null,
+      motionSpeedMps: _positive(json['motionSpeedMps']),
     );
   }
 }
@@ -624,7 +644,10 @@ class RoadScene {
   );
   double get setSpeedKph => setSpeedMps * 3.6;
 
-  factory RoadScene.fromJson(Map<String, dynamic> json) {
+  factory RoadScene.fromJson(
+    Map<String, dynamic> json, {
+    double? displayOdometerMeters,
+  }) {
     // Schema 1 gateways sent the model's right-positive `y` unchanged;
     // schema 2 sends this app's left-positive frame.
     final mirror = json['schemaVersion'] == 1;
@@ -684,7 +707,9 @@ class RoadScene {
         json['roadType'] as String?,
         RoadType.unknown,
       ),
-      odometerMeters: (json['odometerMeters'] as num? ?? 0).toDouble(),
+      odometerMeters:
+          displayOdometerMeters ??
+          (json['odometerMeters'] as num? ?? 0).toDouble(),
       roadName: json['roadName'] as String?,
       trafficSignal: switch (json['trafficSignal']) {
         Map<String, dynamic> value => TrafficSignal.fromJson(value),

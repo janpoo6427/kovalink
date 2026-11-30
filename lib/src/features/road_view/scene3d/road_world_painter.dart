@@ -871,16 +871,20 @@ class RoadWorldPainter extends CustomPainter {
               final set = builtinBodyFor(object);
               final (nl, nw, nh) = set.lod0.size;
               final length = object.lengthMeters ?? nl;
+              final crossing = object.crossingHeading;
+              final rear = crossing == null
+                  ? null
+                  : object.crossingRear(crossing, length);
               _paintMeshVehicle(
                 f,
                 set,
                 VehiclePose(
-                  rearX: object.distanceMeters,
-                  leftY: object.leftMeters,
+                  rearX: rear?.x ?? object.distanceMeters,
+                  leftY: rear?.y ?? object.leftMeters,
                   length: length,
                   width: object.widthMeters ?? nw,
                   height: object.heightMeters ?? nh,
-                  yaw: _laneYaw(object.distanceMeters + length / 2),
+                  yaw: crossing ?? _laneYaw(object.distanceMeters + length / 2),
                 ),
                 paintArgb: body.toARGB32(),
                 lamps: VehicleLamps(brake: object.brakeLights),

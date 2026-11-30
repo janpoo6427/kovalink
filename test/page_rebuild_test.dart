@@ -55,7 +55,7 @@ Future<void> _pumpApp(WidgetTester tester) async {
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     KovaLinkApp(
-      settingsStore: MemorySettingsStore(),
+      settingsStore: MemorySettingsStore({'demoMode': true}),
       storageRoot: () async => Directory.systemTemp,
       modelPicker: () async => null,
     ),

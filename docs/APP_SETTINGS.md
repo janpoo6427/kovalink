@@ -26,8 +26,9 @@ The 설정 screen has three tabs that are never mixed:
 | | 속도 단위 | km/h · mph |
 | | 앱 테마 | 시스템 · 밝게 · 어둡게 (어둡게) |
 | | 화면 밝기 | 40–100 % (100 %), dims the road view |
+| | 설정 화면 자동 꺼짐 방지 | off; drive and showroom pages stay on by default |
 | 표시 항목 | 차선 · 주변 차량 · 경로 · 배경 · HUD 수치 | on |
-| 데모 | 데모 모드 | on; ignored while a gateway is connected |
+| 데모 | 데모 모드 | off; enable to try a simulated drive |
 | | 데모 경로 | 도심 · 고속도로 (도심) |
 | 연결 장치 주소 | Telemetry WebSocket / Camera signaling / kovapilot 설정 (HTTP) | `ws://comma.local:8082/v1/telemetry`, `http://comma.local:8082/v1/stream`, `http://comma.local:8082` |
 | 차량 모델 | select / preview / delete / 파일 가져오기 | `khronos-toy-car` |

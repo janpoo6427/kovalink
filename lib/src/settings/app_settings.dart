@@ -28,12 +28,13 @@ class AppSettings {
     this.sceneTheme = SceneTheme.clear,
     this.appTheme = AppThemeMode.dark,
     this.brightness = 1.0,
+    this.keepSettingsScreenOn = false,
     this.showLanes = true,
     this.showObjects = true,
     this.showPath = true,
     this.showScenery = true,
     this.showHud = true,
-    this.demoMode = true,
+    this.demoMode = false,
     this.demoRoute = DemoRoute.city,
     this.vehicleModelId,
     this.nativeVehicleOverlay = false,
@@ -61,6 +62,7 @@ class AppSettings {
 
   /// Road-view brightness 0.4–1.0 (dims the scene for night driving).
   final double brightness;
+  final bool keepSettingsScreenOn;
   final bool showLanes;
   final bool showObjects;
   final bool showPath;
@@ -112,6 +114,7 @@ class AppSettings {
     SceneTheme? sceneTheme,
     AppThemeMode? appTheme,
     double? brightness,
+    bool? keepSettingsScreenOn,
     bool? showLanes,
     bool? showObjects,
     bool? showPath,
@@ -133,6 +136,7 @@ class AppSettings {
     sceneTheme: sceneTheme ?? this.sceneTheme,
     appTheme: appTheme ?? this.appTheme,
     brightness: _clampBrightness(brightness ?? this.brightness),
+    keepSettingsScreenOn: keepSettingsScreenOn ?? this.keepSettingsScreenOn,
     showLanes: showLanes ?? this.showLanes,
     showObjects: showObjects ?? this.showObjects,
     showPath: showPath ?? this.showPath,
@@ -159,6 +163,7 @@ class AppSettings {
     'sceneTheme': sceneTheme.name,
     'appTheme': appTheme.name,
     'brightness': brightness,
+    'keepSettingsScreenOn': keepSettingsScreenOn,
     'showLanes': showLanes,
     'showObjects': showObjects,
     'showPath': showPath,
@@ -202,6 +207,10 @@ class AppSettings {
       brightness: brightness is num && brightness.isFinite
           ? _clampBrightness(brightness.toDouble())
           : defaults.brightness,
+      keepSettingsScreenOn: flag(
+        'keepSettingsScreenOn',
+        defaults.keepSettingsScreenOn,
+      ),
       showLanes: flag('showLanes', defaults.showLanes),
       showObjects: flag('showObjects', defaults.showObjects),
       showPath: flag('showPath', defaults.showPath),

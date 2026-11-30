@@ -105,45 +105,49 @@ void main() {
     },
   );
 
-  testWidgets(
-    'stale P expires without another packet; disconnect does not retain studio',
-    (tester) async {
-      final gateway = GatewayController()
-        ..mode = GatewayMode.live
-        ..scene = scene('park')
-        ..lastTelemetryAt = DateTime.now().subtract(
-          const Duration(milliseconds: 2900),
-        );
-      addTearDown(gateway.dispose);
-      GpuSurfaceRequest? frame;
-      await tester.pumpWidget(
-        MaterialApp(
-          home: RoadViewScreen(
-            controller: gateway,
-            gpuSurfaceBuilder: (_, request) {
-              frame = request;
-              return const SizedBox();
-            },
-          ),
-        ),
+  testWidgets('stale P expires; disconnect uses an explicitly offline studio', (
+    tester,
+  ) async {
+    final gateway = GatewayController()
+      ..mode = GatewayMode.live
+      ..scene = scene('park')
+      ..lastTelemetryAt = DateTime.now().subtract(
+        const Duration(milliseconds: 2900),
       );
-      expect(frame!.director.showroom, 1);
-      await tester.pump(const Duration(milliseconds: 150));
-      await tester.pump(const Duration(milliseconds: 1200));
-      expect(frame!.director.showroom, 0);
-      gateway.lastTelemetryAt = DateTime.now();
-      gateway.notifyListeners();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1200));
-      expect(frame!.director.showroom, 1);
-      gateway.mode = GatewayMode.error;
-      gateway.notifyListeners();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1200));
-      expect(frame!.director.showroom, 0);
-      await tester.pumpWidget(const SizedBox());
-    },
-  );
+    addTearDown(gateway.dispose);
+    GpuSurfaceRequest? frame;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoadViewScreen(
+          controller: gateway,
+          gpuSurfaceBuilder: (_, request) {
+            frame = request;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(frame!.director.showroom, 1);
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 0);
+    gateway.lastTelemetryAt = DateTime.now();
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    gateway.mode = GatewayMode.error;
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    expect(
+      find.byKey(const ValueKey('offline-showroom-status')),
+      findsOneWidget,
+    );
+    expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('explicit driver and top-down views retain their cameras in P', (
     tester,

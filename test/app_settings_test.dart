@@ -253,7 +253,7 @@ void main() {
       expect(value.demoRoute, DemoRoute.highway);
       expect(value.showLanes, isFalse);
       expect(value.showHud, isFalse);
-      expect(value.demoMode, isFalse);
+      expect(value.demoMode, isTrue);
       expect(find.text('ENABLE_CANFD_LONGITUDINAL_STAGING'), findsNothing);
     });
 
@@ -344,9 +344,10 @@ void main() {
       expect(road.theme, SceneTheme.overcast);
       expect(road.speedUnit, SpeedUnit.mph);
       expect(find.byKey(const ValueKey('road-dimmer')), findsOneWidget);
-      // Demo off: idle road, no invented navigation.
+      // Demo off: offline showroom with no live-driving indicators.
       expect(find.text('좌회전'), findsNothing);
-      expect(find.text('조향 보조 대기'), findsOneWidget);
+      expect(find.text('콤마 미연결'), findsOneWidget);
+      expect(find.text('조향 보조 대기'), findsNothing);
       expect(find.byTooltip('차량 모델 가져오기'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });

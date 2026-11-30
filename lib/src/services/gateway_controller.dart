@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/models/road_geometry_smoother.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/road_travel.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
@@ -40,6 +41,7 @@ class GatewayController extends ChangeNotifier {
 
   /// Smooths live model geometry for display (the demo is already smooth).
   final _smoother = RoadGeometrySmoother();
+  final _roadTravel = RoadTravel();
   Duration _demoElapsed = Duration.zero;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
@@ -200,6 +202,7 @@ class GatewayController extends ChangeNotifier {
     connectedEndpoint = endpoint;
     gatewayAuthenticated = authenticated;
     lastTelemetryAt = null;
+    scene = RoadScene.idle;
     mode = GatewayMode.live;
     _socketSubscription = socket.listen(
       _handleMessage,
@@ -230,7 +233,15 @@ class GatewayController extends ChangeNotifier {
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('telemetry frame은 JSON object여야 합니다.');
       }
-      scene = _smoother.apply(RoadScene.fromJson(decoded));
+      final roadDistance = _roadTravel.update(
+        (decoded['monotonicTimeNanos'] as num).toInt(),
+        (decoded['speedMps'] as num).toDouble(),
+        reported: (decoded['odometerMeters'] as num?)?.toDouble(),
+        reverse: decoded['gear'] == 'reverse',
+      );
+      scene = _smoother.apply(
+        RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+      );
       lastTelemetryAt = DateTime.now();
       notifyListeners();
     } on Object {
@@ -249,6 +260,7 @@ class GatewayController extends ChangeNotifier {
   }
 
   void _closeTransport({bool closeSocket = true}) {
+    _roadTravel.reset();
     lastTelemetryAt = null;
     _demoTimer?.cancel();
     _demoTimer = null;

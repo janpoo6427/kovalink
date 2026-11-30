@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.Process
 import android.util.Log
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
@@ -23,6 +24,21 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "io.kova.kovalink/screen_awake"
+        ).setMethodCallHandler { call, result ->
+            val enabled = call.arguments as? Boolean
+            when {
+                call.method != "set" -> result.notImplemented()
+                enabled == null -> result.error("invalid_argument", "Expected a Boolean", null)
+                else -> {
+                    val flag = WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                    if (enabled) window.addFlags(flag) else window.clearFlags(flag)
+                    result.success(null)
+                }
+            }
+        }
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "io.kova.kovalink/diagnostics"

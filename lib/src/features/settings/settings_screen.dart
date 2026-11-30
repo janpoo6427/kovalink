@@ -599,6 +599,14 @@ class _DisplaySection extends StatelessWidget {
                   ],
                 ),
               ),
+              SwitchListTile(
+                key: const ValueKey('setting-keep-settings-screen-on'),
+                title: const Text('설정 화면 자동 꺼짐 방지'),
+                value: value.keepSettingsScreenOn,
+                onChanged: (on) => settings.update(
+                  (s) => s.copyWith(keepSettingsScreenOn: on),
+                ),
+              ),
             ],
           ),
         ),

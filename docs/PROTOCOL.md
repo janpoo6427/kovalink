@@ -119,6 +119,12 @@ optional; KovaLink draws a safe fallback when one is missing (see
 
 - `distanceMeters` of objects is the gap from the ego front bumper (scene
   origin) to the object's rear.
+- Confirmed cross traffic can include `motionHeadingRadians`
+  (zero forward, positive left), and `motionSpeedMps`
+  (estimated ground speed). The optional fields affect display orientation.
+  Approximate blind-spot and rear-cell objects have no measured heading.
+- When `odometerMeters` is absent, KovaLink integrates live `speedMps` over
+  consecutive monotonic telemetry timestamps for the road-marking animation.
 - `laneLines` supersedes `leftLane`/`rightLane`; without it the legacy pair
   is drawn as solid white lines.
 - `color`: `white`, `yellow`, `blue`; `style`: `solid`, `dashed`,

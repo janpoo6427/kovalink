@@ -101,17 +101,25 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   double _parkOrbit = 0;
   DateTime? _expiredTelemetry;
 
+  bool get _offlineShowroom => switch (widget.controller.mode) {
+    GatewayMode.disconnected ||
+    GatewayMode.connecting ||
+    GatewayMode.error => true,
+    GatewayMode.live || GatewayMode.demo => false,
+  };
+
   bool get _eligiblePark =>
-      widget.viewpoint == SceneViewpoint.chase &&
-      mode == RoadViewMode.scene &&
-      (widget.controller.mode != GatewayMode.live ||
-          widget.controller.lastTelemetryAt != _expiredTelemetry) &&
-      ParkShowroomPolicy.shouldShow(
-        scene: widget.controller.scene,
-        mode: widget.controller.mode,
-        now: DateTime.now(),
-        lastTelemetryAt: widget.controller.lastTelemetryAt,
-      );
+      _offlineShowroom ||
+      (widget.viewpoint == SceneViewpoint.chase &&
+          mode == RoadViewMode.scene &&
+          (widget.controller.mode != GatewayMode.live ||
+              widget.controller.lastTelemetryAt != _expiredTelemetry) &&
+          ParkShowroomPolicy.shouldShow(
+            scene: widget.controller.scene,
+            mode: widget.controller.mode,
+            now: DateTime.now(),
+            lastTelemetryAt: widget.controller.lastTelemetryAt,
+          ));
 
   void _syncPark() {
     if (!mounted) return;
@@ -128,7 +136,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     }
     _freshnessTimer?.cancel();
     _freshnessTimer = null;
-    if (target && widget.controller.mode == GatewayMode.live) {
+    if (target &&
+        !_offlineShowroom &&
+        widget.controller.mode == GatewayMode.live) {
       final received = widget.controller.lastTelemetryAt!;
       final remaining =
           ParkShowroomPolicy.freshness - DateTime.now().difference(received);
@@ -294,7 +304,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
-        final scene = widget.controller.scene;
+        final scene = _offlineShowroom
+            ? RoadScene.idle
+            : widget.controller.scene;
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 680;
@@ -366,15 +378,23 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     child: IgnorePointer(
                       child: Opacity(
                         opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),
-                        child: ParkVehicleFeatures(
-                          document:
-                              widget.controller.mode == GatewayMode.live &&
-                                  widget.kovaParams?.status ==
-                                      KovaLinkStatus.connected
-                              ? widget.kovaParams?.document
-                              : null,
-                          demo: widget.controller.mode == GatewayMode.demo,
-                        ),
+                        child: _offlineShowroom
+                            ? const Text(
+                                '콤마 미연결',
+                                key: ValueKey('offline-showroom-status'),
+                                style: TextStyle(color: Color(0xFFADB8C9)),
+                              )
+                            : ParkVehicleFeatures(
+                                document:
+                                    widget.controller.mode ==
+                                            GatewayMode.live &&
+                                        widget.kovaParams?.status ==
+                                            KovaLinkStatus.connected
+                                    ? widget.kovaParams?.document
+                                    : null,
+                                demo:
+                                    widget.controller.mode == GatewayMode.demo,
+                              ),
                       ),
                     ),
                   ),
@@ -430,7 +450,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     DirectorFrame frame,
     NoticeArea notice,
   ) {
-    if (mode == RoadViewMode.scene) {
+    if (_offlineShowroom || mode == RoadViewMode.scene) {
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;
       final look = SceneLook.resolve(widget.theme, scene.roadType);

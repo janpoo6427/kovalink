@@ -827,16 +827,23 @@ class GpuRoadRenderer {
       }
       final slot = pool[index];
       final length = o.lengthMeters ?? layout.length;
-      final yaw = _laneYaw(scene, o.distanceMeters + length / 2);
+      final crossing = o.crossingHeading;
+      final yaw = crossing ?? _laneYaw(scene, o.distanceMeters + length / 2);
       final oncoming =
+          crossing == null &&
           o.relativeSpeedMps < -scene.speedMps - 1 &&
           body != GpuBody.pedestrian &&
           body != GpuBody.cone;
-      final speed = (scene.speedMps + o.relativeSpeedMps).abs();
+      final speed =
+          (crossing == null ? null : o.motionSpeedMps) ??
+          (scene.speedMps + o.relativeSpeedMps).abs();
+      final rear = crossing == null ? null : o.crossingRear(crossing, length);
       await _place(
         slot,
-        rearX: oncoming ? o.distanceMeters + length : o.distanceMeters,
-        leftY: o.leftMeters,
+        rearX:
+            rear?.x ??
+            (oncoming ? o.distanceMeters + length : o.distanceMeters),
+        leftY: rear?.y ?? o.leftMeters,
         yaw: oncoming ? yaw + math.pi : yaw,
         sx: length / layout.length,
         sy: (o.widthMeters ?? layout.width) / layout.width,

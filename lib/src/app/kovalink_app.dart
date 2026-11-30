@@ -4,6 +4,7 @@ import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
 import 'package:kovalink/src/app/kovalink_pages.dart';
+import 'package:kovalink/src/app/screen_awake.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/network/comma_advert_source.dart';
@@ -86,6 +87,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   String? _loadedModelId;
   bool _modelLoaded = false;
   late final KovaLinkPages _pages;
+  final _screenAwake = ScreenAwake();
 
   @override
   void initState() {
@@ -107,8 +109,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
               : SecureCommaTokenStore()),
     );
     kovaParams = KovaParamsController(sessionFor: link.sessionFor);
-    controller = GatewayController()
-      ..startDemo(route: settings.value.demoRoute);
+    controller = GatewayController();
     final target = AppAutoConnectTarget(
       controller: controller,
       settings: settings,
@@ -163,12 +164,17 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       ),
     );
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _screenAwake.setForeground(
+      lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    );
     _loadVehicleModel();
     settings.load();
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _screenAwake.setForeground(state == AppLifecycleState.resumed);
     switch (state) {
       case AppLifecycleState.resumed:
         autoConnect?.setForeground(true);
@@ -185,6 +191,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   /// or connecting gateway session is never interrupted by the demo switch.
   void _applySettings() {
     final value = settings.value;
+    _screenAwake.setKeepSettingsOn(value.keepSettingsScreenOn);
     final idle =
         controller.mode != GatewayMode.live &&
         controller.mode != GatewayMode.connecting;
@@ -223,6 +230,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _screenAwake.setForeground(false);
     WidgetsBinding.instance.removeObserver(this);
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
@@ -251,7 +259,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       // Every full-screen page is a route (see KovaRoutes): system back
       // goes back to the drive screen, and only there leaves the app.
       onGenerateRoute: _pages.onGenerateRoute,
-      navigatorObservers: widget.navigatorObservers,
+      navigatorObservers: [_screenAwake, ...widget.navigatorObservers],
     );
   }
 
