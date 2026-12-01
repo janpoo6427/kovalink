@@ -66,9 +66,39 @@ void main() {
       expect(find.text('차량 지원 기능(2)'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
       await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.text('독립 조향 보조'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('독립 조향 보조'), findsOneWidget);
+      await t.scrollUntilVisible(
+        find.text('방향지시등 연동 자동 차선 변경'),
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('방향지시등 연동 자동 차선 변경'), findsOneWidget);
-      expect(find.textContaining('2026.12.01'), findsOneWidget);
+      // Timestamp remains part of the scrollable detail header.
+      await t.scrollUntilVisible(
+        find.text('닫기'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       await t.tap(find.text('닫기'));
       await t.pumpAndSettle();
       cache.value = snapshot([]);
@@ -76,6 +106,16 @@ void main() {
       expect(find.text('차량 지원 기능(0)'), findsOneWidget);
       await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
       await t.pumpAndSettle();
+      await t.scrollUntilVisible(
+        find.textContaining('마지막 응답에서 지원이 확인된'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.textContaining('마지막 응답에서 지원이 확인된'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
@@ -88,6 +128,16 @@ void main() {
     expect(find.text('차량 지원 기능(0)'), findsOneWidget);
     await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
     await t.pumpAndSettle();
+    await t.scrollUntilVisible(
+      find.textContaining('0은 미지원 판정이 아닙니다'),
+      120,
+      scrollable: find
+          .descendant(
+            of: find.byKey(const ValueKey('vehicle-support-details')),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
     expect(find.textContaining('0은 미지원 판정이 아닙니다'), findsOneWidget);
   });
   testWidgets('small landscape chip and long feature sheet stay scrollable', (

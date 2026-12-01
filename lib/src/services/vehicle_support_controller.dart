@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
+import 'package:kovalink/src/kova_params/kova_params_client.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -27,31 +29,47 @@ class MemoryVehicleSupportStore implements VehicleSupportStore {
   }
 }
 
-/// Separate app-private file: sanitized support IDs, time and pin only.
+/// Separate app-private file: sanitized names/IDs, runtime states, time and pin.
 class FileVehicleSupportStore implements VehicleSupportStore {
   FileVehicleSupportStore(this.storageRoot);
   final Future<Directory> Function() storageRoot;
+  static const maxCacheBytes = 1024 * 1024;
   Future<File> _file() async =>
       File('${(await storageRoot()).path}/vehicle_support.json');
   @override
   Future<Object?> read() async {
     final file = await _file();
     if (!await file.exists()) return null;
-    return jsonDecode(await file.readAsString());
+    if (await file.length() > maxCacheBytes) {
+      throw const FormatException('Oversized vehicle cache');
+    }
+    // Bound the actual read too, even if the file changes after stat.
+    final bytes = <int>[];
+    await for (final chunk in file.openRead()) {
+      if (bytes.length + chunk.length > maxCacheBytes) {
+        throw const FormatException('Oversized vehicle cache');
+      }
+      bytes.addAll(chunk);
+    }
+    return jsonDecode(utf8.decode(bytes));
   }
 
   @override
   Future<void> write(Map<String, Object?> value) async {
+    final bytes = utf8.encode(jsonEncode(value));
+    if (bytes.length > maxCacheBytes) {
+      throw const FormatException('Oversized vehicle cache');
+    }
     final file = await _file();
     await file.parent.create(recursive: true);
     final temporary = File('${file.path}.tmp');
-    await temporary.writeAsString(jsonEncode(value), flush: true);
+    await temporary.writeAsBytes(bytes, flush: true);
     await temporary.rename(file.path);
   }
 }
 
-/// One decisive observation per connection. Unknown reads never replace
-/// the previous snapshot or consume the opportunity to confirm this epoch.
+/// One decisive observation per connection. Legacy settings need complete
+/// evidence; valid API observations replace previous data even when unknown.
 class VehicleSupportController extends ValueNotifier<VehicleSupportSnapshot?> {
   VehicleSupportController({required this.store, DateTime Function()? clock})
     : _clock = clock ?? DateTime.now,
@@ -117,13 +135,17 @@ class VehicleSupportController extends ValueNotifier<VehicleSupportSnapshot?> {
     }
     final support = extractVehicleSupport(document);
     if (!support.fullyKnown) return;
-    _observedEpoch = epoch;
-    _revision++;
     final snapshot = VehicleSupportSnapshot(
       featureIds: support.featureIds,
       checkedAt: checkedAt ?? _clock(),
       identity: identity,
     );
+    _save(snapshot, epoch);
+  }
+
+  void _save(VehicleSupportSnapshot snapshot, Object epoch) {
+    _observedEpoch = epoch;
+    _revision++;
     value = snapshot;
     // Serialize writes so an older write cannot replace a newer one.
     _writes = _writes.then((_) async {
@@ -134,6 +156,27 @@ class VehicleSupportController extends ValueNotifier<VehicleSupportSnapshot?> {
         _storageResult('지원 정보를 저장하지 못했어요.');
       }
     });
+  }
+
+  /// Every valid API response is authoritative, including unknown fields.
+  /// In particular it replaces (rather than merges) previous runtime names.
+  void observeVehicleInfo({
+    required String identity,
+    required Object epoch,
+    required VehicleInfoSnapshot info,
+    DateTime? checkedAt,
+  }) {
+    if (_disposed || identity != _identity || _observedEpoch == epoch) return;
+    _save(
+      VehicleSupportSnapshot(
+        featureIds: const [],
+        checkedAt: checkedAt ?? _clock(),
+        identity: identity,
+        fullyKnown: info.fullyKnown,
+        vehicleInfo: info,
+      ),
+      epoch,
+    );
   }
 
   Future<void> get persisted => _writes;
@@ -190,17 +233,31 @@ class VehicleSupportBinding {
   final CommaLink link;
   bool _disposed = false;
   bool _live = false;
+  bool _demo = false;
+  int _lifecycleRevision = 0;
   bool _hadTelemetry = false;
   int? _settingsEpoch;
   int _epoch = 0;
   int _minimumRead = 0;
+  int? _apiEpoch;
+  int? _legacyEpoch;
+  int _identityRevision = 0;
+  String? _selectedIdentity;
+
+  void _selectIdentity(String? identity) {
+    if (identity != null && identity != _selectedIdentity) {
+      _selectedIdentity = identity;
+      _identityRevision++;
+    }
+    cache.selectIdentity(identity);
+  }
 
   void _onIdentity() {
     if (_disposed) return;
     final session = link.session;
     // A newly selected registration wins over an old session/read that is
     // still finishing. Never identify a comma by IP or a vehicle by its pin.
-    cache.selectIdentity(
+    _selectIdentity(
       settings.value.registeredComma?.pin.hex ??
           (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
           params.connectionIdentity,
@@ -210,6 +267,12 @@ class VehicleSupportBinding {
 
   void _onGateway() {
     if (_disposed) return;
+    final demo = gateway.mode == GatewayMode.demo;
+    // Demo entry permanently invalidates pending work, including a round-trip
+    // back to disconnected before its response arrives. Keep _apiEpoch intact:
+    // leaving demo is not a new HTTP connection or an excuse to poll again.
+    if (demo && !_demo) _lifecycleRevision++;
+    _demo = demo;
     final live = gateway.mode == GatewayMode.live;
     // Initial HTTP + telemetry attachment is one connection, regardless of
     // which result arrives first. Only subsequent live edges require a new
@@ -239,7 +302,7 @@ class VehicleSupportBinding {
           params.readRequestSequence + (params.document == null ? 1 : 0);
     }
     final session = link.session;
-    cache.selectIdentity(
+    _selectIdentity(
       settings.value.registeredComma?.pin.hex ??
           (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
           params.connectionIdentity,
@@ -253,12 +316,59 @@ class VehicleSupportBinding {
         params.documentReadSequence < _minimumRead) {
       return;
     }
-    cache.observe(
-      identity: identity,
-      epoch: _epoch,
-      document: document,
-      checkedAt: params.lastReadAt,
+    if (identity != _selectedIdentity) return;
+    if (_legacyEpoch == _epoch) {
+      cache.observe(
+        identity: identity,
+        epoch: _epoch,
+        document: document,
+        checkedAt: params.lastReadAt,
+      );
+      return;
+    }
+    if (_apiEpoch == _epoch) return;
+    _apiEpoch = _epoch;
+    unawaited(
+      _fetchInfo(
+        identity,
+        _epoch,
+        params.connectionEpoch,
+        _identityRevision,
+        _lifecycleRevision,
+      ),
     );
+  }
+
+  Future<void> _fetchInfo(
+    String identity,
+    int epoch,
+    int settingsEpoch,
+    int identityRevision,
+    int lifecycleRevision,
+  ) async {
+    bool current() =>
+        !_disposed &&
+        epoch == _epoch &&
+        settingsEpoch == params.connectionEpoch &&
+        identityRevision == _identityRevision &&
+        lifecycleRevision == _lifecycleRevision &&
+        identity == _selectedIdentity &&
+        identity == params.connectionIdentity &&
+        gateway.mode != GatewayMode.demo &&
+        params.status == KovaLinkStatus.connected;
+    try {
+      final info = await params.fetchVehicleInfo();
+      if (!current()) return;
+      if (info != null) {
+        cache.observeVehicleInfo(identity: identity, epoch: epoch, info: info);
+      } else {
+        _legacyEpoch = epoch;
+        _onParams();
+      }
+    } on KovaParamsException {
+      // Preserve the last timestamped observation, without retrying on polls.
+      // A new connection is the next opportunity; errors are not legacy proof.
+    }
   }
 
   void dispose() {

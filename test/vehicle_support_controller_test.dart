@@ -234,6 +234,7 @@ void main() {
         settings.dispose();
       });
       await params.connect('http://127.0.0.1:18082');
+      await Future<void>.delayed(Duration.zero);
       await cache.persisted;
       expect(store.writes, 1);
       await params.refresh();
@@ -292,6 +293,7 @@ void main() {
       expect(cache.value, isNull);
       params.pin = pinB;
       await params.connect('http://127.0.0.1:18082');
+      await Future<void>.delayed(Duration.zero);
       expect(cache.value!.identity, pinB);
       await cache.persisted;
       expect(store.writes, 3);
@@ -395,6 +397,7 @@ void main() {
     expect(cache.value, isNull);
     gateway.mode = GatewayMode.live;
     gateway.notifyListeners();
+    await Future<void>.delayed(Duration.zero);
     await cache.persisted;
     expect(store.writes, 1);
     gateway.mode = GatewayMode.error;

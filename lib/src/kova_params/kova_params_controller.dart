@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/kova_params/kova_params_client.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 
 enum KovaLinkStatus { disconnected, connecting, connected, stale }
@@ -312,6 +313,20 @@ class KovaParamsController extends ChangeNotifier {
       _notify();
       return false;
     }
+  }
+
+  /// Called by the connection binding, never by the five-second poll.
+  Future<VehicleInfoSnapshot?> fetchVehicleInfo() async {
+    final client = _client;
+    final generation = _generation;
+    if (client == null || _disposed) {
+      throw const KovaParamsException(KovaFailureKind.transport, '연결되지 않았어요.');
+    }
+    final info = await client.fetchVehicleInfo();
+    if (_disposed || generation != _generation || _client != client) {
+      throw const KovaParamsException(KovaFailureKind.transport, '연결이 바뀌었어요.');
+    }
+    return info?.hydrateNames(document);
   }
 
   void disconnect() {

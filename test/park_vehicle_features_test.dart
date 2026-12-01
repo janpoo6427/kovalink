@@ -108,12 +108,32 @@ void main() {
         find.byKey(const ValueKey('vehicle-support-details')),
         findsOneWidget,
       );
+      await tester.scrollUntilVisible(
+        find.text('방향지시등 연동 자동 차선 변경'),
+        150,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('방향지시등 연동 자동 차선 변경'), findsOneWidget);
       expect(find.text('가감속 제어'), findsOneWidget);
       expect(find.text('쇼룸'), findsNothing);
       expect(find.textContaining('D로 전환'), findsNothing);
       expect(find.byType(Switch), findsNothing);
       expect(find.byType(Slider), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('닫기'),
+        120,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('닫기'), findsOneWidget);
       expect(find.text('사용 중'), findsNothing);
       expect(find.text('레이더 트랙'), findsNothing);

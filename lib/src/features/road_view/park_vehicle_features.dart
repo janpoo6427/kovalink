@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/road_view/vehicle_info_details.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
@@ -25,7 +26,9 @@ class ParkVehicleFeatures extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final features = snapshot?.features ?? supportedParkFeatures(document);
-    final known = snapshot != null || document != null;
+    final hasObservation = snapshot != null || document != null;
+    final fullyKnown = snapshot?.fullyKnown ?? (document != null);
+    final info = snapshot?.vehicleInfo;
     return Material(
       type: MaterialType.transparency,
       child: Column(
@@ -55,11 +58,21 @@ class ParkVehicleFeatures extends StatelessWidget {
                 heightFactor: .65,
                 child: ListView(
                   key: const ValueKey('vehicle-support-details'),
-                  padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+                  padding: EdgeInsets.fromLTRB(
+                    24,
+                    0,
+                    24,
+                    28 + MediaQuery.paddingOf(context).bottom,
+                  ),
                   children: [
                     Text(
                       '차량 지원 기능(${features.length})',
                       style: Theme.of(context).textTheme.titleLarge,
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      '아래로 스크롤하여 차량·모델·지원 기능을 확인하세요.',
+                      style: TextStyle(fontSize: 12),
                     ),
                     const SizedBox(height: 12),
                     const Text('지원 여부이며, 현재 켜짐·꺼짐이나 작동 상태가 아닙니다.'),
@@ -74,22 +87,29 @@ class ParkVehicleFeatures extends StatelessWidget {
                       ),
                       const SizedBox(height: 12),
                     ],
-                    if (!known)
+                    VehicleInfoDetails(
+                      selectedVehicleName: info?.selectedVehicleName,
+                      vehicleSourceText:
+                          info?.vehicleSourceLabel ?? '출처 확인 안 됨',
+                      localModelText: info?.localModel.displayText ?? '확인 안 됨',
+                      bigModelText: info?.bigModel.displayText ?? '확인 안 됨',
+                    ),
+                    if (!fullyKnown)
                       const Text(
-                        '아직 확인한 정보가 없습니다. 콤마 연결 후 지원 기능을 저장합니다. 0은 미지원 판정이 아닙니다.',
-                      )
-                    else if (features.isEmpty)
+                        '일부 또는 전체 지원 여부를 확인하지 못했습니다. 확인된 기능만 집계하며, 0은 미지원 판정이 아닙니다.',
+                      ),
+                    if (fullyKnown && features.isEmpty)
                       const Text(
                         '마지막 응답에서 지원이 확인된 기능이 없습니다. 확인 불가 항목은 개수에 포함하지 않습니다.',
-                      )
-                    else
+                      ),
+                    if (features.isNotEmpty)
                       for (final name in features)
                         ListTile(
                           contentPadding: EdgeInsets.zero,
                           leading: const Icon(Icons.check_circle_outline),
                           title: Text(name),
                         ),
-                    if (!connected && known)
+                    if (!connected && hasObservation)
                       Text(
                         storageError == null
                             ? '콤마 미연결 · 저장된 정보입니다.'
@@ -110,7 +130,7 @@ class ParkVehicleFeatures extends StatelessWidget {
           ),
           const SizedBox(height: 6),
           Text(
-            known
+            hasObservation
                 ? (connected
                       ? '마지막 확인 정보'
                       : (storageError == null
