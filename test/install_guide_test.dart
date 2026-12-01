@@ -41,7 +41,8 @@ void main() {
     );
     await tester.tap(find.byKey(const ValueKey('copy-install-address')));
     await tester.pumpAndSettle();
-    expect(copied, 'installer.comma.ai/janpoo6427/kovapilot');
+    expect(copied, 'https://tinyurl.com/kovapilot');
+    expect(find.text(InstallGuidePanel.installAddress), findsOneWidget);
     expect(gateway.mode, GatewayMode.disconnected);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

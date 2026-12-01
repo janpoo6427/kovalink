@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 class InstallGuidePanel extends StatelessWidget {
   const InstallGuidePanel({super.key});
 
-  static const installAddress = 'installer.comma.ai/janpoo6427/kovapilot';
+  static const installAddress = 'https://tinyurl.com/kovapilot';
 
   @override
   Widget build(BuildContext context) => Column(
