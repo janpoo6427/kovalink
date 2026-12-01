@@ -45,7 +45,7 @@ void main() {
         expect(supportedParkFeatures(doc), [
           '독립 조향 보조',
           '가감속 제어',
-          '자동 차선 변경',
+          '방향지시등 연동 자동 차선 변경',
           '자동 방향지시등',
         ]);
       }
@@ -100,14 +100,21 @@ void main() {
           ),
         ),
       );
-      expect(find.text('지원 기능'), findsOneWidget);
-      expect(find.text('자동 차선 변경'), findsOneWidget);
+      expect(find.text('차량 지원 기능(2)'), findsOneWidget);
+      expect(find.text('방향지시등 연동 자동 차선 변경'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('vehicle-support-chip')));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('vehicle-support-details')),
+        findsOneWidget,
+      );
+      expect(find.text('방향지시등 연동 자동 차선 변경'), findsOneWidget);
       expect(find.text('가감속 제어'), findsOneWidget);
       expect(find.text('쇼룸'), findsNothing);
       expect(find.textContaining('D로 전환'), findsNothing);
       expect(find.byType(Switch), findsNothing);
       expect(find.byType(Slider), findsNothing);
-      expect(find.byType(TextButton), findsNothing);
+      expect(find.text('닫기'), findsOneWidget);
       expect(find.text('사용 중'), findsNothing);
       expect(find.text('레이더 트랙'), findsNothing);
     },
@@ -119,6 +126,6 @@ void main() {
       ),
     );
     expect(find.text('차량 연결 후 자동으로 표시됩니다'), findsOneWidget);
-    expect(find.text('자동 차선 변경'), findsNothing);
+    expect(find.text('방향지시등 연동 자동 차선 변경'), findsNothing);
   });
 }

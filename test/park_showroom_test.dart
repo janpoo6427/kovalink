@@ -145,7 +145,8 @@ void main() {
       find.byKey(const ValueKey('offline-showroom-status')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
+    // Support chip stays available offline; only current telemetry is absent.
+    expect(find.byKey(const ValueKey('park-vehicle-features')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

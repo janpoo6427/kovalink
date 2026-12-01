@@ -1,3 +1,5 @@
+import 'package:kovalink/src/services/vehicle_support_controller.dart';
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'dart:async';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
@@ -36,6 +38,7 @@ class RoadViewScreen extends StatefulWidget {
     required this.controller,
     this.vehicleModel,
     this.kovaParams,
+    this.vehicleSupport,
     this.viewpoint = SceneViewpoint.chase,
     this.theme = SceneTheme.clear,
     this.layers = const SceneLayers(),
@@ -51,6 +54,7 @@ class RoadViewScreen extends StatefulWidget {
   });
   final GatewayController controller;
   final KovaParamsController? kovaParams;
+  final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
 
   /// Loaded model pack. Null keeps the bundled default pack.
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
@@ -301,6 +305,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         widget.controller.roadStream,
         _showroom,
         ?widget.kovaParams,
+        ?widget.vehicleSupport,
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
@@ -376,25 +381,27 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                             ? 40
                             : 96),
                     child: IgnorePointer(
+                      ignoring: !_parkTarget || _showroom.value < 1,
                       child: Opacity(
                         opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),
-                        child: _offlineShowroom
-                            ? const Text(
-                                '콤마 미연결',
-                                key: ValueKey('offline-showroom-status'),
-                                style: TextStyle(color: Color(0xFFADB8C9)),
-                              )
-                            : ParkVehicleFeatures(
-                                document:
-                                    widget.controller.mode ==
-                                            GatewayMode.live &&
-                                        widget.kovaParams?.status ==
-                                            KovaLinkStatus.connected
-                                    ? widget.kovaParams?.document
-                                    : null,
-                                demo:
-                                    widget.controller.mode == GatewayMode.demo,
-                              ),
+                        child: ParkVehicleFeatures(
+                          snapshot: widget.vehicleSupport?.value,
+                          storageError:
+                              widget.vehicleSupport is VehicleSupportController
+                              ? (widget.vehicleSupport!
+                                        as VehicleSupportController)
+                                    .storageError
+                              : null,
+                          document:
+                              widget.vehicleSupport == null &&
+                                  widget.controller.mode == GatewayMode.live &&
+                                  widget.kovaParams?.status ==
+                                      KovaLinkStatus.connected
+                              ? widget.kovaParams?.document
+                              : null,
+                          connected: widget.controller.mode == GatewayMode.live,
+                          demo: widget.controller.mode == GatewayMode.demo,
+                        ),
                       ),
                     ),
                   ),

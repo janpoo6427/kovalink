@@ -85,6 +85,20 @@ class KovaParamsController extends ChangeNotifier {
   KovaParamsClient? _client;
   Timer? _poll;
   int _generation = 0;
+
+  /// Changes for each settings connection, not each five-second poll.
+  int get connectionEpoch => _generation;
+
+  /// Pin captured from this connection, never inferred from its IP.
+  String? get connectionIdentity =>
+      (_session?.credentials?.pin ?? _session?.localNetworkPin)?.hex;
+  // Read request ordering, rather than timestamps (which can repeat in tests
+  // or change with the wall clock). Reconnect cache consumers can demand a
+  // request begun after the connection event, not an old in-flight response.
+  int _readRequest = 0;
+  int get readRequestSequence => _readRequest;
+  int _documentReadSequence = 0;
+  int get documentReadSequence => _documentReadSequence;
   int _failures = 0;
   bool _disposed = false;
 
@@ -256,8 +270,10 @@ class KovaParamsController extends ChangeNotifier {
   }
 
   Future<void> _read(KovaParamsClient client) async {
+    final request = ++_readRequest;
     final fetched = await client.fetch();
-    if (_client != client) return;
+    if (_client != client || request < documentReadSequence) return;
+    _documentReadSequence = request;
     document = fetched;
     lastReadAt = _clock();
   }

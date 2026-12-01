@@ -1,5 +1,4 @@
 import 'dart:io';
-
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
@@ -14,6 +13,7 @@ import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
+import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh_loader.dart';
 import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
@@ -29,6 +29,7 @@ class KovaLinkApp extends StatefulWidget {
     this.autoConnectBuilder,
     this.navigatorObservers = const [],
     this.tokenStore,
+    this.vehicleSupportStore,
   });
 
   /// Asset bundle for the vehicle model pack; null uses rootBundle.
@@ -57,6 +58,9 @@ class KovaLinkApp extends StatefulWidget {
   /// in-memory store under `flutter test`.
   final CommaTokenStore? tokenStore;
 
+  /// Sanitized support cache; tests default to memory (no path plugin).
+  final VehicleSupportStore? vehicleSupportStore;
+
   static bool get _underFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -81,6 +85,8 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   // through the registered comma's session.
   late final KovaParamsController kovaParams;
   late final CommaLink link;
+  late final VehicleSupportController vehicleSupport;
+  late final VehicleSupportBinding _vehicleSupportBinding;
   final vehicleModel = ValueNotifier<VehicleModelLoadResult>(
     VehicleModelLoadResult.bundledDefault,
   );
@@ -112,6 +118,20 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     );
     kovaParams = KovaParamsController(sessionFor: link.sessionFor);
     controller = GatewayController();
+    vehicleSupport = VehicleSupportController(
+      store:
+          widget.vehicleSupportStore ??
+          (KovaLinkApp._underFlutterTest
+              ? MemoryVehicleSupportStore()
+              : FileVehicleSupportStore(storageRoot)),
+    );
+    _vehicleSupportBinding = VehicleSupportBinding(
+      cache: vehicleSupport,
+      params: kovaParams,
+      gateway: controller,
+      settings: settings,
+      link: link,
+    );
     final target = AppAutoConnectTarget(
       controller: controller,
       settings: settings,
@@ -156,6 +176,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       link: link,
       drive: (context) => KovaLinkHome(
         controller: controller,
+        vehicleSupport: vehicleSupport,
         vehicleModel: vehicleModel,
         settings: settings,
         library: library,
@@ -171,7 +192,10 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       lifecycle == null || lifecycle == AppLifecycleState.resumed,
     );
     _loadVehicleModel();
-    settings.load();
+    // Load registration before exposing an offline snapshot from disk.
+    settings.load().then((_) {
+      if (mounted) vehicleSupport.load();
+    });
   }
 
   @override
@@ -249,6 +273,8 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);
+    _vehicleSupportBinding.dispose();
+    vehicleSupport.dispose();
     controller.dispose();
     kovaParams.dispose();
     link.dispose();

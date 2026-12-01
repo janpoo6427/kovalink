@@ -1,3 +1,4 @@
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
@@ -32,6 +33,7 @@ class KovaLinkHome extends StatelessWidget {
     this.gpuViewHost,
     this.director,
     this.kovaParams,
+    this.vehicleSupport,
     this.autoConnect,
     this.link,
     super.key,
@@ -45,6 +47,7 @@ class KovaLinkHome extends StatelessWidget {
 
   /// kovapilot settings connection shown in the settings tab.
   final KovaParamsController? kovaParams;
+  final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
 
   /// 자동 연결; shown as a small chip on the road view.
   final AutoConnectController? autoConnect;
@@ -111,6 +114,7 @@ class KovaLinkHome extends StatelessWidget {
     final settings = this.settings;
     if (settings == null) {
       return RoadViewScreen(
+        vehicleSupport: vehicleSupport,
         controller: controller,
         kovaParams: kovaParams,
         vehicleModel: vehicleModel,
@@ -127,6 +131,7 @@ class KovaLinkHome extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             RoadViewScreen(
+              vehicleSupport: vehicleSupport,
               controller: controller,
               kovaParams: kovaParams,
               vehicleModel: vehicleModel,
