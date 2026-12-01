@@ -111,20 +111,20 @@ abstract final class HudText {
 /// Driving HUD: every value comes from [scene]; nothing is invented and
 /// nothing here sends anything to the vehicle.
 ///
-/// No turn-by-turn guidance is drawn (no turn sign, route card or lane
-/// guidance): kovapilot sends none, so it only ever showed the demo's
-/// made-up values. [RoadScene] still reads those fields.
+/// Turn-by-turn guidance is shown only for reported carrotV2 navigation.
 class DriveHud extends StatelessWidget {
   const DriveHud({
     required this.scene,
     required this.compact,
     this.unit = SpeedUnit.kph,
     this.showNumbers = true,
+    this.roadHorizonY,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
+  final double? roadHorizonY;
   final SpeedUnit unit;
 
   /// 설정 → 표시 항목 → 속도와 제한속도 (speed, set speed, limit).
@@ -145,6 +145,8 @@ class DriveHud extends StatelessWidget {
               compact: compact,
               showNumbers: showNumbers,
               bottomInset: bottomInset,
+              roadHorizonY: roadHorizonY,
+              textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
               // The same for every speed (a 3-digit box).
               speedRowRight: showNumbers
                   ? HudLayout.margin +
@@ -198,14 +200,23 @@ class DriveHud extends StatelessWidget {
             top: HudLayout.speedTop,
             child: SpeedLimitSign(limitKph: scene.speedLimitKph, unit: unit),
           ),
-        // Turn-by-turn and lane change cards: bottom right; on a landscape
-        // phone right of the mode button and one card at a time, clear of
-        // the navigation app overlay ([HudLayout.navOverlayZone]).
-        Positioned(
-          right: layout.short ? null : HudLayout.margin,
-          left: layout.short ? HudLayout.margin + 48 + HudLayout.gap : null,
-          bottom: layout.bottomInset + 22,
-          child: NavCards(scene: scene, compact: small, single: layout.short),
+        // Anchor the card above the road, not on the home action row.
+        // Short screens / large text scroll inside the available sky space;
+        // never shrink text or move the card back over the bottom controls.
+        Positioned.fromRect(
+          rect: layout.navigationArea,
+          child: Align(
+            alignment: Alignment.bottomRight,
+            child: SingleChildScrollView(
+              key: const ValueKey('navigation-card-scroll'),
+              primary: false,
+              child: NavCards(
+                scene: scene,
+                compact: small,
+                single: layout.short,
+              ),
+            ),
+          ),
         ),
       ],
     );
@@ -226,6 +237,8 @@ class HudLayout {
     required this.showNumbers,
     this.bottomInset = 0,
     this.speedRowRight = 0,
+    this.roadHorizonY,
+    this.textScale = 1,
   }) : short = isShort(size);
 
   /// Landscape phone shape (see [short]).
@@ -233,6 +246,8 @@ class HudLayout {
       size.height < 520 && size.width > size.height;
 
   final Size size;
+  final double? roadHorizonY;
+  final double textScale;
 
   /// Narrow road view (phones, small tablets in portrait).
   final bool compact;
@@ -309,6 +324,29 @@ class HudLayout {
       }
     }
     return Rect.fromLTWH(x, signalTop, width, SignalPill.height);
+  }
+
+  /// App-owned navigation, right aligned in the gap above the road.
+  /// A top-down view has no horizon; use a stable upper-middle boundary.
+  /// If sky space is too short, keep the turn/distance and main instruction
+  /// readable by extending into the upper road, never the bottom controls.
+  Rect get navigationArea {
+    final top = math.max(
+      signalRow.bottom + gap,
+      showNumbers ? speedTop + 64 + 5 + 18 * textScale + gap : margin,
+    );
+    final floor = size.height - bottomInset - buttonsClear;
+    final horizon = roadHorizonY ?? size.height * .44;
+    final bottom = math.min(
+      floor,
+      math.max(top + 88 * textScale, horizon - gap),
+    );
+    return Rect.fromLTRB(
+      math.max(margin, size.width - margin - NavCards.width),
+      math.min(top, bottom),
+      size.width - margin,
+      bottom,
+    );
   }
 
   /// Right middle of the screen: navigation apps (T map and the like)

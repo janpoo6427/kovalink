@@ -367,6 +367,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       compact: compact,
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
+                      roadHorizonY: roadFrame.camera.horizonY,
                     ),
                   ),
                 if (_showroom.value > 0)

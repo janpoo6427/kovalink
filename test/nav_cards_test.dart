@@ -198,53 +198,50 @@ void main() {
     expect(label('unknown', 'unknown'), '모름');
   });
 
-  testWidgets(
-    'cards fit phones and tablets, clear of the navigation app overlay',
-    (tester) async {
-      final scene = RoadScene.fromJson(
-        frame(
-          navigation: v2,
-          tbt: turn,
-          autoLaneChange: laneChange(
-            phase: 'preLaneChange',
-            auto: 'pending',
-            direction: 'left',
-          ),
+  testWidgets('cards align right above the road and clear the signal row', (
+    tester,
+  ) async {
+    final scene = RoadScene.fromJson(
+      frame(
+        navigation: v2,
+        tbt: turn,
+        autoLaneChange: laneChange(
+          phase: 'preLaneChange',
+          auto: 'pending',
+          direction: 'left',
         ),
-      );
-      for (final size in const [
-        Size(392, 850),
-        Size(850, 392),
-        Size(1200, 900),
-        Size(1081, 1200),
-      ]) {
-        final layout = await pumpHud(tester, scene, size: size);
-        expect(tester.takeException(), isNull, reason: '$size');
-        final cards = [
-          for (final key in const ['tbt-card', 'lane-change-card'])
-            if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)
-              tester.getRect(find.byKey(ValueKey(key))),
-        ];
-        expect(cards, isNotEmpty, reason: '$size');
-        for (final rect in cards) {
-          expect(
-            rect.overlaps(layout.navOverlayZone),
-            isFalse,
-            reason: '$size $rect',
-          );
-          expect(
-            rect.overlaps(layout.signalRow),
-            isFalse,
-            reason: '$size $rect',
-          );
-          expect(rect.bottom <= size.height, isTrue, reason: '$size $rect');
-        }
-        if (layout.short) {
-          // one card at a time on a landscape phone: the lane change going on
-          expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
-          expect(find.byKey(const ValueKey('lane-change-card')), findsNothing);
-        }
+      ),
+    );
+    for (final size in const [
+      Size(392, 850),
+      Size(850, 392),
+      Size(1200, 900),
+      Size(1081, 1200),
+    ]) {
+      final layout = await pumpHud(tester, scene, size: size);
+      expect(tester.takeException(), isNull, reason: '$size');
+      final cards = [
+        for (final key in const ['tbt-card', 'lane-change-card'])
+          if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)
+            tester.getRect(
+              find.byKey(const ValueKey('navigation-card-scroll')),
+            ),
+      ];
+      expect(cards, isNotEmpty, reason: '$size');
+      for (final rect in cards) {
+        expect(
+          rect.right,
+          closeTo(size.width - HudLayout.margin, 0.1),
+          reason: '$size $rect',
+        );
+        expect(rect.overlaps(layout.signalRow), isFalse, reason: '$size $rect');
+        expect(rect.bottom <= size.height, isTrue, reason: '$size $rect');
       }
-    },
-  );
+      if (layout.short) {
+        // one card at a time on a landscape phone: the lane change going on
+        expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
+        expect(find.byKey(const ValueKey('lane-change-card')), findsNothing);
+      }
+    }
+  });
 }
