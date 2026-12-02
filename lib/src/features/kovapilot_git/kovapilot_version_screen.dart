@@ -1,3 +1,4 @@
+import 'package:kovalink/src/model_selection/screen.dart';
 // 설정 → kovapilot → kovapilot 버전: what the comma runs (branch, commit,
 // tracked branch, modified files, updater), the branches it has fetched and
 // the commit history, plus switch/reset previews. 적용 in a preview hands
@@ -275,7 +276,9 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
     if (m == null || m.phase != KovaGitMaintenancePhase.staged) return;
     final parked = _git.restartAskParked;
     final canRestart =
-        parked && !_git.restartBusy && kovaRestartBlockReason(_git.status!) == null;
+        parked &&
+        !_git.restartBusy &&
+        kovaRestartBlockReason(_git.status!) == null;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -427,7 +430,8 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
                 updaterState: current.updaterState,
                 inPlace: current.inPlace,
                 parked: current.parked,
-                onRestart: canRestart && (!current.inPlace || current.parked == true)
+                onRestart:
+                    canRestart && (!current.inPlace || current.parked == true)
                     ? _restart
                     : null,
               );
@@ -1949,7 +1953,27 @@ class KovapilotVersionEntry extends StatelessWidget {
       leading: const Icon(Icons.commit_rounded),
       title: const Text('kovapilot 버전 및 Git'),
       subtitle: const Text('현재 브랜치, 커밋 기록, 변경 미리보기'),
-      trailing: const Icon(Icons.chevron_right_rounded),
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          IconButton(
+            key: const ValueKey('model-selection-entry'),
+            tooltip: '주행 모델 목록·다운로드',
+            icon: const Icon(Icons.memory),
+            onPressed: () => KovaRoutes.open(
+              context,
+              KovaPageRoute<void>(
+                name: '/settings/kovapilot/models',
+                builder: (_) => ModelSelectionScreen(
+                  endpoint: endpoint,
+                  sessionFor: sessionFor,
+                ),
+              ),
+            ),
+          ),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
       onTap: () => KovaRoutes.open(
         context,
         KovapilotVersionScreen.route(

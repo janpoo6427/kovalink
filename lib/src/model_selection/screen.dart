@@ -1,0 +1,331 @@
+import 'package:flutter/material.dart';
+import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/network/gateway_session.dart';
+import 'client.dart';
+import 'controller.dart';
+import 'models.dart';
+
+class ModelSelectionEntry extends StatelessWidget {
+  const ModelSelectionEntry({
+    required this.endpoint,
+    this.sessionFor,
+    super.key,
+  });
+  final String? endpoint;
+  final GatewaySession? Function(String address)? sessionFor;
+  @override
+  Widget build(BuildContext context) => Card(
+    child: ListTile(
+      key: const ValueKey('model-selection-entry'),
+      leading: const Icon(Icons.memory),
+      title: const Text('주행 모델'),
+      subtitle: const Text('현재 모델 · 배포 목록 · 다운로드와 다음 시동 적용'),
+      trailing: const Icon(Icons.chevron_right),
+      onTap: () => KovaRoutes.open(
+        context,
+        KovaPageRoute<void>(
+          name: '/settings/kovapilot/models',
+          builder: (_) =>
+              ModelSelectionScreen(endpoint: endpoint, sessionFor: sessionFor),
+        ),
+      ),
+    ),
+  );
+}
+
+class ModelSelectionScreen extends StatefulWidget {
+  const ModelSelectionScreen({
+    this.endpoint,
+    this.sessionFor,
+    this.controller,
+    super.key,
+  });
+  final String? endpoint;
+  final GatewaySession? Function(String address)? sessionFor;
+  final ModelsController? controller;
+  @override
+  State<ModelSelectionScreen> createState() => _ModelSelectionScreenState();
+}
+
+class _ModelSelectionScreenState extends State<ModelSelectionScreen>
+    with WidgetsBindingObserver {
+  ModelsController? c;
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    c = widget.controller;
+    if (c == null && widget.endpoint != null) {
+      final session = widget.sessionFor?.call(widget.endpoint!);
+      // No unpinned fallback transport. Never send a token outside its session.
+      if (session != null && !session.isClosed) {
+        c = ModelsController(ModelsClient(widget.endpoint!, session.transport));
+      }
+    }
+    c?.addListener(update);
+    c?.refresh();
+  }
+
+  void update() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      c?.refresh();
+    } else {
+      c?.suspend();
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    c?.removeListener(update);
+    if (widget.controller == null) c?.dispose();
+    super.dispose();
+  }
+
+  Future<bool> confirm(String title, String detail) async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: Text(title),
+          content: Text(detail),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('돌아가기'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('확인'),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+  Future<void> choose(ModelChoice m, bool schedule) async {
+    if (!await confirm(
+      schedule ? '다음 시동에 ${m.name} 사용' : '${m.name} 받기만',
+      schedule
+          ? '이번 주행 모델은 바뀌지 않습니다. 파일 검증 후 다음 시동에 적용합니다. 실패 시 이전 모델로 복귀할 수 있습니다.'
+          : '받기만 하며 적용 예약은 하지 않습니다. 현재 모델을 유지합니다.',
+    )) {
+      return;
+    }
+    if (!mounted) return;
+    await c?.request(m, schedule: schedule);
+  }
+
+  Future<void> act(String action, String label) async {
+    if (await confirm(
+      label,
+      action == 'cancel'
+          ? '다운로드를 중단하고 조각 파일을 지웁니다. 기존 적용 예약은 유지합니다.'
+          : action == 'unschedule'
+          ? '다음 시동 예약만 취소합니다. 받은 파일은 남깁니다.'
+          : '실패한 작업을 다시 요청합니다. 가능한 경우 이어 받습니다.',
+    )) {
+      if (mounted) await c?.action(action);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = c?.snapshot;
+    return KovaPage(
+      title: '주행 모델',
+      backTooltip: KovaRoutes.backToSettings,
+      child: ListView(
+        padding: const EdgeInsets.all(16),
+        children: [
+          const Text(
+            '운전자가 변경하기 전까지 적용된 모델을 유지합니다. 다운로드·예약·실제 적용은 서로 다른 상태입니다.',
+          ),
+          if (c == null) const Text('먼저 등록한 콤마에 연결해 주세요.'),
+          if (c != null)
+            TextButton.icon(
+              onPressed: c!.busy ? null : c!.refresh,
+              icon: const Icon(Icons.refresh),
+              label: const Text('상태 새로 읽기'),
+            ),
+          if (c?.error != null)
+            Text(c!.error!, key: const ValueKey('model-error')),
+          if (c?.pending != null) ...[
+            const Text('앞 요청의 응답을 확인하지 못했습니다. 새 변경은 보내지 않습니다.'),
+            TextButton(
+              onPressed: c!.busy ? null : c!.resend,
+              child: const Text('같은 요청 결과 다시 확인'),
+            ),
+          ],
+          if (s != null) ...[
+            if (!c!.fresh)
+              const Text('연결 상태 미확인 · 아래는 마지막 조회 정보입니다. 조작할 수 없습니다.'),
+            section(
+              '현재 실행 모델',
+              s.current['evidence'] == 'verified' &&
+                      s.current['state'] == 'running'
+                  ? '${s.current['displayName'] ?? '이름 미확인'} (${s.current['target'] ?? '대상 미확인'})'
+                  : s.current['state'] == 'none'
+                  ? '미실행 · 시동이 꺼져 있어도 선택된 모델을 초기화하지 않습니다.'
+                  : '실행 모델 확인 대기',
+            ),
+            if (s.current['fallback'] != null)
+              section(
+                '이번 시동',
+                '작은 모델로 전환됨 · ${reasonText((s.current['fallback'] as Map)['reason'])}',
+              ),
+            section(
+              '다음 시동 모델',
+              s.next == null
+                  ? '예약 없음'
+                  : '${s.next!['displayName'] ?? s.next!['modelId']} · ${s.next!['kind'] == 'revert' ? '이전 모델 복귀 예정' : '변경 예약'}',
+            ),
+            if (s.data['previous'] case final Map previous)
+              section(
+                '이전 모델',
+                '${previous['displayName'] ?? previous['modelId'] ?? '미확인'}',
+              ),
+            section('적용 판정', verdictText(s.apply['verdict'])),
+            if (s.apply['trial'] case final Map trial)
+              Text(
+                '검사 ${trial['passedSeconds']} / ${trial['requiredSeconds']}초 · ${trial['ignitions']}회 시동',
+              ),
+            if (s.apply['failure'] case final Map failure)
+              section(
+                '실패 후 동작',
+                '${failure['thisIgnition'] == 'same_model_continues' ? '이번 시동: 현재 모델 유지' : '이번 시동: 작은 모델 전환'} / 다음 시동: 이전 모델 복귀',
+              ),
+            Text('로드 시각: ${modelTime(s.apply['loadedAt'])}'),
+            if (s.job case final job?) ...[
+              section('다운로드', phaseText(job['phase'])),
+              if (job['pause'] case final Map pause)
+                Text(
+                  '${reasonText(pause['reason'])} · ${pause['autoResume'] == true ? '조건 해소 시 자동 재개' : '자동 재개 안 함'}',
+                ),
+              LinearProgressIndicator(value: progress(job)),
+              Text(
+                '${job['receivedBytes']} / ${job['totalBytes'] ?? '전체 크기 미확인'} bytes',
+              ),
+              if (job['error'] case final Map error)
+                Text(reasonText(error['code'])),
+            ],
+            Wrap(
+              spacing: 8,
+              children: [
+                for (final pair in [
+                  ('cancel', '받기 중단'),
+                  ('retry', s.job?['resumable'] == true ? '이어 받기' : '재시도'),
+                  ('unschedule', '적용 예약 취소'),
+                ])
+                  TextButton(
+                    onPressed: c!.canAct && s.permits(pair.$1)
+                        ? () => act(pair.$1, pair.$2)
+                        : null,
+                    child: Text(pair.$2),
+                  ),
+              ],
+            ),
+            for (final action in ['cancel', 'retry', 'unschedule'])
+              if (!s.permits(action) &&
+                  ModelAction(s.actions[action]).reason != null)
+                Text(
+                  '$action: ${reasonText(ModelAction(s.actions[action]).reason)}',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            section(
+              '저장 공간',
+              '사용 가능 ${s.data['storage']['freeBytes']} bytes / 필요 ${s.data['storage']['requiredBytes']} bytes / 보존 ${s.data['storage']['reserveBytes']} bytes',
+            ),
+            const Divider(),
+            const Text('배포 모델 목록'),
+            for (final m in s.models)
+              Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        m.name,
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      Text(
+                        '${m.data['target']} · ${m.data['version'] ?? ''} · ${m.data['sizeBytes'] ?? '크기 미확인'} bytes',
+                      ),
+                      if (m.data['isCurrent'] == true) const Text('현재 선택'),
+                      if (m.data['isNext'] == true) const Text('다음 시동 예약'),
+                      if (!m.allowed) Text(reasonText(m.action.reason)),
+                      Wrap(
+                        spacing: 8,
+                        children: [
+                          FilledButton(
+                            onPressed: c!.canAct && m.allowed
+                                ? () => choose(m, true)
+                                : null,
+                            child: Text(
+                              m.stored ? '다음 시동 적용 예약' : '받고 다음 시동 적용',
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: c!.canAct && m.allowed
+                                ? () => choose(m, false)
+                                : null,
+                            child: Text(
+                              ['sha256_mismatch', 'size_mismatch'].contains(
+                                        (s.job?['error'] as Map?)?['code'],
+                                      ) &&
+                                      s.job?['modelId'] == m.id
+                                  ? '처음부터 받기'
+                                  : '받기만',
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget section(String title, String value) => Padding(
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: Theme.of(context).textTheme.titleSmall),
+        SelectableText(value),
+      ],
+    ),
+  );
+}
+
+double? progress(Map job) {
+  if (job['progressKnown'] != true ||
+      job['totalBytes'] is! int ||
+      (job['totalBytes'] as int) <= 0) {
+    return null;
+  }
+  return ((job['receivedBytes'] as int) / (job['totalBytes'] as int)).clamp(
+    0.0,
+    1.0,
+  );
+}
+
+String phaseText(Object? phase) => switch (phase) {
+  'queued' => '대기',
+  'downloading' => '받는 중',
+  'paused' => '일시정지 · 실패 아님',
+  'verifying' => '확인값 검사 중',
+  'downloaded' => '받기 완료 · 예약 안 됨',
+  'pending_apply' => '받기 완료 · 적용 대기',
+  'failed' => '받기 실패',
+  'cancelled' => '받기 취소됨',
+  _ => '상태 미확인',
+};

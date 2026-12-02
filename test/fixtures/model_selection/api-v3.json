@@ -1,0 +1,132 @@
+{
+  "schemaVersion": 1,
+  "revision": 42,
+  "clock": {"dateValid": true, "synced": true, "syncSource": "gps", "bootId": "3f6c2a9e-0d1b-4f7e-9a51-2c8e7b1d4a60", "monotonicMs": 1834211, "unixMs": 1795166411000},
+  "updatedAt": {"unixMs": 1795166411000, "unixSynced": true, "monotonicMs": 1834211, "bootId": "3f6c2a9e-…"},
+  "catalog": {"source": "repo", "version": "2026-12-02.1", "commit": "1ad25bb21dc6…"},
+  "device": {"offroad": true, "parked": true, "networkMetered": false},
+  "hardware": {"egpuPresent": true, "egpuSeen": true},
+  "current": {
+    "modelId": "fairy-tale-e62c2ae9",
+    "displayName": "Fairy Tale Model",
+    "target": "egpu",
+    "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+    "state": "running",
+    "evidence": "verified",
+    "loaded": {
+      "file": "big_driving_tinygrad.pkl",
+      "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+      "loadedAt": {"unixMs": 1795165300000, "unixSynced": true, "monotonicMs": 723100, "bootId": "3f6c2a9e-…"},
+      "modeldGeneration": "9b0c…"
+    },
+    "hashLink": {"kind": "same_file", "sourceSha256": "e62c2ae9…", "buildRecord": null},
+    "fallback": null,
+    "runningSince": {"unixMs": 1795165301000, "unixSynced": true, "monotonicMs": 724100, "bootId": "3f6c2a9e-…"}
+  },
+  "next": {
+    "modelId": "light-speed-2-b4dead3e",
+    "displayName": "Light speed 2",
+    "target": "egpu",
+    "sha256": "b4dead3ee091d66ab002a6b8e716c26f4f79e3c931e4be5f48e017ba92f6e960",
+    "kind": "switch",
+    "scheduledAt": {"unixMs": 1795166395000, "unixSynced": true, "monotonicMs": 1818200, "bootId": "3f6c2a9e-…"},
+    "appliesAt": "next_ignition"
+  },
+  "previous": {"modelId": "fairy-tale-e62c2ae9", "displayName": "Fairy Tale Model", "sha256": "e62c2ae9…"},
+  "apply": {
+    "state": "pending",
+    "verdict": "pending",
+    "modelId": "light-speed-2-b4dead3e",
+    "expectedSourceSha256": "b4dead3ee091d66ab002a6b8e716c26f4f79e3c931e4be5f48e017ba92f6e960",
+    "loadedSha256": null,
+    "loadedAt": null,
+    "reason": "waiting_for_next_ignition",
+    "trial": null,
+    "failure": null
+  },
+  "job": {
+    "jobId": "2b8d3f0e-5f7a-4d55-9a8e-7d8e1c1b2a11",
+    "modelId": "light-speed-2-b4dead3e",
+    "sha256": "b4dead3e…",
+    "phase": "pending_apply",
+    "pause": null,
+    "progressSeq": 18342,
+    "receivedBytes": 767228907,
+    "totalBytes": 767228907,
+    "progressKnown": true,
+    "progressPercent": 100.0,
+    "bytesPerSecond": 0,
+    "scheduleOnComplete": true,
+    "resumable": false,
+    "retryCount": 0,
+    "startedAt": {"unixMs": null, "unixSynced": false, "monotonicMs": 1405000, "bootId": "3f6c2a9e-…"},
+    "updatedAt": {"unixMs": 1795166395000, "unixSynced": true, "monotonicMs": 1818200, "bootId": "3f6c2a9e-…"},
+    "error": null
+  },
+  "storage": {
+    "freeBytes": 21474836480,
+    "reserveBytes": 5637144576,
+    "requiredBytes": 0,
+    "enough": true,
+    "modelsBytes": 767228907,
+    "maxStoredModels": 3
+  },
+  "actions": {
+    "unschedule": {"allowed": true, "reason": null},
+    "cancel": {"allowed": false, "reason": "no_active_download"},
+    "retry": {"allowed": false, "reason": "nothing_to_retry"}
+  },
+  "models": [
+    {
+      "modelId": "fairy-tale-e62c2ae9",
+      "displayName": "Fairy Tale Model",
+      "version": "commaai/openpilot #39415",
+      "checkpoint": "f22e06e5-3b3f-48d2-a6b9-2f32dc20e707/56320/3f1a78e6-9a79-4d85-b796-1cd573bd5a3a/32768",
+      "target": "egpu",
+      "sizeBytes": 764592225,
+      "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+      "source": {"kind": "builtin", "host": null},
+      "license": {"status": "known", "name": "MIT (openpilot)"},
+      "nav": false,
+      "stored": "builtin",
+      "isCurrent": true, "isNext": false, "isPrevious": true,
+      "selectable": false,
+      "unselectableReasons": ["already_current"],
+      "request": {"allowed": false, "reason": "already_current"}
+    },
+    {
+      "modelId": "light-speed-2-b4dead3e",
+      "displayName": "Light speed 2",
+      "version": "commaai/openpilot #39236",
+      "checkpoint": null,
+      "target": "egpu",
+      "sizeBytes": 767228907,
+      "sha256": "b4dead3ee091d66ab002a6b8e716c26f4f79e3c931e4be5f48e017ba92f6e960",
+      "source": {"kind": "comma-lfs", "host": "huggingface.co"},
+      "license": {"status": "known", "name": "MIT (openpilot)"},
+      "nav": false,
+      "stored": "verified",
+      "isCurrent": false, "isNext": true, "isPrevious": false,
+      "selectable": false,
+      "unselectableReasons": ["already_next"],
+      "request": {"allowed": false, "reason": "already_next"}
+    },
+    {
+      "modelId": "n16-nav-52205044",
+      "displayName": "N16 Nav",
+      "version": "carrot n16",
+      "checkpoint": "2931d3d9-…/56320/96244b1f-…",
+      "target": "egpu",
+      "sizeBytes": 822465506,
+      "sha256": "52205044e136efb64a6a841c9b016cf35b1db81186dd0f941b62eee5ebdcde24",
+      "source": {"kind": "third-party", "host": "upload.shind0.synology.me"},
+      "license": {"status": "unknown", "name": null},
+      "nav": true,
+      "stored": "none",
+      "isCurrent": false, "isNext": false, "isPrevious": false,
+      "selectable": false,
+      "unselectableReasons": ["license_unknown", "runtime_unverified", "nav_inputs_unsupported"],
+      "request": {"allowed": false, "reason": "license_unknown"}
+    }
+  ]
+}
