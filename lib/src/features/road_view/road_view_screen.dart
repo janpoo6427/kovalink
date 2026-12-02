@@ -45,6 +45,7 @@ class RoadViewScreen extends StatefulWidget {
     this.nativeVehicleOverlay = false,
     this.speedUnit = SpeedUnit.kph,
     this.showHud = true,
+    this.bottomControlsReserved = false,
     this.renderQuality = RenderQuality.auto,
     this.gpuSurfaceBuilder,
     this.gpuViewHost,
@@ -70,6 +71,9 @@ class RoadViewScreen extends StatefulWidget {
 
   /// 설정 → 표시 항목 → HUD 수치.
   final bool showHud;
+
+  /// True when the shell reserves its actions outside the scene.
+  final bool bottomControlsReserved;
 
   /// 설정 → 화질: 자동(기본) / 고품질(GPU) / 절약(소프트웨어).
   final RenderQuality renderQuality;
@@ -334,6 +338,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               compact: compact,
               showNumbers: widget.showHud,
               bottomInset: MediaQuery.paddingOf(context).bottom,
+              bottomControlsReserved: widget.bottomControlsReserved,
+              textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
             ).noticeArea;
             final roadFrame = _director.update(
               scene,
@@ -381,6 +387,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       compact: compact,
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
+                      bottomControlsReserved: widget.bottomControlsReserved,
                       roadHorizonY: roadFrame.camera.horizonY,
                       onSupportPressed: () =>
                           _supportPanel().showDetails(context),
@@ -435,7 +442,11 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 if (!_parkTarget && _showroom.value == 0)
                   Positioned(
                     key: const ValueKey('road-view-mode-button'),
-                    left: 18,
+                    left:
+                        widget.bottomControlsReserved &&
+                            constraints.maxWidth > constraints.maxHeight
+                        ? constraints.maxWidth * .34
+                        : 18,
                     bottom: 22 + MediaQuery.paddingOf(context).bottom,
                     child: _ModeButton(
                       mode: mode,

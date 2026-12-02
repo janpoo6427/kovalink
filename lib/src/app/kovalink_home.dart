@@ -74,36 +74,44 @@ class KovaLinkHome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     void openConnect() => KovaRoutes.open(context, _pages.connectPage());
-    // The road view runs under the bottom inset (home indicator, gesture
-    // or button nav bar); the buttons stay above it.
-    final bottomInset = MediaQuery.paddingOf(context).bottom;
-    return Scaffold(
-      body: SafeArea(
-        bottom: false,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            _roadView(),
-            Positioned(
-              right: 16,
-              bottom: 18 + bottomInset,
-              child: Row(
-                children: [
-                  if (autoConnect case final auto?) ...[
-                    AutoConnectStatusChip(controller: auto, onTap: openConnect),
-                    const SizedBox(width: 10),
-                  ],
-                  GlassNavButton(
-                    tooltip: '설정',
-                    icon: Icons.settings_outlined,
-                    onPressed: () => KovaRoutes.open(
-                      context,
-                      _pages.settingsPage(SettingsTab.app),
-                    ),
-                  ),
-                ],
+    // Give the actions their own measured row. It cannot paint or receive
+    // taps over the vehicle summary or navigation, even with large text.
+    final actions = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Row(
+        key: const ValueKey('home-action-row'),
+        mainAxisAlignment: MainAxisAlignment.end,
+        children: [
+          if (autoConnect case final auto?) ...[
+            Flexible(
+              child: AutoConnectStatusChip(
+                controller: auto,
+                onTap: openConnect,
               ),
             ),
+            const SizedBox(width: 10),
+          ],
+          SizedBox(
+            width: 48,
+            height: 48,
+            child: GlassNavButton(
+              tooltip: '설정',
+              icon: Icons.settings_outlined,
+              onPressed: () => KovaRoutes.open(
+                context,
+                _pages.settingsPage(SettingsTab.app),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Expanded(child: _roadView()),
+            actions,
           ],
         ),
       ),
@@ -114,6 +122,7 @@ class KovaLinkHome extends StatelessWidget {
     final settings = this.settings;
     if (settings == null) {
       return RoadViewScreen(
+        bottomControlsReserved: true,
         vehicleSupport: vehicleSupport,
         controller: controller,
         kovaParams: kovaParams,
@@ -131,6 +140,7 @@ class KovaLinkHome extends StatelessWidget {
           fit: StackFit.expand,
           children: [
             RoadViewScreen(
+              bottomControlsReserved: true,
               vehicleSupport: vehicleSupport,
               controller: controller,
               kovaParams: kovaParams,

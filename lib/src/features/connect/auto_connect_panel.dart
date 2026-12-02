@@ -48,33 +48,42 @@ class AutoConnectStatusChip extends StatelessWidget {
           child: GestureDetector(
             key: const ValueKey('auto-connect-chip'),
             onTap: onTap,
-            child: LiquidGlass(
-              radius: 24,
-              blur: 18,
-              tint: const Color(0x8CFFFFFF),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    width: 8,
-                    height: 8,
-                    decoration: BoxDecoration(
-                      color: color,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: const Color(0x6615191E)),
+            behavior: HitTestBehavior.opaque,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: LiquidGlass(
+                radius: 24,
+                blur: 18,
+                tint: const Color(0x8CFFFFFF),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 12,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        color: color,
+                        shape: BoxShape.circle,
+                        border: Border.all(color: const Color(0x6615191E)),
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    controller.statusLabel,
-                    style: const TextStyle(
-                      color: Color(0xFF15191E),
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        controller.statusLabel,
+                        style: const TextStyle(
+                          color: Color(0xFF15191E),
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),

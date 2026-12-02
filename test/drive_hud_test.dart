@@ -150,9 +150,9 @@ void main() {
       final blinkOn = (scene.monotonicTimeNanos ~/ 500000000).isEven;
       expect(
         left.color,
-        blinkOn ? HudColors.signalGreen : isNot(HudColors.signalGreen),
+        blinkOn ? const Color(0xFF4ADE80) : isNot(const Color(0xFF4ADE80)),
       );
-      expect(right.color, isNot(HudColors.signalGreen));
+      expect(right.color, isNot(const Color(0xFF4ADE80)));
     });
 
     testWidgets('fits phone portrait and tablet layouts without overflow', (
