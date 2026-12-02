@@ -164,6 +164,12 @@ Future<List<String>> _checkDevice(
         find.descendant(of: tabs, matching: find.text('kovapilot')),
       );
       await _settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('kova-connect')));
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('kova-connect')).hitTestable(),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('kova-connect')));
       await _settle(tester);
       await _scrollThrough(tester, report);

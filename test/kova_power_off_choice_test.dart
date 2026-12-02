@@ -100,9 +100,11 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('kova-value-$_key')))
             .data,
-        '24시간',
+        '저장값 24시간',
       );
 
+      await tester.tap(find.byKey(const ValueKey('kova-more-$_key')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('kova-choice-$_key')));
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
@@ -128,7 +130,7 @@ void main() {
         tester
             .widget<Text>(find.byKey(const ValueKey('kova-value-$_key')))
             .data,
-        '23시간 30분',
+        '저장값 23시간 30분',
       );
     },
   );
@@ -138,6 +140,8 @@ void main() {
   ) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pump(tester, kova);
+    await tester.tap(find.byKey(const ValueKey('kova-more-$_key')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-choice-$_key')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-option-$_key-0')));
@@ -146,7 +150,7 @@ void main() {
     expect(gateway.posts.single['value'], 0);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('kova-value-$_key'))).data,
-      '항상 켜둠',
+      '저장값 항상 켜둠',
     );
   });
 
@@ -154,6 +158,8 @@ void main() {
     await kova.connect('http://127.0.0.1:18082');
     await _pump(tester, kova);
     await tester.tap(find.byKey(const PageStorageKey('kova-group-panel-e2e')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('kova-more-e2e.mode')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('kova-choice-e2e.mode')));
     await tester.pumpAndSettle();

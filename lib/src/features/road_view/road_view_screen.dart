@@ -103,6 +103,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   Timer? _freshnessTimer;
   bool _parkTarget = false;
   double _parkOrbit = 0;
+  bool _reduceMotion = false;
+  final _summaryScroll = ScrollController();
   DateTime? _expiredTelemetry;
 
   bool get _offlineShowroom => switch (widget.controller.mode) {
@@ -133,7 +135,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       // Continue from the current camera, even during a quick P-D-P change.
       _showroom.animateTo(
         target ? 1 : 0,
-        duration: const Duration(milliseconds: 1200),
+        duration: _reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 1200),
         curve: Curves.easeInOutCubic,
       );
     }
@@ -161,6 +165,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     widget.controller.removeListener(_syncPark);
     _freshnessTimer?.cancel();
     _showroom.dispose();
+    _summaryScroll.dispose();
     super.dispose();
   }
 
@@ -188,6 +193,15 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     widget.controller.addListener(_syncPark);
     _syncPark();
     _diag.loadDevice();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion && _showroom.isAnimating) {
+      _showroom.value = _parkTarget ? 1 : 0;
+    }
   }
 
   @override
@@ -374,20 +388,47 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   ),
                 if (_showroom.value > 0)
                   Positioned(
-                    left: 24,
+                    left: 20,
                     right: constraints.maxWidth > constraints.maxHeight
                         ? constraints.maxWidth * .70
-                        : 24,
-                    top:
-                        MediaQuery.paddingOf(context).top +
-                        (constraints.maxWidth > constraints.maxHeight
-                            ? 40
-                            : 96),
-                    child: IgnorePointer(
-                      ignoring: !_parkTarget || _showroom.value < 1,
-                      child: Opacity(
-                        opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),
-                        child: _supportPanel(),
+                        : 20,
+                    bottom: 20 + MediaQuery.paddingOf(context).bottom,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxWidth > constraints.maxHeight
+                            ? constraints.maxHeight * .7
+                            : math.max(
+                                0.0,
+                                constraints.maxHeight -
+                                    SceneDirector.showroomBounds(
+                                      constraints.biggest,
+                                    ).bottom -
+                                    32 -
+                                    MediaQuery.paddingOf(context).bottom,
+                              ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Scrollbar(
+                          controller: _summaryScroll,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _summaryScroll,
+                            key: const PageStorageKey(
+                              'showroom-summary-scroll',
+                            ),
+                            child: IgnorePointer(
+                              ignoring: !_parkTarget || _showroom.value < 1,
+                              child: Opacity(
+                                opacity: ((_showroom.value - 0.5) * 2).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                child: _supportPanel(),
+                              ),
+                            ),
+                          ),
+                        ),
                       ),
                     ),
                   ),
@@ -659,9 +700,11 @@ class _ModeButton extends StatelessWidget {
       child: LiquidGlass(
         radius: 22,
         blur: 16,
-        tint: const Color(0x32131F2C),
+        tint: const Color(0xE6131F2C),
         padding: EdgeInsets.zero,
         child: IconButton(
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          color: const Color(0xFFF4F6F8),
           onPressed: onPressed,
           icon: Icon(switch (mode) {
             RoadViewMode.scene => Icons.view_in_ar_outlined,

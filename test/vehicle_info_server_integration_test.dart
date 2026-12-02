@@ -80,7 +80,10 @@ void main() {
             )
             .first;
         await t.scrollUntilVisible(
-          find.text('HYUNDAI_IONIQ_9'),
+          find.descendant(
+            of: find.byKey(const ValueKey('vehicle-support-details')),
+            matching: find.text('HYUNDAI_IONIQ_9'),
+          ),
           90,
           scrollable: scroll,
         );

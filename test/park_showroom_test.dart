@@ -59,6 +59,40 @@ void main() {
     });
   });
 
+  testWidgets('reduced motion changes D and showroom without camera tween', (
+    tester,
+  ) async {
+    final gateway = GatewayController()
+      ..mode = GatewayMode.demo
+      ..scene = scene('park');
+    addTearDown(gateway.dispose);
+    GpuSurfaceRequest? frame;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(frame!.director.showroom, 1);
+    gateway.scene = scene('drive');
+    gateway.notifyListeners();
+    await tester.pump();
+    expect(frame!.director.showroom, 0);
+    gateway.scene = scene('park');
+    gateway.notifyListeners();
+    await tester.pump();
+    expect(frame!.director.showroom, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('connected gear matrix, stopped D, lost data and reconnect', (
     tester,
   ) async {

@@ -38,40 +38,79 @@ class ParkVehicleFeatures extends StatelessWidget {
   Widget build(BuildContext context) {
     final features = snapshot?.features ?? supportedParkFeatures(document);
     final hasObservation = snapshot != null || document != null;
+    final label = snapshot?.vehicleInfo?.selectedVehicleName;
+    final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Material(
-      type: MaterialType.transparency,
-      child: Column(
-        key: const ValueKey('park-vehicle-features'),
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          if ((!connected || telemetryUnavailable) && !demo) ...[
-            Text(
-              telemetryUnavailable ? '주행 데이터 수신 중단 · 오프라인 쇼룸' : '콤마 미연결',
-              key: const ValueKey('offline-showroom-status'),
-              style: const TextStyle(color: Color(0xFFCBD3DF), fontSize: 12),
-            ),
-            const SizedBox(height: 8),
-          ],
-          ActionChip(
-            key: const ValueKey('vehicle-support-chip'),
-            avatar: const Icon(Icons.fact_check_outlined, size: 18),
-            label: Text('차량 지원 기능(${features.length})'),
-            tooltip: '마지막 확인한 차량 지원 기능 보기',
-            onPressed: () => showDetails(context),
+      color: Theme.of(context).colorScheme.surface.withValues(alpha: .96),
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: const ValueKey('vehicle-support-chip'),
+        onTap: () => showDetails(context),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            key: const ValueKey('park-vehicle-features'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                '차량 정보',
+                style: TextStyle(
+                  color: muted,
+                  fontSize: 11,
+                  letterSpacing: 2,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                label == null || label.isEmpty ? '내 차량' : label,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                  fontWeight: FontWeight.w600,
+                  letterSpacing: -.5,
+                ),
+              ),
+              const SizedBox(height: 12),
+              if ((!connected || telemetryUnavailable) && !demo) ...[
+                Text(
+                  telemetryUnavailable ? '주행 데이터 수신 중단 · 오프라인 쇼룸' : '콤마 미연결',
+                  key: const ValueKey('offline-showroom-status'),
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+              ],
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      '차량 지원 기능(${features.length})',
+                      style: const TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Icon(Icons.arrow_forward_rounded, size: 20, color: muted),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(
+                hasObservation
+                    ? (connected
+                          ? '마지막 확인 정보'
+                          : (storageError == null
+                                ? '마지막 연결 정보 저장됨'
+                                : '지원 정보 저장 실패'))
+                    : (demo ? '차량 연결 후 자동으로 표시됩니다' : '콤마 연결 후 확인 · 아직 미확인'),
+                style: TextStyle(color: muted, fontSize: 12),
+              ),
+            ],
           ),
-          const SizedBox(height: 6),
-          Text(
-            hasObservation
-                ? (connected
-                      ? '마지막 확인 정보'
-                      : (storageError == null
-                            ? '마지막 연결 정보 저장됨'
-                            : '지원 정보 저장 실패'))
-                : (demo ? '차량 연결 후 자동으로 표시됩니다' : '콤마 연결 후 확인 · 아직 미확인'),
-            style: const TextStyle(color: Color(0xFFCBD3DF), fontSize: 12),
-          ),
-        ],
+        ),
       ),
     );
   }

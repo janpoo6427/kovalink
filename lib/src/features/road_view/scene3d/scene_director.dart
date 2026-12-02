@@ -178,9 +178,9 @@ class SceneDirector {
         )
       : Rect.fromLTRB(
           size.width * .06,
-          size.height * .29,
+          size.height * .21,
           size.width * .94,
-          size.height * .83,
+          size.height * .65,
         );
 
   static (Size, double, double, double, double)? _showroomKey;
@@ -224,7 +224,7 @@ class SceneDirector {
       // Recenter the projected bounding box without changing the physical
       // model or relying on an off-axis projection unsupported by the GPU.
       late PerspectiveCamera c;
-      for (var i = 0; i < 5; i++) {
+      for (var i = 0; i < 16; i++) {
         c = PerspectiveCamera(
           eye: eye,
           pitchRadians: pitch,

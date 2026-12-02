@@ -42,7 +42,10 @@ class AppSettings {
     this.autoConnect = true,
     this.lastDeviceEndpoint,
     this.registeredComma,
-  });
+    Set<String> favoriteSettingKeys = const {},
+    // Keep the public argument name while exposing only an unmodifiable view.
+    // ignore: prefer_initializing_formals
+  }) : _favoriteSettingKeys = favoriteSettingKeys;
 
   static const schemaVersion = 1;
 
@@ -101,6 +104,11 @@ class AppSettings {
   /// Its token is in the phone's secure storage, never here.
   final RegisteredComma? registeredComma;
 
+  /// User-picked catalog identifiers only; never values or vehicle writes.
+  /// Keep absent/hidden keys so reconnecting to a different catalog is safe.
+  final Set<String> _favoriteSettingKeys;
+  Set<String> get favoriteSettingKeys => Set.unmodifiable(_favoriteSettingKeys);
+
   SceneLayers get layers => SceneLayers(
     lanes: showLanes,
     objects: showObjects,
@@ -130,7 +138,11 @@ class AppSettings {
     String? lastDeviceEndpoint,
     RegisteredComma? registeredComma,
     bool clearRegisteredComma = false,
+    Set<String>? favoriteSettingKeys,
   }) => AppSettings(
+    favoriteSettingKeys: Set.unmodifiable(
+      favoriteSettingKeys ?? this.favoriteSettingKeys,
+    ),
     speedUnit: speedUnit ?? this.speedUnit,
     viewpoint: viewpoint ?? this.viewpoint,
     sceneTheme: sceneTheme ?? this.sceneTheme,
@@ -158,6 +170,7 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
     'schemaVersion': schemaVersion,
+    'favoriteSettingKeys': favoriteSettingKeys.toList()..sort(),
     'speedUnit': speedUnit.name,
     'viewpoint': viewpoint.name,
     'sceneTheme': sceneTheme.name,
@@ -199,7 +212,15 @@ class AppSettings {
     final brightness = json['brightness'];
     final modelId = json['vehicleModelId'];
     final lastDevice = json['lastDeviceEndpoint'];
+    final favorites = json['favoriteSettingKeys'];
     return AppSettings(
+      favoriteSettingKeys: Set.unmodifiable(
+        favorites is List
+            ? favorites.whereType<String>().where(
+                (key) => key.trim().isNotEmpty,
+              )
+            : const <String>[],
+      ),
       speedUnit: pick(SpeedUnit.values, 'speedUnit', defaults.speedUnit),
       viewpoint: pick(SceneViewpoint.values, 'viewpoint', defaults.viewpoint),
       sceneTheme: pick(SceneTheme.values, 'sceneTheme', defaults.sceneTheme),
@@ -349,6 +370,17 @@ class SettingsController extends ChangeNotifier {
     notifyListeners();
     return _write(next.toJson());
   }
+
+  /// Local presentation preference; independent of catalog availability.
+  Future<void> setSettingFavorite(String key, bool selected) => update((s) {
+    final keys = s.favoriteSettingKeys.toSet();
+    if (selected) {
+      keys.add(key);
+    } else {
+      keys.remove(key);
+    }
+    return s.copyWith(favoriteSettingKeys: keys);
+  });
 
   Future<void> _write(Map<String, dynamic> snapshot) {
     _pending = _pending.then((_) async {

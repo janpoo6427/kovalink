@@ -264,8 +264,10 @@ class VehicleGpuGlb {
       });
       final l = hi[0] - lo[0], w = hi[1] - lo[1], h = hi[2] - lo[2];
       final box = _box(
-        [lo[1] + w * 0.12, lo[2] + h * 0.42, lo[0] - rearAxleX + l * 0.16],
-        [hi[1] - w * 0.12, lo[2] + h * 0.86, lo[0] - rearAxleX + l * 0.80],
+        // Stay below the sloping windshield and inside the tapered roof.
+        // The former full-width high box protruded through the greenhouse.
+        [lo[1] + w * 0.27, lo[2] + h * 0.42, lo[0] - rearAxleX + l * 0.25],
+        [hi[1] - w * 0.27, lo[2] + h * 0.72, lo[0] - rearAxleX + l * 0.65],
         cabin,
       );
       out.node('Cabin', mesh: out.mesh('Cabin', [box]));

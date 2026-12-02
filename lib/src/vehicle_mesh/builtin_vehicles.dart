@@ -681,15 +681,47 @@ class BuiltinVehicles {
       );
       b.part('Body');
     }
-    _rect(b, x, (-0.26, 0.26), (zb + 0.06, zb + 0.17), plate, 1);
+    // Keep the plate in front of the grille instead of coplanar triangles.
+    _rect(b, x + 0.004, (-0.26, 0.26), (zb + 0.06, zb + 0.17), plate, 1);
   }
 
   static void _mirrors(MeshBuilder b, _BodySpec spec) {
-    final (x0, x1) = spec.mirrorX;
-    final (z0, z1) = spec.mirrorZ;
+    final x1 = spec.cabinEnd + .02;
+    final x0 = x1 - (spec.mirrorX.$2 - spec.mirrorX.$1);
+    final shoulderZ = _station(spec, (x0 + x1) / 2).zt;
+    final z0 = shoulderZ - .025;
+    final z1 = z0 + (spec.mirrorZ.$2 - spec.mirrorZ.$1);
     final ws = spec.halfWidth - 0.02;
     for (final side in const [1.0, -1.0]) {
       final yIn = side * (ws - 0.08), yOut = side * (ws + 0.11);
+      // Anchor the housing to the actual sloping body section, not the
+      // nominal full width (the windshield narrows inward at this height).
+      final section = _half(spec, _station(spec, (x0 + x1) / 2));
+      final mountZ = z0 + (z1 - z0) * .35;
+      var mountY = 0.0;
+      for (var i = 0; i < section.length - 1; i++) {
+        final a = section[i], c = section[i + 1];
+        if (mountZ >= math.min(a.$2, c.$2) &&
+            mountZ <= math.max(a.$2, c.$2) &&
+            (c.$2 - a.$2).abs() > 1e-9) {
+          final t = (mountZ - a.$2) / (c.$2 - a.$2);
+          mountY = math.max(mountY, a.$1 + (c.$1 - a.$1) * t);
+        }
+      }
+      final inner = side * math.max(0.0, mountY - .025);
+      final outer = side * (ws - .04);
+      final shoulder = _station(spec, (x0 + x1) / 2);
+      // A short pedestal also overlaps the door shoulder. The thin lateral
+      // stalk alone can disappear behind the sloping glass in the CPU view.
+      b.box(
+        P3(
+          x0 + .025,
+          math.min(inner, outer),
+          math.min(shoulder.zt - .035, mountZ - .025),
+        ),
+        P3(x1 - .025, math.max(inner, outer), mountZ + .025),
+        paint,
+      );
       final min = P3(x0, math.min(yIn, yOut), z0);
       final max = P3(x1, math.max(yIn, yOut), z1);
       b.box(min, max, paint);
@@ -715,7 +747,8 @@ class BuiltinVehicles {
     for (final (index, axle) in spec.axles.indexed) {
       for (final side in const [-1, 1]) {
         b.part(names[index][side > 0 ? 1 : 0]);
-        final outer = spec.keys[2].wb - 0.012;
+        // Fit each axle to its own fender; front and rear widths can differ.
+        final outer = _station(spec, axle).wb - 0.025;
         b.wheel(
           center: P3(
             axle,

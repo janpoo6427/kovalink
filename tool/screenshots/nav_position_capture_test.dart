@@ -29,10 +29,12 @@ void main() {
         addTearDown(t.view.reset);
         final controller = GatewayController()
           ..mode = GatewayMode.live
+          ..lastTelemetryAt = DateTime.now()
           ..scene = RoadScene.fromJson({
             ...fixture.frame(navigation: fixture.v2, tbt: fixture.turn),
             'objects': <Object>[],
             'engaged': true,
+            'gear': 'drive',
           });
         final auto = AutoConnectController(
           target: FakeTarget(),

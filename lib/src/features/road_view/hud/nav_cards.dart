@@ -3,7 +3,6 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
-import 'package:kovalink/src/widgets/liquid_glass.dart';
 
 /// Turn-by-turn only. Lane-change and BSM information lives in settings.
 class NavCards extends StatefulWidget {
@@ -145,6 +144,7 @@ class TbtCard extends StatelessWidget {
               ),
             ],
           ),
+          const SizedBox(height: 4),
           _Line(text != null && text.isNotEmpty ? text : '—', bold: true),
           if (next == null || tbt.nextDistanceMeters == null)
             const _Line('다음 —'),
@@ -165,6 +165,7 @@ class TbtCard extends StatelessWidget {
               '목적지까지 ${formatDistance(remaining)}'
               '${tbt.remainingSeconds != null ? ' · ${formatDuration(tbt.remainingSeconds!)}' : ''}',
             ),
+          const SizedBox(height: 6),
           _Line(navigationLinkText(link), muted: true),
         ],
       ),
@@ -222,11 +223,10 @@ class _Line extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Text(
     text,
-    maxLines: 1,
-    overflow: TextOverflow.ellipsis,
+    softWrap: true,
     style: TextStyle(
-      fontSize: bold ? 15 : 13,
-      fontWeight: bold ? FontWeight.w800 : FontWeight.w600,
+      fontSize: bold ? 16 : (muted ? 12 : 13),
+      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
       color: muted ? HudColors.unit : HudColors.ink,
     ),
   );
@@ -238,11 +238,14 @@ class _Card extends StatelessWidget {
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => LiquidGlass(
-    radius: 16,
-    blur: 16,
-    tint: HudColors.cardGlass,
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-    child: child,
+  Widget build(BuildContext context) => DecoratedBox(
+    decoration: BoxDecoration(
+      color: HudColors.cardGlass,
+      borderRadius: BorderRadius.circular(12),
+    ),
+    child: Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: child,
+    ),
   );
 }

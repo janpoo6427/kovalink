@@ -53,7 +53,14 @@ void main() {
             matching: find.byType(Scrollable),
           )
           .first;
-      await t.scrollUntilVisible(find.text('KIA_EV9'), 100, scrollable: scroll);
+      await t.scrollUntilVisible(
+        find.descendant(
+          of: find.byKey(const ValueKey('vehicle-support-details')),
+          matching: find.text('KIA_EV9'),
+        ),
+        100,
+        scrollable: scroll,
+      );
       expect(find.text('인식된 차량'), findsOneWidget);
       expect(find.text('마지막 주행에서 인식한 차량'), findsWidgets);
       await t.scrollUntilVisible(

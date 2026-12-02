@@ -64,6 +64,31 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   group('app settings model', () {
+    test("favorites tolerate old/malformed data and retain unknown keys", () {
+      expect(AppSettings.fromJson({}).favoriteSettingKeys, isEmpty);
+      expect(
+        AppSettings.fromJson({
+          "favoriteSettingKeys": "bad",
+        }).favoriteSettingKeys,
+        isEmpty,
+      );
+      final parsed = AppSettings.fromJson({
+        "favoriteSettingKeys": ["future.key", "a", "a", null, 4, "", "   "],
+      });
+      expect(parsed.favoriteSettingKeys, {"future.key", "a"});
+      expect(
+        () => parsed.favoriteSettingKeys.add("mutation"),
+        throwsUnsupportedError,
+      );
+      expect(AppSettings.fromJson(parsed.toJson()), parsed);
+      expect(
+        parsed.copyWith(brightness: 0.7).favoriteSettingKeys,
+        parsed.favoriteSettingKeys,
+      );
+      expect(parsed.toJson()["favoriteSettingKeys"], ["a", "future.key"]);
+      expect(parsed.copyWith(favoriteSettingKeys: {"a", "future.key"}), parsed);
+    });
+
     test('round-trips through JSON', () {
       const settings = AppSettings(
         speedUnit: SpeedUnit.mph,
@@ -167,6 +192,34 @@ void main() {
       expect(second.value.viewpoint, SceneViewpoint.topDown);
       expect(second.value.speedUnit, SpeedUnit.mph);
       expect(second.value.telemetryEndpoint, 'ws://10.0.0.7:8082/v1/telemetry');
+    });
+
+    test("favorite addition and removal survive real file restart", () async {
+      final first = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await first.load();
+      await first.setSettingFavorite("not.in.current.catalog", true);
+      await first.setSettingFavorite("e2e.level", true);
+      await first.update((s) => s.copyWith(brightness: 0.7));
+      final second = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await second.load();
+      expect(second.value.favoriteSettingKeys, {
+        "not.in.current.catalog",
+        "e2e.level",
+      });
+      await second.setSettingFavorite("e2e.level", false);
+      final third = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await third.load();
+      expect(third.value.favoriteSettingKeys, {"not.in.current.catalog"});
+      expect(third.value.brightness, 0.7);
+      first.dispose();
+      second.dispose();
+      third.dispose();
     });
 
     test('corrupt file keeps defaults and reports the problem', () async {

@@ -49,6 +49,13 @@ Future<void> _openGroups(WidgetTester tester) async {
   }
 }
 
+Future<void> _openDetail(WidgetTester tester, String key) async {
+  final open = find.byKey(ValueKey('kova-more-$key'));
+  await tester.ensureVisible(open);
+  await tester.tap(open);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   late FakeKovaGateway gateway;
   late KovaParamsController kova;
@@ -59,6 +66,31 @@ void main() {
   });
 
   tearDown(() => kova.dispose());
+
+  testWidgets('group borders are absent and dividers only separate rows', (
+    tester,
+  ) async {
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    for (final id in ['steering', 'e2e']) {
+      final finder = find.byKey(PageStorageKey('kova-group-panel-$id'));
+      final tile = tester.widget<ExpansionTile>(finder);
+      expect(tile.shape, const Border());
+      expect(tile.collapsedShape, const Border());
+      final children = tile.children;
+      expect(children.first, isNot(isA<Divider>()));
+      expect(children.last, isNot(isA<Divider>()));
+      final rows = children
+          .where(
+            (w) =>
+                w is KovaSettingTile ||
+                w is KovaSettingBundleTile ||
+                w is KovaLongitudinalOnlyNote,
+          )
+          .length;
+      expect(children.whereType<Divider>().length, rows > 0 ? rows - 1 : 0);
+    }
+  });
 
   testWidgets('shows steering and cruise runtime status separately', (
     tester,
@@ -146,8 +178,8 @@ void main() {
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('kova-slider-e2e.level')), findsOneWidget);
-    expect(find.byKey(const ValueKey('kova-choice-e2e.mode')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-more-e2e.level')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-more-e2e.mode')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('kova-lock-e2e.build_label')),
       findsOneWidget,
@@ -178,13 +210,13 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('kova-more-steering.always_on')),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('kova-details-steering.always_on')),
       findsOneWidget,
     );
     expect(find.textContaining('필요 기능: alwaysSteering'), findsOneWidget);
-    expect(find.text('접기'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets('control risk asks first; cancel sends nothing', (tester) async {
@@ -239,13 +271,14 @@ void main() {
   testWidgets('enum sheet sends the picked option', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.mode');
     await tester.tap(find.byKey(const ValueKey('kova-choice-e2e.mode')));
     await tester.pumpAndSettle();
     expect(find.text('차분하게'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('kova-option-e2e.mode-lively')));
     await tester.pumpAndSettle();
     expect(gateway.posts.single['value'], 'lively');
-    expect(find.text('활발하게'), findsWidgets);
+    expect(find.text('저장값 활발하게'), findsOneWidget);
   });
 
   testWidgets('numeric switch sends integer values in both directions', (
@@ -281,6 +314,7 @@ void main() {
   testWidgets('number input rejects out-of-range text locally', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.level');
     await tester.enterText(
       find.byKey(const ValueKey('kova-input-e2e.level')),
       '12',
@@ -343,14 +377,20 @@ void main() {
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
     expect(toggle.onChanged, isNull);
+    await _openDetail(tester, 'e2e.level');
     final slider = tester.widget<Slider>(
       find.byKey(const ValueKey('kova-slider-e2e.level')),
     );
     expect(slider.onChanged, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _openDetail(tester, 'e2e.mode');
     final choice = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('kova-choice-e2e.mode')),
     );
     expect(choice.onPressed, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
@@ -384,6 +424,7 @@ void main() {
         ..['appliedValue'] = 4;
       await kova.connect('http://127.0.0.1:18082');
       await _pumpPanel(tester, kova);
+      await _openDetail(tester, 'e2e.level');
       expect(
         tester
             .widget<Slider>(find.byKey(const ValueKey('kova-slider-e2e.level')))
@@ -436,6 +477,7 @@ void main() {
       ..['appliedValue'] = 4;
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.level');
     final slider = find.byKey(const ValueKey('kova-slider-e2e.level'));
     expect(tester.widget<Slider>(slider).onChanged, isNotNull);
     expect(find.text('저장됨 · P 정차 시 적용'), findsOneWidget);

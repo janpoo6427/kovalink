@@ -192,7 +192,7 @@ void main() {
       );
       await tester.pumpAndSettle();
       for (final key in [camera, road, bump]) {
-        expect(find.byKey(ValueKey("kova-choice-$key")), findsOneWidget);
+        expect(find.byKey(ValueKey("kova-more-$key")), findsOneWidget);
       }
       expect(find.byKey(const ValueKey("kova-toggle-$turn")), findsNothing);
     });
@@ -204,6 +204,8 @@ void main() {
         find.byKey(const ValueKey("kova-bundle-open-navigation.speed_limits")),
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey("kova-more-$road")));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("kova-choice-$road")));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("kova-option-$road-2")));
@@ -214,6 +216,8 @@ void main() {
       expect(gateway.posts.single["value"], 2);
       expect(gateway.valueOf(camera), 0);
       expect(gateway.valueOf(bump), 0);
+      await tester.pageBack();
+      await tester.pumpAndSettle();
       final summary = tester.widget<Text>(
         find.byKey(
           const ValueKey("kova-bundle-summary-navigation.speed_limits"),
