@@ -275,12 +275,14 @@ void main() {
         RoadScene scene, {
         bool connected = true,
         bool demo = false,
+        bool telemetryUnavailable = false,
       }) => t.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: ParkVehicleFeatures(
               connected: connected,
               demo: demo,
+              telemetryUnavailable: telemetryUnavailable,
               runtimeScene: scene,
             ),
           ),
@@ -289,6 +291,9 @@ void main() {
       final scene = RoadScene.fromJson(frame(1, verifiedBlock()));
       await pump(scene);
       expect(find.byKey(const ValueKey('live-driving-model')), findsOneWidget);
+      expect(find.byType(InkWell), findsOneWidget);
+      await pump(scene, telemetryUnavailable: true);
+      expect(find.byKey(const ValueKey('live-driving-model')), findsNothing);
       await pump(scene, connected: false);
       expect(find.byKey(const ValueKey('live-driving-model')), findsNothing);
       await pump(scene, demo: true);
@@ -322,6 +327,68 @@ void main() {
       await t.pumpAndSettle();
       expect(find.text(info.bigModel.provenance!.detailsText), findsOneWidget);
       expect(t.takeException(), isNull);
+    },
+  );
+
+  test(
+    'production display labels remain independent of technical identities',
+    () {
+      for (final label in ['Fairy Tale Model', 'Cheddar Model']) {
+        final raw = fixture();
+        final technical = raw['models']['big']['name'];
+        raw['models']['big']['displayName'] = label;
+        raw['models']['displayName'] = label;
+        final info = VehicleInfoSnapshot.fromJson(raw);
+        expect(info.displayName, label);
+        expect(info.bigModel.name, technical);
+        expect(info.bigModel.displayText, '$label · $technical · 실행 중');
+        final scene = RoadScene.fromJson(
+          frame(1, {...verifiedBlock(), 'displayName': label}),
+        );
+        expect(scene.drivingModel!.displayName, label);
+      }
+      expect(
+        VehicleInfoSnapshot.fromJson(fixture('offroad')).displayName,
+        isNull,
+      );
+    },
+  );
+  testWidgets(
+    'current vehicle card opens retained historical model provenance',
+    (t) async {
+      final info = VehicleInfoSnapshot.fromJson(fixture());
+      final snapshot = VehicleSupportSnapshot(
+        featureIds: [],
+        checkedAt: DateTime.utc(2026, 12, 2),
+        identity: 'a' * 64,
+        vehicleInfo: info,
+      );
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ParkVehicleFeatures(
+              snapshot: snapshot,
+              connected: true,
+              runtimeScene: RoadScene.fromJson(frame(1, verifiedBlock())),
+            ),
+          ),
+        ),
+      );
+      expect(find.byKey(const ValueKey('live-driving-model')), findsOneWidget);
+      await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
+      await t.pumpAndSettle();
+      final scroll = find
+          .descendant(
+            of: find.byKey(const ValueKey('vehicle-support-details')),
+            matching: find.byType(Scrollable),
+          )
+          .first;
+      await t.scrollUntilVisible(find.text('빅모델 출처'), 100, scrollable: scroll);
+      await t.tap(find.text('빅모델 출처'));
+      await t.pumpAndSettle();
+      expect(find.text(info.bigModel.provenance!.detailsText), findsOneWidget);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
     },
   );
 }

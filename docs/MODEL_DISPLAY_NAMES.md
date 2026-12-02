@@ -27,3 +27,9 @@ KovaLink consumes the additive model-name contract documented by kovapilot
 Validation: `test/model_display_name_test.dart` and existing vehicle-info,
 cache/transport and telemetry suites. Synthetic server fixtures are recorded
 under `test/fixtures/model_names_server/`; they are not vehicle observations.
+
+Release 1.0.32 integration preserves the current Material/InkWell card, live
+feature details and all model-selector navigation/history/warning behavior.
+The runtime name also requires telemetryUnavailable to be false. Tests use
+synthetic verified Fairy Tale Model and Cheddar Model labels without changing
+legacy filename@hash identities; offroad empty names remain normal.
