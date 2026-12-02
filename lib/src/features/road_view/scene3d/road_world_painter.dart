@@ -170,7 +170,8 @@ class RoadWorldPainter extends CustomPainter {
     }
     if (studio > 0) _paintStudio(frame, studio);
 
-    if (viewpoint == SceneViewpoint.driver) {
+    // Showroom uses an external camera even with the driver preference.
+    if (viewpoint == SceneViewpoint.driver && studio == 0) {
       _paintHood(frame);
     } else {
       _paintMeshVehicle(

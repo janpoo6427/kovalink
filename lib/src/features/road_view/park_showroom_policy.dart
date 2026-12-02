@@ -1,7 +1,8 @@
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 
-/// Display-only: never infer Park from zero speed, standby or a lost link.
+/// Display selection only: showroom does not imply the vehicle is parked.
+/// Only a fresh explicit D selects the road, including D at zero speed.
 abstract final class ParkShowroomPolicy {
   static const freshness = Duration(seconds: 3);
 
@@ -11,14 +12,11 @@ abstract final class ParkShowroomPolicy {
     required DateTime now,
     DateTime? lastTelemetryAt,
   }) {
-    if (scene.gear != VehicleGear.park ||
-        !scene.speedMps.isFinite ||
-        scene.speedMps.abs() > 0.1) {
-      return false;
-    }
-    if (mode == GatewayMode.demo) return true;
-    if (mode != GatewayMode.live || lastTelemetryAt == null) return false;
+    if (mode == GatewayMode.demo) return scene.gear != VehicleGear.drive;
+    if (mode != GatewayMode.live || lastTelemetryAt == null) return true;
     final age = now.difference(lastTelemetryAt);
-    return !age.isNegative && age < freshness;
+    return age.isNegative ||
+        age >= freshness ||
+        scene.gear != VehicleGear.drive;
   }
 }

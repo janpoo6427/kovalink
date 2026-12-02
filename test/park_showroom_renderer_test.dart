@@ -17,7 +17,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const vehicle = EgoVehicleProfile.builtIn;
   const size = Size(1080, 1920);
-  test('zero blend identical; non-perspective preserved', () {
+  test('zero blend identical; top-down switches to showroom camera', () {
     final road = DirectorFrame(camera: PerspectiveCamera.chase(size));
     expect(
       identical(SceneDirector.showroomFrame(road, size, vehicle, 0), road),
@@ -26,9 +26,12 @@ void main() {
     expect(road.showroom, 0);
     final top = DirectorFrame(camera: TopDownCamera(size));
     expect(
-      identical(SceneDirector.showroomFrame(top, size, vehicle, 1), top),
+      identical(SceneDirector.showroomFrame(top, size, vehicle, 0), top),
       isTrue,
     );
+    final studio = SceneDirector.showroomFrame(top, size, vehicle, 1);
+    expect(studio.showroom, 1);
+    expect(studio.camera, isA<PerspectiveCamera>());
   });
   for (final viewport in [
     const Size(1080, 2340),

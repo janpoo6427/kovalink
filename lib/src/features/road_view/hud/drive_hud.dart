@@ -119,12 +119,14 @@ class DriveHud extends StatelessWidget {
     this.unit = SpeedUnit.kph,
     this.showNumbers = true,
     this.roadHorizonY,
+    this.onSupportPressed,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
   final double? roadHorizonY;
+  final VoidCallback? onSupportPressed;
   final SpeedUnit unit;
 
   /// 설정 → 표시 항목 → 속도와 제한속도 (speed, set speed, limit).
@@ -188,7 +190,12 @@ class DriveHud extends StatelessWidget {
           Positioned(
             left: HudLayout.margin,
             top: HudLayout.speedTop,
-            child: SpeedCluster(scene: scene, unit: unit, compact: small),
+            child: SpeedCluster(
+              scene: scene,
+              unit: unit,
+              compact: small,
+              onSupportPressed: onSupportPressed,
+            ),
           ),
         Positioned.fromRect(
           rect: layout.signalRow,
@@ -402,12 +409,14 @@ class SpeedCluster extends StatelessWidget {
     required this.scene,
     required this.unit,
     required this.compact,
+    this.onSupportPressed,
     super.key,
   });
 
   final RoadScene scene;
   final SpeedUnit unit;
   final bool compact;
+  final VoidCallback? onSupportPressed;
 
   /// Space between the speed number and the unit / gear column.
   static const unitGap = 10.0;
@@ -523,38 +532,49 @@ class SpeedCluster extends StatelessWidget {
           const SizedBox(height: 12),
           Row(
             children: [
-              _Pill(
-                tint: scene.engaged ? HudColors.engagedTint : HudColors.glass,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.adjust_rounded,
-                      size: 17,
-                      color: scene.engaged
-                          ? HudColors.engaged
-                          : HudColors.muted,
+              Semantics(
+                button: onSupportPressed != null,
+                label: '차량 지원 기능 보기',
+                child: GestureDetector(
+                  key: const ValueKey('drive-vehicle-support-chip'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onSupportPressed,
+                  child: _Pill(
+                    tint: scene.engaged
+                        ? HudColors.engagedTint
+                        : HudColors.glass,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.adjust_rounded,
+                          size: 17,
+                          color: scene.engaged
+                              ? HudColors.engaged
+                              : HudColors.muted,
+                        ),
+                        const SizedBox(width: 7),
+                        Text(
+                          !scene.telemetryFresh
+                              ? '주행 정보 수신 지연'
+                              : !scene.engagementKnown
+                              ? '조향 상태 확인 중'
+                              : scene.engaged
+                              ? '조향 보조 작동 중'
+                              : scene.preparing
+                              ? '콤마 준비 중'
+                              : '조향 보조 대기',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: scene.engaged
+                                ? const Color(0xFF137A50)
+                                : HudColors.ink,
+                          ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(width: 7),
-                    Text(
-                      !scene.telemetryFresh
-                          ? '주행 정보 수신 지연'
-                          : !scene.engagementKnown
-                          ? '조향 상태 확인 중'
-                          : scene.engaged
-                          ? '조향 보조 작동 중'
-                          : scene.preparing
-                          ? '콤마 준비 중'
-                          : '조향 보조 대기',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: scene.engaged
-                            ? const Color(0xFF137A50)
-                            : HudColors.ink,
-                      ),
-                    ),
-                  ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

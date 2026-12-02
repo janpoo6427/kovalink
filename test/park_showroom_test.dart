@@ -28,33 +28,89 @@ void main() {
       now: now,
       lastTelemetryAt: now.subtract(age),
     );
-    test('only explicit stopped P, never stopped D/R/N/unknown', () {
-      expect(eligible('park'), isTrue);
-      for (final gear in ['drive', 'reverse', 'neutral', 'unknown']) {
-        expect(eligible(gear), isFalse, reason: gear);
+    test('only D selects road, regardless of speed', () {
+      for (final gear in ['park', 'reverse', 'neutral', 'unknown']) {
+        expect(eligible(gear), isTrue, reason: gear);
       }
-      expect(eligible('park', speed: 1), isFalse);
-      expect(eligible('park', speed: -1), isFalse);
+      expect(eligible('drive'), isFalse);
+      expect(eligible('drive', speed: 20), isFalse);
     });
-    test('fresh live data or demo only', () {
-      expect(eligible('park', age: const Duration(milliseconds: 2999)), isTrue);
-      expect(eligible('park', age: const Duration(seconds: 3)), isFalse);
-      expect(eligible('park', age: const Duration(seconds: -1)), isFalse);
+    test('only fresh live D or demo D selects road', () {
+      expect(
+        eligible('drive', age: const Duration(milliseconds: 2999)),
+        isFalse,
+      );
+      expect(eligible('drive', age: const Duration(seconds: 3)), isTrue);
+      expect(eligible('drive', age: const Duration(seconds: -1)), isTrue);
       for (final mode in GatewayMode.values) {
         expect(
-          eligible('park', mode: mode),
-          mode == GatewayMode.live || mode == GatewayMode.demo,
+          eligible('drive', mode: mode),
+          mode != GatewayMode.live && mode != GatewayMode.demo,
         );
       }
       expect(
         ParkShowroomPolicy.shouldShow(
-          scene: scene('park'),
+          scene: scene('drive'),
           mode: GatewayMode.live,
           now: now,
         ),
-        isFalse,
+        isTrue,
       );
     });
+  });
+
+  testWidgets('connected gear matrix, stopped D, lost data and reconnect', (
+    tester,
+  ) async {
+    final gateway = GatewayController()..mode = GatewayMode.live;
+    addTearDown(gateway.dispose);
+    GpuSurfaceRequest? frame;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoadViewScreen(
+          controller: gateway,
+          gpuSurfaceBuilder: (_, request) {
+            frame = request;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(frame!.director.showroom, 1); // connected, no gear yet
+    for (final entry in [
+      ('park', 0.0),
+      ('drive', 12.0),
+      ('drive', 0.0),
+      ('neutral', 0.0),
+      ('reverse', -2.0),
+      ('unknown', 0.0),
+      ('park', 0.0),
+    ]) {
+      gateway.scene = scene(entry.$1, speed: entry.$2);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(
+        frame!.director.showroom,
+        entry.$1 == 'drive' ? 0 : 1,
+        reason: '$entry',
+      );
+    }
+    gateway.telemetryStale = true;
+    gateway.scene = scene('drive'); // stale D must not select road
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    gateway.telemetryStale = false;
+    gateway.lastTelemetryAt = DateTime.now();
+    gateway.scene = scene('park');
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets(
@@ -105,52 +161,102 @@ void main() {
     },
   );
 
-  testWidgets('stale P expires; disconnect uses an explicitly offline studio', (
-    tester,
-  ) async {
-    final gateway = GatewayController()
-      ..mode = GatewayMode.live
-      ..scene = scene('park')
-      ..lastTelemetryAt = DateTime.now().subtract(
-        const Duration(milliseconds: 2900),
-      );
-    addTearDown(gateway.dispose);
-    GpuSurfaceRequest? frame;
-    await tester.pumpWidget(
-      MaterialApp(
-        home: RoadViewScreen(
-          controller: gateway,
-          gpuSurfaceBuilder: (_, request) {
-            frame = request;
-            return const SizedBox();
-          },
+  testWidgets(
+    'stale P stays showroom; disconnect uses explicitly offline studio',
+    (tester) async {
+      final gateway = GatewayController()
+        ..mode = GatewayMode.live
+        ..scene = scene('park')
+        ..lastTelemetryAt = DateTime.now().subtract(
+          const Duration(milliseconds: 2900),
+        );
+      addTearDown(gateway.dispose);
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
         ),
-      ),
-    );
-    expect(frame!.director.showroom, 1);
-    await tester.pump(const Duration(milliseconds: 150));
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(frame!.director.showroom, 0);
-    gateway.lastTelemetryAt = DateTime.now();
-    gateway.notifyListeners();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(frame!.director.showroom, 1);
-    gateway.mode = GatewayMode.error;
-    gateway.notifyListeners();
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 1200));
-    expect(frame!.director.showroom, 1);
-    expect(
-      find.byKey(const ValueKey('offline-showroom-status')),
-      findsOneWidget,
-    );
-    // Support chip stays available offline; only current telemetry is absent.
-    expect(find.byKey(const ValueKey('park-vehicle-features')), findsOneWidget);
-    await tester.pumpWidget(const SizedBox());
-  });
+      );
+      expect(frame!.director.showroom, 1);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      gateway.mode = GatewayMode.error;
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      expect(
+        find.byKey(const ValueKey('offline-showroom-status')),
+        findsOneWidget,
+      );
+      // Support chip stays available offline; only current telemetry is absent.
+      expect(
+        find.byKey(const ValueKey('park-vehicle-features')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
 
-  testWidgets('explicit driver and top-down views retain their cameras in P', (
+  testWidgets(
+    'silent live transport shows offline studio and fresh D restores road',
+    (tester) async {
+      final gateway = GatewayController()
+        ..mode = GatewayMode.live
+        ..scene = scene('drive', speed: 12)
+        ..lastTelemetryAt = DateTime.now();
+      addTearDown(gateway.dispose);
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(frame!.director.showroom, 0);
+      gateway.telemetryStale = true;
+      gateway.scene = RoadScene.unavailable;
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(gateway.mode, GatewayMode.live);
+      expect(frame!.director.showroom, 1);
+      expect(frame!.scene, same(RoadScene.idle));
+      expect(find.text('주행 데이터 수신 중단 · 오프라인 쇼룸'), findsOneWidget);
+      gateway.telemetryStale = false;
+      gateway.scene = scene('drive', speed: 10);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 0);
+      expect(frame!.scene.gear, VehicleGear.drive);
+      expect(
+        find.byKey(const ValueKey('offline-showroom-status')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('non-D uses showroom even with driver and top-down preferences', (
     tester,
   ) async {
     final gateway = GatewayController()
@@ -171,7 +277,7 @@ void main() {
           ),
         ),
       );
-      expect(frame!.director.showroom, 0);
+      expect(frame!.director.showroom, 1);
     }
     await tester.pumpWidget(const SizedBox());
   });

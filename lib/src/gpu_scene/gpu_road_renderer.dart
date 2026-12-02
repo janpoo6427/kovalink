@@ -817,7 +817,8 @@ class GpuRoadRenderer {
       0.6,
     );
     final wheelRadius = 0.36;
-    if (input.viewpoint == SceneViewpoint.driver) {
+    // Showroom uses an external camera even with the driver preference.
+    if (input.viewpoint == SceneViewpoint.driver && studio == 0) {
       await _hide(ego);
     } else {
       ego.visible = true;

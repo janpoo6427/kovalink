@@ -283,8 +283,19 @@ class SceneDirector {
   }) {
     final t = blend.isFinite ? blend.clamp(0.0, 1.0) : 0.0;
     final from = road.camera;
-    if (t == 0 || from is! PerspectiveCamera || size.isEmpty) return road;
+    if (t == 0 || size.isEmpty) return road;
     final to = showroomCamera(size, vehicle, orbitRadians: orbitRadians);
+    // Orthographic road preferences must not bypass non-D showroom selection.
+    if (from is! PerspectiveCamera) {
+      return DirectorFrame(
+        camera: to,
+        rollRadians: 0,
+        path: road.path,
+        blindSpots: road.blindSpots,
+        leadTone: road.leadTone,
+        showroom: t,
+      );
+    }
     double mix(double a, double b) => a + (b - a) * t;
     final yawDelta = math.atan2(
       math.sin(to.yawRadians - from.yawRadians),

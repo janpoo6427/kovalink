@@ -153,7 +153,7 @@ void main() {
       findsOneWidget,
     );
     expect(find.text('시동을 끈 뒤 변경'), findsNothing);
-    expect(find.text('다음 시동부터 적용'), findsOneWidget);
+    expect(find.text('다음 시동부터 적용'), findsNothing);
     expect(find.text('아직 차에서 동작 안 함'), findsOneWidget);
     expect(find.text('준비 중'), findsNothing);
     expect(find.textContaining('개발용 연결'), findsOneWidget);
@@ -569,8 +569,38 @@ void main() {
       expect(find.text('P 정차 중 저장'), findsNothing);
       expect(find.text('다음 시작 때 확인'), findsNothing);
       expect(find.text('재시작 후 적용'), findsNothing);
-      expect(find.text('저장됨 · 다음 시동부터 적용'), findsWidgets);
+      expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
     });
+
+    testWidgets(
+      'restart notice requires a saved change and disappears after revert or application',
+      (tester) async {
+        final item = level()
+          ..['applyPolicy'] = 'restart'
+          ..['applyState'] = 'awaitingStart';
+        await kova.connect('http://127.0.0.1:18082');
+        await _pumpPanel(tester, kova);
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+        item['appliedValue'] = 4;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsOneWidget);
+        item['applyState'] = 'pendingRestart';
+        item['appliedValue'] = 3;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+        item['appliedValue'] = 4;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsOneWidget);
+        item['applyState'] = 'applied';
+        item['appliedValue'] = 3;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+      },
+    );
 
     testWidgets('live value says applied now, then applying while it lands', (
       tester,

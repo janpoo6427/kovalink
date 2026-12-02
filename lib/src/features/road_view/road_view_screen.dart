@@ -109,21 +109,20 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     GatewayMode.disconnected ||
     GatewayMode.connecting ||
     GatewayMode.error => true,
-    GatewayMode.live || GatewayMode.demo => false,
+    GatewayMode.live => widget.controller.telemetryStale,
+    GatewayMode.demo => false,
   };
 
   bool get _eligiblePark =>
       _offlineShowroom ||
-      (widget.viewpoint == SceneViewpoint.chase &&
-          mode == RoadViewMode.scene &&
-          (widget.controller.mode != GatewayMode.live ||
-              widget.controller.lastTelemetryAt != _expiredTelemetry) &&
-          ParkShowroomPolicy.shouldShow(
-            scene: widget.controller.scene,
-            mode: widget.controller.mode,
-            now: DateTime.now(),
-            lastTelemetryAt: widget.controller.lastTelemetryAt,
-          ));
+      (widget.controller.mode == GatewayMode.live &&
+          widget.controller.lastTelemetryAt == _expiredTelemetry) ||
+      ParkShowroomPolicy.shouldShow(
+        scene: widget.controller.scene,
+        mode: widget.controller.mode,
+        now: DateTime.now(),
+        lastTelemetryAt: widget.controller.lastTelemetryAt,
+      );
 
   void _syncPark() {
     if (!mounted) return;
@@ -140,9 +139,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     }
     _freshnessTimer?.cancel();
     _freshnessTimer = null;
-    if (target &&
-        !_offlineShowroom &&
-        widget.controller.mode == GatewayMode.live) {
+    if (!_offlineShowroom &&
+        widget.controller.mode == GatewayMode.live &&
+        widget.controller.lastTelemetryAt != null &&
+        widget.controller.lastTelemetryAt != _expiredTelemetry) {
       final received = widget.controller.lastTelemetryAt!;
       final remaining =
           ParkShowroomPolicy.freshness - DateTime.now().difference(received);
@@ -368,6 +368,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
                       roadHorizonY: roadFrame.camera.horizonY,
+                      onSupportPressed: () =>
+                          _supportPanel().showDetails(context),
                     ),
                   ),
                 if (_showroom.value > 0)
@@ -385,24 +387,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       ignoring: !_parkTarget || _showroom.value < 1,
                       child: Opacity(
                         opacity: ((_showroom.value - 0.5) * 2).clamp(0.0, 1.0),
-                        child: ParkVehicleFeatures(
-                          snapshot: widget.vehicleSupport?.value,
-                          storageError:
-                              widget.vehicleSupport is VehicleSupportController
-                              ? (widget.vehicleSupport!
-                                        as VehicleSupportController)
-                                    .storageError
-                              : null,
-                          document:
-                              widget.vehicleSupport == null &&
-                                  widget.controller.mode == GatewayMode.live &&
-                                  widget.kovaParams?.status ==
-                                      KovaLinkStatus.connected
-                              ? widget.kovaParams?.document
-                              : null,
-                          connected: widget.controller.mode == GatewayMode.live,
-                          demo: widget.controller.mode == GatewayMode.demo,
-                        ),
+                        child: _supportPanel(),
                       ),
                     ),
                   ),
@@ -431,6 +416,47 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     );
   }
 
+  ParkVehicleFeatures _supportPanel() => ParkVehicleFeatures(
+    liveDocument:
+        widget.vehicleSupport?.value == null ||
+            widget.vehicleSupport?.value?.identity ==
+                widget.kovaParams?.connectionIdentity
+        ? widget.kovaParams?.document
+        : null,
+    liveFresh:
+        widget.controller.mode == GatewayMode.live &&
+        !widget.controller.telemetryStale &&
+        widget.controller.scene.telemetryFresh &&
+        widget.controller.lastTelemetryAt != null &&
+        DateTime.now().difference(widget.controller.lastTelemetryAt!) <=
+            const Duration(seconds: 1) &&
+        widget.kovaParams?.status == KovaLinkStatus.connected &&
+        widget.kovaParams?.lastReadAt != null &&
+        DateTime.now().difference(widget.kovaParams!.lastReadAt!) <=
+            const Duration(seconds: 6),
+    liveUpdates: Listenable.merge([
+      widget.controller,
+      ?widget.kovaParams,
+      ?widget.vehicleSupport,
+    ]),
+    currentPanel: _supportPanel,
+    snapshot: widget.vehicleSupport?.value,
+    storageError: widget.vehicleSupport is VehicleSupportController
+        ? (widget.vehicleSupport! as VehicleSupportController).storageError
+        : null,
+    document:
+        widget.vehicleSupport == null &&
+            widget.controller.mode == GatewayMode.live &&
+            widget.kovaParams?.status == KovaLinkStatus.connected
+        ? widget.kovaParams?.document
+        : null,
+    telemetryUnavailable:
+        widget.controller.mode == GatewayMode.live &&
+        widget.controller.telemetryStale,
+    connected: widget.controller.mode == GatewayMode.live,
+    demo: widget.controller.mode == GatewayMode.demo,
+  );
+
   VehicleModelLoadResult get _vehicleModel =>
       widget.vehicleModel?.value ?? VehicleModelLoadResult.bundledDefault;
 
@@ -458,7 +484,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     DirectorFrame frame,
     NoticeArea notice,
   ) {
-    if (_offlineShowroom || mode == RoadViewMode.scene) {
+    if (_parkTarget || frame.showroom > 0 || mode == RoadViewMode.scene) {
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;
       final look = SceneLook.resolve(widget.theme, scene.roadType);

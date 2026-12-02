@@ -1,8 +1,9 @@
+import 'dart:async';
+import 'package:kovalink/src/features/road_view/feature_activity.dart';
 // "kovapilot 설정" tab: connection card + settings drawn from the gateway's
 // kova_params document. Nothing here lists settings by name; titles,
 // descriptions, groups and options all come from the document.
 import 'package:flutter/material.dart';
-import 'package:kovalink/src/features/settings/vehicle_features_card.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
@@ -45,8 +46,6 @@ class KovaParamsPanel extends StatelessWidget {
               address: address,
               now: now,
             ),
-            if (gateway case final g?)
-              VehicleFeaturesCard(gateway: g, settings: controller),
             if (document == null)
               const Card(
                 key: ValueKey('kova-empty'),
@@ -511,6 +510,15 @@ class KovaSettingTile extends StatefulWidget {
 }
 
 class _KovaSettingTileState extends State<KovaSettingTile> {
+  Timer? _statusClock;
+  @override
+  void initState() {
+    super.initState();
+    _statusClock = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
   bool _expanded = false;
   double? _drag;
   late final TextEditingController _input = TextEditingController();
@@ -522,6 +530,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
 
   @override
   void dispose() {
+    _statusClock?.cancel();
     _input.dispose();
     super.dispose();
   }
@@ -674,6 +683,17 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
               ?trailing,
             ],
           ),
+          FeatureActivity(
+            id: s.key,
+            setting: s,
+            fresh:
+                controller.status == KovaLinkStatus.connected &&
+                !hasPending &&
+                controller.lastReadAt != null &&
+                DateTime.now().difference(controller.lastReadAt!) <=
+                    const Duration(seconds: 6),
+            locale: _locale,
+          ),
           if (description != null) ...[
             const SizedBox(height: 4),
             Text(
@@ -822,6 +842,14 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         connected &&
         s.value != s.defaultValue &&
         s.dependencies.any((dependency) => dependency.state != 'met');
+    // Policy alone does not mean a saved change is awaiting application.
+    final changedFromApplied =
+        s.appliedValue != null && s.value != s.appliedValue;
+    final restartPending =
+        connected &&
+        (currentState == 'pendingRestart' || currentState == 'awaitingStart') &&
+        (changedFromApplied ||
+            (currentState == 'pendingRestart' && s.appliedValue == null));
     const later = Color(0xFF72A7FF);
     final policy = needsCondition
         ? ('저장됨 · 아래 조건이 맞아야 동작', _warn)
@@ -829,26 +857,31 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
             (KovaApplyPolicy.immediate, 'applied') => ('바로 적용됨', _accent),
             (_, 'applied') => ('적용됨', _accent),
             (_, 'applying') => ('저장됨 · 적용 중', _muted),
-            (_, 'pendingRestart') => ('저장됨 · 다음 시동부터 적용', _warn),
+            (_, 'pendingRestart') when restartPending => (
+              '저장됨 · 다음 시동부터 적용',
+              _warn,
+            ),
+            (_, 'pendingRestart') => null,
             (_, 'pendingParked') => ('저장됨 · P 정차 시 적용', _warn),
             (_, 'awaitingLongitudinal') => ('종방향 제어 적용 대기', _warn),
-            (_, 'awaitingStart') => ('저장됨 · 다음 시동부터 적용', later),
+            (_, 'awaitingStart') when restartPending => (
+              '저장됨 · 다음 시동부터 적용',
+              later,
+            ),
+            (_, 'awaitingStart') => null,
             (KovaApplyPolicy.immediate, _) when connected => (
               '바로 적용됨',
               _accent,
             ),
             (KovaApplyPolicy.offroad, _) when !s.saveAnytime => (
-              'P 정차 중 변경 · 다음 시동부터 적용',
+              'P 정차 중 변경',
               _warn,
             ),
             (KovaApplyPolicy.parked, _) => (
               s.saveAnytime ? 'P 정차 시 적용' : 'P 정차 중 변경',
               _warn,
             ),
-            (KovaApplyPolicy.offroad || KovaApplyPolicy.restart, _) => (
-              '다음 시동부터 적용',
-              later,
-            ),
+            (KovaApplyPolicy.offroad || KovaApplyPolicy.restart, _) => null,
             _ => null,
           };
     return [
