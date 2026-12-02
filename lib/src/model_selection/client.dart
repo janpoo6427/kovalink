@@ -52,9 +52,16 @@ class ModelsClient {
               : code is String
               ? code
               : 'http',
+          // A proxy/server failure can hide a committed mutation. Replay only
+          // the exact ID/body, and only after another explicit driver action.
+          uncertain: body != null && response.statusCode >= 500,
         );
       }
-      if (json is! Map<String, dynamic>) {
+      if (json is! Map<String, dynamic> ||
+          (body != null &&
+              (json['error'] != null ||
+                  json['revision'] is! int ||
+                  (json['revision'] as int) < 0))) {
         throw ModelApiException('format', uncertain: body != null);
       }
       return json;
@@ -65,7 +72,7 @@ class ModelsClient {
     } on IOException {
       throw const ModelApiException('transport', uncertain: true);
     } on FormatException {
-      throw const ModelApiException('format');
+      throw ModelApiException('format', uncertain: body != null);
     }
   }
 

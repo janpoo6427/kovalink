@@ -34,8 +34,11 @@ class ModelsController extends ChangeNotifier {
   }
 
   Future<void> refresh() async {
-    if (_disposed || busy) return;
+    if (_disposed) return;
+    // Resume intent must survive a write still in flight. Its completion reads
+    // fresh state and restarts polling rather than leaving us suspended.
     _suspended = false;
+    if (busy) return;
     _timer?.cancel();
     final epoch = ++_epoch;
     try {
@@ -67,7 +70,10 @@ class ModelsController extends ChangeNotifier {
     final current = snapshot!.models
         .where((m) => m.id == choice.id && m.sha256 == choice.sha256)
         .firstOrNull;
-    if (current == null || !current.allowed) return;
+    if (current == null) return;
+    if (allowMetered ? !current.meteredConsentAllowed : !current.allowed) {
+      return;
+    }
     await _begin('request', {
       'modelId': current.id,
       'sha256': current.sha256,

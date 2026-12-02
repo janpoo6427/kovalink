@@ -116,7 +116,17 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
       return;
     }
     if (!mounted) return;
-    await c?.request(m, schedule: schedule);
+    final metered = m.meteredConsentAllowed;
+    if (metered &&
+        !await confirm(
+          '데이터 요금 망 사용 동의',
+          '모델 다운로드에 데이터 요금이 발생할 수 있습니다. 이 요청에 한해 요금 망 사용을 허락하시겠습니까?',
+        )) {
+      return;
+    }
+    if (!mounted) return;
+    // Recheck the latest capability in the controller after both dialogs.
+    await c?.request(m, schedule: schedule, allowMetered: metered);
   }
 
   Future<void> act(String action, String label) async {
@@ -194,10 +204,7 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                 '검사 ${trial['passedSeconds']} / ${trial['requiredSeconds']}초 · ${trial['ignitions']}회 시동',
               ),
             if (s.apply['failure'] case final Map failure)
-              section(
-                '실패 후 동작',
-                '${failure['thisIgnition'] == 'same_model_continues' ? '이번 시동: 현재 모델 유지' : '이번 시동: 작은 모델 전환'} / 다음 시동: 이전 모델 복귀',
-              ),
+              section('실패 후 동작', failureText(failure, s.apply['verdict'])),
             Text('로드 시각: ${modelTime(s.apply['loadedAt'])}'),
             if (s.job case final job?) ...[
               section('다운로드', phaseText(job['phase'])),
@@ -257,12 +264,17 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                       ),
                       if (m.data['isCurrent'] == true) const Text('현재 선택'),
                       if (m.data['isNext'] == true) const Text('다음 시동 예약'),
-                      if (!m.allowed) Text(reasonText(m.action.reason)),
+                      for (final reason in m.blockedReasons)
+                        Text(reasonText(reason)),
+                      if (!m.allowed && m.blockedReasons.isEmpty)
+                        Text(reasonText(null)),
                       Wrap(
                         spacing: 8,
                         children: [
                           FilledButton(
-                            onPressed: c!.canAct && m.allowed
+                            onPressed:
+                                c!.canAct &&
+                                    (m.allowed || m.meteredConsentAllowed)
                                 ? () => choose(m, true)
                                 : null,
                             child: Text(
@@ -270,7 +282,9 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                             ),
                           ),
                           TextButton(
-                            onPressed: c!.canAct && m.allowed
+                            onPressed:
+                                c!.canAct &&
+                                    (m.allowed || m.meteredConsentAllowed)
                                 ? () => choose(m, false)
                                 : null,
                             child: Text(
@@ -329,3 +343,18 @@ String phaseText(Object? phase) => switch (phase) {
   'cancelled' => '받기 취소됨',
   _ => '상태 미확인',
 };
+
+String failureText(Map failure, Object? verdict) {
+  final thisIgnition = switch (failure['thisIgnition']) {
+    'same_model_continues' => '현재 모델 유지',
+    'small_model' => '작은 모델 전환',
+    final value => '미확인${value is String ? ' ($value)' : ''}',
+  };
+  final nextIgnition = verdict == 'revert_failed'
+      ? '복귀 실패 · 예약 상태를 확인하세요'
+      : switch (failure['nextIgnition']) {
+          'previous_model' => '이전 모델 복귀 예정',
+          final value => '미확인${value is String ? ' ($value)' : ''}',
+        };
+  return '이번 시동: $thisIgnition / 다음 시동: $nextIgnition';
+}

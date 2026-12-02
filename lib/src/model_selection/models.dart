@@ -27,8 +27,9 @@ class ModelAction {
     final m = object(raw);
     allowed = m['allowed'] == true;
     reason = text(m['reason']);
+    meteredConsentAllowed = m['meteredConsentAllowed'] == true;
   }
-  late final bool allowed;
+  late final bool allowed, meteredConsentAllowed;
   late final String? reason;
 }
 
@@ -43,13 +44,35 @@ class ModelChoice {
     }
     name = text(data['displayName']) ?? id;
     action = ModelAction(data['request']);
+    final reasons = data['unselectableReasons'] ?? const [];
+    if (reasons is! List || reasons.any((v) => v is! String)) {
+      throw const FormatException('Invalid selection reasons');
+    }
+    unselectableReasons = List.unmodifiable(reasons.map((v) => text(v)!));
     if (data['sizeBytes'] != null) number(data['sizeBytes']);
   }
   final Map<String, dynamic> data;
   late final String id, sha256, name;
   late final ModelAction action;
+  late final List<String> unselectableReasons;
+  List<String> get blockedReasons => {
+    ...unselectableReasons,
+    if (action.reason != null) action.reason!,
+  }.toList();
+  // API v4: a narrow server capability, not a general allowed-flag override.
+  bool get meteredConsentAllowed =>
+      action.meteredConsentAllowed &&
+      !action.allowed &&
+      data['selectable'] == false &&
+      data['target'] == 'egpu' &&
+      action.reason == 'metered_network' &&
+      unselectableReasons.length == 1 &&
+      unselectableReasons.single == 'metered_network';
   bool get allowed =>
-      action.allowed && data['selectable'] == true && data['target'] == 'egpu';
+      action.allowed &&
+      data['selectable'] == true &&
+      data['target'] == 'egpu' &&
+      blockedReasons.isEmpty;
   bool get stored =>
       data['stored'] == 'verified' || data['stored'] == 'builtin';
 }
