@@ -31,9 +31,13 @@ class DirectorFrame {
     this.path = const PathStyle(),
     this.blindSpots = const [],
     this.leadTone = 0,
+    this.showroom = 0,
   });
 
   final SceneCamera camera;
+
+  /// Studio composition weight: 0 road, 1 stationary showroom.
+  final double showroom;
 
   /// Screen roll (positive = horizon tilts counter-clockwise), radians.
   final double rollRadians;
@@ -98,8 +102,11 @@ class SceneDirector {
     _tone = follow(_tone, leadToneFor(scene), 0.45);
 
     // Engage sweep: starts when steering assist turns on.
-    if (_engaged == false && scene.engaged) _sweepStart = _clock;
-    _engaged = scene.engaged;
+    if (scene.engagementKnown && _engaged == false && scene.engaged) {
+      _sweepStart = _clock;
+    }
+    if (!scene.engagementKnown || !scene.engaged) _sweepStart = -1;
+    _engaged = scene.engagementKnown ? scene.engaged : null;
     var sweep = -1.0;
     if (_sweepStart >= 0) {
       final u = (_clock - _sweepStart) / sweepSeconds;
@@ -141,6 +148,7 @@ class SceneDirector {
 
   /// Hero chase framing: the ego is the subject, a little lower and
   /// larger than a plain follow camera, rising and widening with speed.
+  /// Both chase modes step back to expose more surrounding road users.
   /// Portrait screens get a lower, flatter camera so the road is not seen
   /// from too high above.
   static PerspectiveCamera chaseCamera(Size size, double speedMps) {
@@ -150,11 +158,190 @@ class SceneDirector {
     double lerp(double a, double b, double u) => a + (b - a) * u;
     return PerspectiveCamera.framed(
       size,
-      egoWidthFraction: lerp(lerp(0.36, 0.205, t), lerp(0.31, 0.175, t), s),
+      egoWidthFraction:
+          lerp(lerp(0.36, 0.205, t), lerp(0.31, 0.175, t), s) *
+          PerspectiveCamera.chaseFramingScale,
       horizonFraction: lerp(lerp(0.50, 0.455, t), lerp(0.48, 0.44, t), s),
       contactFraction: lerp(lerp(0.80, 0.87, t), lerp(0.795, 0.865, t), s),
-      distance: lerp(8.6, 9.2, s),
+      distance: lerp(8.6, 9.2, s) / PerspectiveCamera.chaseFramingScale,
     );
+  }
+
+  /// Front three-quarter studio framing fitted to all eight body corners.
+  /// Portrait fills the width; landscape reserves a left caption column.
+  static Rect showroomBounds(Size size) => size.width > size.height
+      ? Rect.fromLTRB(
+          size.width * .32,
+          size.height * .08,
+          size.width * .97,
+          size.height * .90,
+        )
+      : Rect.fromLTRB(
+          size.width * .06,
+          size.height * .21,
+          size.width * .94,
+          size.height * .65,
+        );
+
+  static (Size, double, double, double, double)? _showroomKey;
+  static PerspectiveCamera? _showroomCached;
+
+  static PerspectiveCamera showroomCamera(
+    Size size,
+    EgoVehicleProfile vehicle, {
+    double orbitRadians = 0,
+  }) {
+    final d = vehicle.dimensions;
+    final orbit = orbitRadians.isFinite
+        ? math.atan2(math.sin(orbitRadians), math.cos(orbitRadians))
+        : 0.0;
+    final key = (size, d.length, d.width, d.height, orbit);
+    if (_showroomKey == key && _showroomCached != null) return _showroomCached!;
+    final yaw = -2.30 + orbit;
+    const pitch = .17;
+    final forward = V3(
+      math.cos(yaw) * math.cos(pitch),
+      math.sin(yaw) * math.cos(pitch),
+      -math.sin(pitch),
+    );
+    final left = V3(-math.sin(yaw), math.cos(yaw), 0);
+    final up = V3(
+      math.cos(yaw) * math.sin(pitch),
+      math.sin(yaw) * math.sin(pitch),
+      math.cos(pitch),
+    );
+    final target = V3(-d.length / 2, 0, d.height / 2);
+    final focal = math.max(size.width, size.height) * .95;
+    final bounds = showroomBounds(size);
+    final center = Offset(size.width / 2, size.height / 2);
+    final corners = [
+      for (final x in [-d.length, 0.0])
+        for (final y in [-d.width / 2, d.width / 2])
+          for (final z in [0.0, d.height]) V3(x, y, z),
+    ];
+    PerspectiveCamera camera(double distance) {
+      var eye = target - forward.scale(distance);
+      // Recenter the projected bounding box without changing the physical
+      // model or relying on an off-axis projection unsupported by the GPU.
+      late PerspectiveCamera c;
+      for (var i = 0; i < 16; i++) {
+        c = PerspectiveCamera(
+          eye: eye,
+          pitchRadians: pitch,
+          yawRadians: yaw,
+          focalPixels: focal,
+          center: center,
+        );
+        final points = corners.map(c.project).toList();
+        if (points.any((p) => p == null)) return c;
+        final xs = points.map((p) => p!.offset.dx);
+        final ys = points.map((p) => p!.offset.dy);
+        final actual = Offset(
+          (xs.reduce(math.min) + xs.reduce(math.max)) / 2,
+          (ys.reduce(math.min) + ys.reduce(math.max)) / 2,
+        );
+        final delta = bounds.center - actual;
+        eye =
+            eye +
+            left.scale(delta.dx * distance / focal) +
+            up.scale(delta.dy * distance / focal);
+      }
+      return PerspectiveCamera(
+        eye: eye,
+        pitchRadians: pitch,
+        yawRadians: yaw,
+        focalPixels: focal,
+        center: center,
+      );
+    }
+
+    bool fits(PerspectiveCamera c) => corners.every((p) {
+      final projected = c.project(p);
+      return projected != null && bounds.contains(projected.offset);
+    });
+    var lo = .5;
+    var hi = 100.0;
+    for (var i = 0; i < 32; i++) {
+      final mid = (lo + hi) / 2;
+      if (fits(camera(mid))) {
+        hi = mid;
+      } else {
+        lo = mid;
+      }
+    }
+    _showroomKey = key;
+    return _showroomCached = camera(hi * 1.025);
+  }
+
+  /// Composition only; the caller owns gear trust and wall-clock animation.
+  static DirectorFrame showroomFrame(
+    DirectorFrame road,
+    Size size,
+    EgoVehicleProfile vehicle,
+    double blend, {
+    double orbitRadians = 0,
+  }) {
+    final t = blend.isFinite ? blend.clamp(0.0, 1.0) : 0.0;
+    final from = road.camera;
+    if (t == 0 || size.isEmpty) return road;
+    final to = showroomCamera(size, vehicle, orbitRadians: orbitRadians);
+    // Orthographic road preferences must not bypass non-D showroom selection.
+    if (from is! PerspectiveCamera) {
+      return DirectorFrame(
+        camera: to,
+        rollRadians: 0,
+        path: road.path,
+        blindSpots: road.blindSpots,
+        leadTone: road.leadTone,
+        showroom: t,
+      );
+    }
+    double mix(double a, double b) => a + (b - a) * t;
+    final yawDelta = math.atan2(
+      math.sin(to.yawRadians - from.yawRadians),
+      math.cos(to.yawRadians - from.yawRadians),
+    );
+    return DirectorFrame(
+      camera: PerspectiveCamera(
+        eye: _orbitEye(from, to, vehicle, t),
+        yawRadians: from.yawRadians + yawDelta * t,
+        pitchRadians: mix(from.pitchRadians, to.pitchRadians),
+        focalPixels: mix(from.focalPixels, to.focalPixels),
+        center: Offset.lerp(from.center, to.center, t)!,
+        nearDepth: mix(from.nearDepth, to.nearDepth),
+      ),
+      rollRadians: road.rollRadians * (1 - t),
+      path: road.path,
+      blindSpots: road.blindSpots,
+      leadTone: road.leadTone,
+      showroom: t,
+    );
+  }
+
+  static V3 _orbitEye(
+    PerspectiveCamera from,
+    PerspectiveCamera to,
+    EgoVehicleProfile vehicle,
+    double t,
+  ) {
+    final pivot = V3(-vehicle.dimensions.length / 2, 0, 0);
+    final a = from.eye - pivot;
+    final b = to.eye - pivot;
+    final angleA = math.atan2(a.y, a.x);
+    final delta = math.atan2(
+      math.sin(math.atan2(b.y, b.x) - angleA),
+      math.cos(math.atan2(b.y, b.x) - angleA),
+    );
+    final radiusA = math.sqrt(a.x * a.x + a.y * a.y);
+    final radiusB = math.sqrt(b.x * b.x + b.y * b.y);
+    final radius = radiusA + (radiusB - radiusA) * t;
+    final angle = angleA + delta * t;
+    return pivot +
+        V3(
+          math.cos(angle) * radius,
+          math.sin(angle) * radius,
+          from.eye.z + (to.eye.z - from.eye.z) * t,
+        );
   }
 
   /// Lead closeness tone from time-gap and distance.

@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show listEquals;
+
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
     show RoadGeometry, RoadWorldPainter, SceneLayers;
 import 'package:kovalink/src/gpu_scene/gltf_scene_builder.dart';
@@ -41,11 +43,91 @@ class PathStyle {
 
 /// Result of [RoadWorldGlb.build]: GLB bytes plus lamp positions.
 class RoadWorldMesh {
-  const RoadWorldMesh(this.glb, this.lamps, this.triangles);
+  RoadWorldMesh(this.geometry, this.lamps, this.triangles);
 
-  final Uint8List glb;
+  final GltfSceneBuilder geometry;
+  late final Uint8List glb = geometry.toGlb(generator: "KovaLink road world");
   final List<StreetLamp> lamps;
   final int triangles;
+}
+
+/// Exact snapshot of the values consumed by the geometry builder. No clock,
+/// camera, speed, or object identity: equal geometry can reuse its GPU asset.
+/// Points are copied as scalar values so mutable caller lists cannot leave a
+/// stale cache entry. Odometer is never rounded or sampled less frequently.
+class RoadWorldGeometryKey {
+  RoadWorldGeometryKey._(this._values);
+  final List<Object?> _values;
+
+  factory RoadWorldGeometryKey.capture(
+    RoadScene scene,
+    SceneLook look, {
+    SceneLayers layers = const SceneLayers(),
+    PathStyle path = const PathStyle(),
+    bool ribbonOnly = false,
+    double showroom = 0,
+    double egoLength = 4.5,
+    double egoWidth = 1.86,
+  }) {
+    final studio = showroom.clamp(0.0, 1.0);
+    final values = <Object?>[ribbonOnly, studio];
+    void points(List<ScenePoint> points) {
+      values.add(points.length);
+      for (final p in points) {
+        values.addAll([p.forwardMeters, p.leftMeters]);
+      }
+    }
+
+    void ribbon() {
+      points(scene.plannedPath);
+      values.addAll([
+        scene.leadObject?.distanceMeters,
+        look.night,
+        path.leadTone,
+        path.sweep,
+        path.intensity,
+        path.engaged,
+      ]);
+    }
+
+    if (ribbonOnly) {
+      ribbon();
+    } else {
+      if (studio > 0) values.addAll([egoLength, egoWidth]);
+      if (studio < 1) {
+        values.addAll([
+          scene.odometerMeters,
+          scene.roadType,
+          look.wetness,
+          look.night,
+          look.theme,
+          look.streetLights,
+          layers.lanes,
+          layers.scenery,
+          layers.path,
+        ]);
+        points(scene.plannedPath); // RoadGeometry fallback.
+        final lines = scene.laneLines;
+        values.add(lines.length);
+        for (final line in lines) {
+          points(line.points); // Surface tire tracks also use hidden lanes.
+          if (layers.lanes) values.addAll([line.color, line.style, line.fade]);
+        }
+        values.add(scene.roadEdges.length);
+        for (final edge in scene.roadEdges) {
+          points(edge);
+        }
+        if (layers.path) ribbon();
+      }
+    }
+    return RoadWorldGeometryKey._(values);
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      other is RoadWorldGeometryKey && listEquals(_values, other._values);
+  @override
+  int get hashCode => Object.hashAll(_values);
 }
 
 /// Builds the static-looking road world for one [RoadScene] frame as a GLB
@@ -68,18 +150,19 @@ class RoadWorldGlb {
     SceneLayers layers = const SceneLayers(),
     PathStyle path = const PathStyle(),
     bool ribbonOnly = false,
+    double showroom = 0,
+    double egoLength = 4.5,
+    double egoWidth = 1.86,
   }) {
     final b = _WorldBuilder(scene, look, layers, path);
+    b.showroom = showroom.clamp(0.0, 1.0);
     if (ribbonOnly) {
       b._pathRibbon();
     } else {
-      b.run();
+      if (b.showroom < 1) b.run();
+      if (b.showroom > 0) b._studio(egoLength, egoWidth);
     }
-    return RoadWorldMesh(
-      b.out.toGlb(generator: 'KovaLink road world'),
-      b.lamps,
-      b.triangles,
-    );
+    return RoadWorldMesh(b.out, b.lamps, b.triangles);
   }
 }
 
@@ -97,6 +180,8 @@ class _WorldBuilder {
   final out = GltfSceneBuilder();
   final lamps = <StreetLamp>[];
   int triangles = 0;
+  double showroom = 0;
+  bool _studioMaterial = false;
 
   double get odo => scene.odometerMeters;
   double get wet => look.wetness;
@@ -127,6 +212,10 @@ class _WorldBuilder {
     bool clearcoat = false,
     bool doubleSided = false,
   }) {
+    if (showroom > 0 && !_studioMaterial) {
+      alpha *= 1 - showroom;
+      blend = true;
+    }
     return out.material({
       'name': name,
       if (blend) 'alphaMode': 'BLEND',
@@ -174,6 +263,68 @@ class _WorldBuilder {
       _streetLamps();
     }
     if (layers.path) _pathRibbon();
+  }
+
+  /// Fixed, low-poly cyclorama and flush display pad; no odometer input.
+  void _studio(double length, double width) {
+    _studioMaterial = true;
+    final backdrop = _mat(
+      'StudioBackdrop',
+      [0.015, 0.022, 0.034],
+      alpha: showroom,
+      blend: showroom < 1,
+      unlit: true,
+      doubleSided: true,
+    );
+    final floor = _mat(
+      'StudioFloor',
+      [0.015, 0.022, 0.034],
+      unlit: true,
+      alpha: showroom,
+      blend: showroom < 1,
+      roughness: 0.58,
+    );
+    final pad = _mat(
+      'StudioPad',
+      [0.07, 0.09, 0.12],
+      alpha: showroom,
+      blend: showroom < 1,
+      roughness: 0.4,
+      metallic: 0.25,
+    );
+    final walls = PrimitiveBuffer();
+    // A nearby enclosed backdrop avoids far-floor depth artifacts.
+    _box(walls, [-100, -100, -0.5], [100, 100, 100]);
+    _emit('StudioBackdrop', walls, backdrop);
+    final ground = PrimitiveBuffer();
+    _quad(
+      ground,
+      [
+        [-100, -100, -0.025],
+        [100, -100, -0.025],
+        [100, 100, -0.025],
+        [-100, 100, -0.025],
+      ],
+      [0, 0, 1],
+    );
+    _emit('StudioFloor', ground, floor);
+    final disk = PrimitiveBuffer();
+    final center = toFilament(-length / 2, 0, -0.012);
+    final c = disk.vertex(center[0], center[1], center[2], 0, 1, 0);
+    final ring = <int>[];
+    for (var i = 0; i <= 64; i++) {
+      final a = i * math.pi / 32;
+      final p = toFilament(
+        -length / 2 + math.cos(a) * length * 0.66,
+        math.sin(a) * width * 0.9,
+        -0.012,
+      );
+      ring.add(disk.vertex(p[0], p[1], p[2], 0, 1, 0));
+    }
+    for (var i = 0; i < 64; i++) {
+      _orientUp(disk, c, ring[i], ring[i + 1]);
+    }
+    _emit('StudioPad', disk, pad);
   }
 
   // ------------------------------------------------------------ helpers
@@ -412,15 +563,25 @@ class _WorldBuilder {
       for (final line in scene.laneLines)
         if (line.points.length >= 2) line.points,
     ];
+    double? trackX;
+    var centers = <double>[];
     List<double> tint(double x, double y) {
+      if (trackX != x) {
+        trackX = x;
+        final offsets = [
+          for (final lane in lanes) RoadScene.interpolateLeft(lane, x),
+        ];
+        centers = [
+          for (var i = 0; i < offsets.length - 1; i++)
+            (offsets[i] + offsets[i + 1]) / 2,
+        ];
+      }
       var k =
           0.86 +
           0.22 * _noise((x + odo) / 3.5, y / 2.5) +
           0.08 * _noise((x + odo) / 0.9, y / 0.9);
       // Tire tracks: darker polished bands ±0.85 m from each lane center.
-      for (var i = 0; i < lanes.length - 1; i++) {
-        final a = RoadScene.interpolateLeft(lanes[i], x);
-        final c = (a + RoadScene.interpolateLeft(lanes[i + 1], x)) / 2;
+      for (final c in centers) {
         for (final track in const [-0.85, 0.85]) {
           final d = (y - (c + track)).abs();
           if (d < 0.45) k *= 1 - 0.13 * (1 - d / 0.45);
@@ -473,28 +634,47 @@ class _WorldBuilder {
       yellow: PrimitiveBuffer(),
       blue: PrimitiveBuffer(),
     };
+    // Lines easing in or out (display fade) go to blended copies of the
+    // lane materials with the fade in the vertex alpha.
+    final fadeMats = <int, int>{};
+    final fadeBufs = <int, PrimitiveBuffer>{};
+    int fadeMat(int base) => fadeMats.putIfAbsent(base, () {
+      final rgb = base == yellow
+          ? GltfSceneBuilder.linear(0xFFE0A417)
+          : base == blue
+          ? GltfSceneBuilder.linear(0xFF3E7BE0)
+          : GltfSceneBuilder.linear(0xFFEDEFF1);
+      return _mat(
+        'KL_LaneFade$base',
+        rgb,
+        roughness: 0.55 - 0.35 * wet,
+        blend: true,
+      );
+    });
     const half = RoadWorldPainter.laneHalfWidth;
     for (final line in scene.laneLines) {
       if (line.points.length < 2) continue;
-      final mat = switch (line.color) {
+      final fade = line.fade.clamp(0.0, 1.0);
+      if (fade <= 0.01) continue;
+      final base = switch (line.color) {
         LaneLineColor.yellow => yellow,
         LaneLineColor.blue => blue,
         _ => white,
       };
-      final buf = bufs[mat]!;
+      final fading = fade < 0.99;
+      final mat = fading ? fadeMat(base) : base;
+      final buf = fading
+          ? fadeBufs.putIfAbsent(mat, () => PrimitiveBuffer(withColors: true))
+          : bufs[base]!;
+      final rgba = fading ? [1.0, 1.0, 1.0, fade] : null;
       double at(double x) => RoadScene.interpolateLeft(line.points, x);
-      final lx = xs
-          .where((x) => x <= line.points.last.forwardMeters + 60)
-          .toList();
+      // No straight extension past the last model point (it shoots off
+      // the road in curves).
+      final lx = xs.where((x) => x <= line.points.last.forwardMeters).toList();
+      if (lx.length < 2) continue;
       void ribbon(List<double> s, double offset, double h) {
         if (s.length < 2) return;
-        _strip(
-          buf,
-          s,
-          (x) => at(x) + offset + h,
-          (x) => at(x) + offset - h,
-          0.008,
-        );
+        _ribbonStrip(buf, s, (x) => at(x) + offset, h, 0.008, rgba);
       }
 
       switch (line.style) {
@@ -519,6 +699,35 @@ class _WorldBuilder {
     }
     for (final e in bufs.entries) {
       _emit('Lane_${e.key}', e.value, e.key);
+    }
+    for (final e in fadeBufs.entries) {
+      _emit('LaneFade_${e.key}', e.value, e.key);
+    }
+  }
+
+  /// Ribbon of half width [half] around [center], offset across the line's
+  /// own direction so it keeps its width through curves.
+  void _ribbonStrip(
+    PrimitiveBuffer buf,
+    List<double> samples,
+    double Function(double) center,
+    double half,
+    double z,
+    List<double>? rgba,
+  ) {
+    final rows = <List<int>>[];
+    for (final x in samples) {
+      final (lx, ly) = RoadWorldPainter.normalOffset(center, x, half);
+      final (rx, ry) = RoadWorldPainter.normalOffset(center, x, -half);
+      final l = toFilament(lx, ly, z), r = toFilament(rx, ry, z);
+      rows.add([
+        buf.vertex(l[0], l[1], l[2], 0, 1, 0, rgba),
+        buf.vertex(r[0], r[1], r[2], 0, 1, 0, rgba),
+      ]);
+    }
+    for (var i = 0; i < rows.length - 1; i++) {
+      _orientUp(buf, rows[i][0], rows[i + 1][0], rows[i][1]);
+      _orientUp(buf, rows[i][1], rows[i + 1][0], rows[i + 1][1]);
     }
   }
 
@@ -1067,14 +1276,15 @@ class _WorldBuilder {
     final rows = <List<int>>[];
     for (final x in samples) {
       final cy = center(x);
+      final slope = (center(x + 0.25) - center(x - 0.25)) / 0.5;
+      final s = slope.isFinite ? slope : 0.0;
+      final inv = 1 / math.sqrt(1 + s * s);
       rows.add([
         for (var c = 0; c < cols.length; c++)
           () {
-            final p = toFilament(
-              x,
-              cy + cols[c] * RoadWorldPainter.pathHalfWidth,
-              0.03,
-            );
+            // Across the ribbon's own direction (constant width in curves).
+            final off = cols[c] * RoadWorldPainter.pathHalfWidth;
+            final p = toFilament(x - s * off * inv, cy + off * inv, 0.03);
             return buf.vertex(p[0], p[1], p[2], 0, 1, 0, colorAt(x, fades[c]));
           }(),
       ]);

@@ -412,6 +412,8 @@ class _GpuRoadSurfaceState extends State<GpuRoadSurface>
   bool _verified = false;
   bool _failed = false;
   final _sinceMount = Stopwatch();
+  final _updateSamples = <int>[];
+  final _timingWindow = Stopwatch()..start();
 
   /// [GpuViewHost.renderedFrames] when this check window started.
   int _framesAtStart = -1;
@@ -458,6 +460,8 @@ class _GpuRoadSurfaceState extends State<GpuRoadSurface>
       widget.host.setDrawing(_holding.isEmpty);
     }
     if (held) {
+      _updateSamples.clear();
+      _timingWindow.reset();
       _diag.event('화면이 가려져서 3D를 쉬어요');
       return;
     }
@@ -478,6 +482,7 @@ class _GpuRoadSurfaceState extends State<GpuRoadSurface>
     _startFrameWindow();
     _watchdog = Timer(widget.startTimeout, _onTimeout);
     _diag.setFrames(null);
+    _diag.setSceneUpdateTiming(null);
     _diag.event('3D 화면 켜기 시작 (${widget.host.label})');
   }
 
@@ -737,6 +742,20 @@ class _GpuRoadSurfaceState extends State<GpuRoadSurface>
             '시작 후 ${_secs(_sinceMount.elapsedMilliseconds)})',
           );
           _maybeProbe();
+        }
+        _updateSamples.add(sw.elapsedMicroseconds);
+        if (_updateSamples.length >= 100 ||
+            _timingWindow.elapsedMilliseconds >= 5000) {
+          final sorted = List<int>.of(_updateSamples)..sort();
+          final mean = sorted.reduce((a, b) => a + b) / sorted.length / 1000;
+          final p95 = sorted[((sorted.length - 1) * 0.95).ceil()] / 1000;
+          _diag.setSceneUpdateTiming(
+            "${sorted.length}회 · 평균 ${mean.toStringAsFixed(1)}ms · "
+            "p95 ${p95.toStringAsFixed(1)}ms · "
+            "최대 ${(sorted.last / 1000).toStringAsFixed(1)}ms",
+          );
+          _updateSamples.clear();
+          _timingWindow.reset();
         }
         _frames++;
         _totalMs += sw.elapsedMilliseconds;

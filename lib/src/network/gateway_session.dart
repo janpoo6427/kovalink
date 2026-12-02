@@ -17,6 +17,7 @@ import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/kova_params/kova_params_client.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/kovapilot_endpoints.dart';
+import 'package:kovalink/src/network/local_endpoint_policy.dart';
 
 /// TCP connected but the TLS handshake never finished: something holds the
 /// port without answering. A [SocketException] so every client treats it
@@ -132,8 +133,9 @@ class GatewaySession {
     this.client,
   );
 
-  /// Wi-Fi sessions check the pinned certificate with either bearer
-  /// credentials or the certificate observed during local network discovery.
+  /// Wi-Fi sessions check the pinned certificate with bearer credentials,
+  /// the certificate observed during local network discovery, or both (the
+  /// owner phone on automatic Wi-Fi sends its token there).
   factory GatewaySession({
     required KovapilotEndpoints endpoints,
     GatewayCredentials? credentials,
@@ -148,8 +150,11 @@ class GatewaySession {
       return GatewaySession._(endpoints, null, null, client);
     }
     final pin = credentials?.pin ?? localNetworkPin;
-    if (pin == null || (credentials != null && localNetworkPin != null)) {
-      throw ArgumentError('a Wi-Fi session needs exactly one access method');
+    if (pin == null ||
+        (credentials != null &&
+            localNetworkPin != null &&
+            credentials.pin != localNetworkPin)) {
+      throw ArgumentError('a Wi-Fi session needs one certificate pin');
     }
     late final GatewaySession session;
     final client = gatewayTlsClient(
@@ -190,10 +195,18 @@ class GatewaySession {
   /// True when requests carry the token (Wi-Fi with a registered comma).
   bool get sendsToken => endpoints.secure && credentials != null;
 
-  String? get wifiAuthentication => sendsToken
-      ? 'bearer'
-      : endpoints.secure && localNetworkPin != null
+  /// `/v1/health` bindScope this session expects: `tailnet` on the comma's
+  /// VPN IP, `wifi` otherwise.
+  String get expectedScope =>
+      LocalEndpointPolicy.isTailnetAddress(endpoints.host) ? 'tailnet' : 'wifi';
+
+  /// The Gateway's access mode this session expects in `/v1/health`.
+  String? get wifiAuthentication => !endpoints.secure
+      ? null
+      : localNetworkPin != null
       ? 'localNetwork'
+      : credentials != null
+      ? 'bearer'
       : null;
 
   /// Headers for a WebSocket handshake. Never contains an Origin header

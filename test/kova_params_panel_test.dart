@@ -39,6 +39,21 @@ Future<void> _pumpPanel(WidgetTester tester, KovaParamsController kova) async {
       ),
     ),
   );
+  if (kova.document != null) await _openGroups(tester);
+}
+
+Future<void> _openGroups(WidgetTester tester) async {
+  for (final id in ["steering", "e2e"]) {
+    await tester.tap(find.byKey(PageStorageKey("kova-group-panel-$id")));
+    await tester.pumpAndSettle();
+  }
+}
+
+Future<void> _openDetail(WidgetTester tester, String key) async {
+  final open = find.byKey(ValueKey('kova-more-$key'));
+  await tester.ensureVisible(open);
+  await tester.tap(open);
+  await tester.pumpAndSettle();
 }
 
 void main() {
@@ -52,6 +67,96 @@ void main() {
 
   tearDown(() => kova.dispose());
 
+  testWidgets('group borders are absent and dividers only separate rows', (
+    tester,
+  ) async {
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    for (final id in ['steering', 'e2e']) {
+      final finder = find.byKey(PageStorageKey('kova-group-panel-$id'));
+      final tile = tester.widget<ExpansionTile>(finder);
+      expect(tile.shape, const Border());
+      expect(tile.collapsedShape, const Border());
+      final children = tile.children;
+      expect(children.first, isNot(isA<Divider>()));
+      expect(children.last, isNot(isA<Divider>()));
+      final rows = children
+          .where(
+            (w) =>
+                w is KovaSettingTile ||
+                w is KovaSettingBundleTile ||
+                w is KovaLongitudinalOnlyNote,
+          )
+          .length;
+      expect(children.whereType<Divider>().length, rows > 0 ? rows - 1 : 0);
+    }
+  });
+
+  testWidgets('shows steering and cruise runtime status separately', (
+    tester,
+  ) async {
+    final item = (gateway.catalog['settings'] as List)
+        .cast<Map<String, dynamic>>()
+        .first;
+    item['runtimeStates'] = [
+      {
+        'title': {'ko': '조향'},
+        'state': 'paused',
+      },
+      {
+        'title': {'ko': '크루즈'},
+        'state': 'manualRequired',
+      },
+    ];
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    expect(find.text('조향 · 일시중지'), findsOneWidget);
+    expect(find.text('크루즈 · 수동 재개 필요'), findsOneWidget);
+  });
+
+  testWidgets('shows the automatic cruise preparing while comma starts up', (
+    tester,
+  ) async {
+    final item = (gateway.catalog['settings'] as List)
+        .cast<Map<String, dynamic>>()
+        .first;
+    item['runtimeStates'] = [
+      {
+        'title': {'ko': '크루즈'},
+        'state': 'preparing',
+      },
+    ];
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    expect(find.text('크루즈 · 준비 중'), findsOneWidget);
+  });
+
+  testWidgets('shows gateway dependency state alongside the saved setting', (
+    tester,
+  ) async {
+    final setting = (gateway.catalog['settings'] as List)
+        .cast<Map<String, dynamic>>()
+        .first;
+    setting['dependencies'] = [
+      {
+        'title': {'ko': 'openpilot 종방향 제어'},
+        'state': 'pendingRestart',
+      },
+      {
+        'title': {'ko': '충족된 조건'},
+        'state': 'met',
+      },
+    ];
+    await kova.connect('http://127.0.0.1:18082');
+    await _pumpPanel(tester, kova);
+    expect(find.text('openpilot 종방향 제어 · 다음 시동부터 적용'), findsOneWidget);
+    expect(find.textContaining('충족된 조건'), findsNothing);
+    expect(
+      find.byKey(const ValueKey('kova-toggle-steering.always_on')),
+      findsOneWidget,
+    );
+  });
+
   testWidgets('draws groups and settings only from the document', (
     tester,
   ) async {
@@ -63,7 +168,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('kova-connect')));
     await tester.pump();
     expect(find.text('연결됨'), findsOneWidget);
-    expect(find.text('조향'), findsOneWidget);
+    expect(find.text("항시 조향"), findsNothing);
+    await _openGroups(tester);
+    expect(find.text("조향"), findsOneWidget);
     expect(find.text('통신 시험용'), findsOneWidget);
     expect(find.text('항시 조향'), findsOneWidget);
     expect(find.text('숨긴 시험 항목'), findsNothing);
@@ -71,15 +178,16 @@ void main() {
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
       findsOneWidget,
     );
-    expect(find.byKey(const ValueKey('kova-slider-e2e.level')), findsOneWidget);
-    expect(find.byKey(const ValueKey('kova-choice-e2e.mode')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-more-e2e.level')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-more-e2e.mode')), findsOneWidget);
     expect(
       find.byKey(const ValueKey('kova-lock-e2e.build_label')),
       findsOneWidget,
     );
-    expect(find.text('시동을 끈 뒤 변경'), findsOneWidget);
-    expect(find.text('재시작 후 적용'), findsOneWidget);
-    expect(find.text('준비 중'), findsOneWidget);
+    expect(find.text('시동을 끈 뒤 변경'), findsNothing);
+    expect(find.text('다음 시동부터 적용'), findsNothing);
+    expect(find.text('아직 차에서 동작 안 함'), findsOneWidget);
+    expect(find.text('준비 중'), findsNothing);
     expect(find.textContaining('개발용 연결'), findsOneWidget);
 
     // A renamed catalog title shows up without any app change.
@@ -102,13 +210,13 @@ void main() {
     await tester.tap(
       find.byKey(const ValueKey('kova-more-steering.always_on')),
     );
-    await tester.pump();
+    await tester.pumpAndSettle();
     expect(
       find.byKey(const ValueKey('kova-details-steering.always_on')),
       findsOneWidget,
     );
     expect(find.textContaining('필요 기능: alwaysSteering'), findsOneWidget);
-    expect(find.text('접기'), findsOneWidget);
+    expect(find.byType(BackButton), findsOneWidget);
   });
 
   testWidgets('control risk asks first; cancel sends nothing', (tester) async {
@@ -163,13 +271,14 @@ void main() {
   testWidgets('enum sheet sends the picked option', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.mode');
     await tester.tap(find.byKey(const ValueKey('kova-choice-e2e.mode')));
     await tester.pumpAndSettle();
     expect(find.text('차분하게'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('kova-option-e2e.mode-lively')));
     await tester.pumpAndSettle();
     expect(gateway.posts.single['value'], 'lively');
-    expect(find.text('활발하게'), findsWidgets);
+    expect(find.text('저장값 활발하게'), findsOneWidget);
   });
 
   testWidgets('numeric switch sends integer values in both directions', (
@@ -205,6 +314,7 @@ void main() {
   testWidgets('number input rejects out-of-range text locally', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.level');
     await tester.enterText(
       find.byKey(const ValueKey('kova-input-e2e.level')),
       '12',
@@ -267,14 +377,20 @@ void main() {
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
     expect(toggle.onChanged, isNull);
+    await _openDetail(tester, 'e2e.level');
     final slider = tester.widget<Slider>(
       find.byKey(const ValueKey('kova-slider-e2e.level')),
     );
     expect(slider.onChanged, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
+    await _openDetail(tester, 'e2e.mode');
     final choice = tester.widget<OutlinedButton>(
       find.byKey(const ValueKey('kova-choice-e2e.mode')),
     );
     expect(choice.onPressed, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await tester.tap(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
@@ -308,13 +424,15 @@ void main() {
         ..['appliedValue'] = 4;
       await kova.connect('http://127.0.0.1:18082');
       await _pumpPanel(tester, kova);
+      await _openDetail(tester, 'e2e.level');
       expect(
         tester
             .widget<Slider>(find.byKey(const ValueKey('kova-slider-e2e.level')))
             .onChanged,
         isNotNull,
       );
-      expect(find.text('저장됨 · 다음 시작 때 적용'), findsOneWidget);
+      expect(find.text('저장됨 · 다음 시동부터 적용'), findsOneWidget);
+      expect(find.text('저장값 3 단계 · 현재 적용값 4 단계'), findsOneWidget);
       setting['applyState'] = 'applied';
       await kova.refresh();
       await tester.pump();
@@ -322,9 +440,7 @@ void main() {
     },
   );
 
-  testWidgets('P unlocks parked settings without unlocking offroad settings', (
-    tester,
-  ) async {
+  testWidgets('P unlocks parked settings and offroad settings', (tester) async {
     gateway.offroad = false;
     final setting = (gateway.catalog['settings'] as List)
         .cast<Map<String, dynamic>>()
@@ -337,7 +453,12 @@ void main() {
     await kova.refresh();
     await tester.pump();
     expect(find.byKey(const ValueKey('kova-lock-e2e.level')), findsNothing);
-    expect(find.text('시동을 끈 뒤 바꿀 수 있어요.'), findsWidgets);
+    // janpoo6427 2026-11-27: offroad and restart settings are changed in P too.
+    expect(find.text('시동을 끈 뒤 바꿀 수 있어요.'), findsNothing);
+    expect(
+      kova.lockReasonFor(kova.document!.setting('steering.always_on')!),
+      isNull,
+    );
     await kova.setValue('e2e.level', 8);
     expect(gateway.posts.single['value'], 8);
   });
@@ -356,15 +477,56 @@ void main() {
       ..['appliedValue'] = 4;
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'e2e.level');
     final slider = find.byKey(const ValueKey('kova-slider-e2e.level'));
     expect(tester.widget<Slider>(slider).onChanged, isNotNull);
     expect(find.text('저장됨 · P 정차 시 적용'), findsOneWidget);
+    expect(find.text('저장값 3 단계 · 현재 적용값 4 단계'), findsOneWidget);
     setting['applyState'] = 'applied';
     gateway.parked = true;
     await kova.refresh();
     await tester.pump();
     expect(find.text('적용됨'), findsOneWidget);
+    expect(find.textContaining('현재 적용값'), findsNothing);
   });
+
+  testWidgets(
+    'curve slowdown waits for longitudinal control independently of Park',
+    (tester) async {
+      const key = 'cruise.curve_slowdown';
+      final setting = (gateway.catalog['settings'] as List)
+          .cast<Map<String, dynamic>>()
+          .firstWhere((setting) => setting['key'] == 'steering.always_on');
+      setting
+        ..['key'] = key
+        ..['availability'] = 'available'
+        ..['applyPolicy'] = 'parked'
+        ..['savePolicy'] = 'anytime'
+        ..['applyState'] = 'awaitingLongitudinal';
+      gateway.offroad = false;
+      await kova.connect('http://127.0.0.1:18082');
+      await _pumpPanel(tester, kova);
+
+      expect(find.text('종방향 제어 적용 대기'), findsOneWidget);
+      expect(find.text('저장됨 · P 정차 시 적용'), findsNothing);
+      expect(
+        tester
+            .widget<Switch>(find.byKey(const ValueKey('kova-toggle-$key')))
+            .onChanged,
+        isNotNull,
+      );
+      expect(find.textContaining('현재 적용값'), findsNothing);
+
+      setting
+        ..['availability'] = 'unsupported'
+        ..['access'] = 'readOnly'
+        ..remove('applyState');
+      await kova.refresh();
+      await tester.pump();
+      expect(find.text('이 차량에서는 커브 감속을 사용할 수 없어요.'), findsOneWidget);
+      expect(find.byKey(const ValueKey('kova-toggle-$key')), findsNothing);
+    },
+  );
 
   testWidgets('conflict and rejection notices are drawn', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
@@ -426,6 +588,117 @@ void main() {
       // No comma found yet: no address (there is no comma.local default).
       expect(find.text('아직 찾은 콤마가 없어요'), findsWidgets);
       expect(find.text('시점'), findsNothing);
+    });
+  });
+
+  group('applied state (janpoo 11/27)', () {
+    Map<String, dynamic> level() => (gateway.catalog['settings'] as List)
+        .cast<Map<String, dynamic>>()
+        .firstWhere((setting) => setting['key'] == 'e2e.level');
+
+    testWidgets('never shows the old ambiguous save/restart badges', (
+      tester,
+    ) async {
+      gateway.offroad = false;
+      for (final setting
+          in (gateway.catalog['settings'] as List)
+              .cast<Map<String, dynamic>>()) {
+        setting['savePolicy'] = 'parked';
+        setting['applyState'] = 'awaitingStart';
+      }
+      await kova.connect('http://127.0.0.1:18082');
+      await _pumpPanel(tester, kova);
+      expect(find.text('P 정차 중 저장'), findsNothing);
+      expect(find.text('다음 시작 때 확인'), findsNothing);
+      expect(find.text('재시작 후 적용'), findsNothing);
+      expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+    });
+
+    testWidgets(
+      'restart notice requires a saved change and disappears after revert or application',
+      (tester) async {
+        final item = level()
+          ..['applyPolicy'] = 'restart'
+          ..['applyState'] = 'awaitingStart';
+        await kova.connect('http://127.0.0.1:18082');
+        await _pumpPanel(tester, kova);
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+        item['appliedValue'] = 4;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsOneWidget);
+        item['applyState'] = 'pendingRestart';
+        item['appliedValue'] = 3;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+        item['appliedValue'] = 4;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsOneWidget);
+        item['applyState'] = 'applied';
+        item['appliedValue'] = 3;
+        await kova.refresh();
+        await tester.pump();
+        expect(find.text('저장됨 · 다음 시동부터 적용'), findsNothing);
+      },
+    );
+
+    testWidgets('live value says applied now, then applying while it lands', (
+      tester,
+    ) async {
+      gateway.offroad = false;
+      level()
+        ..['applyPolicy'] = 'immediate'
+        ..['savePolicy'] = 'anytime'
+        ..['applyState'] = 'applied';
+      await kova.connect('http://127.0.0.1:18082');
+      await _pumpPanel(tester, kova);
+      expect(
+        find.byKey(const ValueKey('kova-badge-policy-e2e.level')),
+        findsOneWidget,
+      );
+      expect(find.text('바로 적용됨'), findsWidgets);
+      level()
+        ..['applyState'] = 'applying'
+        ..['appliedValue'] = 4;
+      await kova.refresh();
+      await tester.pump();
+      expect(find.text('저장됨 · 적용 중'), findsOneWidget);
+      expect(find.text('저장값 3 단계 · 현재 적용값 4 단계'), findsOneWidget);
+    });
+
+    testWidgets('a saved value that cannot run says so instead of applied', (
+      tester,
+    ) async {
+      level()
+        ..['applyPolicy'] = 'immediate'
+        ..['savePolicy'] = 'anytime'
+        ..['applyState'] = 'applied'
+        ..['dependencies'] = [
+          {
+            'title': {'ko': 'openpilot 종방향 제어 적용'},
+            'state': 'unsupported',
+          },
+        ];
+      gateway.values['e2e.level'] = 7;
+      await kova.connect('http://127.0.0.1:18082');
+      await _pumpPanel(tester, kova);
+      expect(find.text('저장됨 · 아래 조건이 맞아야 동작'), findsOneWidget);
+      expect(find.text('openpilot 종방향 제어 적용 · 이 차량에서 미지원'), findsOneWidget);
+    });
+
+    testWidgets('a refused save starts with 저장 안 됨', (tester) async {
+      gateway.offroad = false;
+      level()['applyPolicy'] = 'parked';
+      gateway.parked = true;
+      await kova.connect('http://127.0.0.1:18082');
+      await _pumpPanel(tester, kova);
+      gateway.parked = false;
+      await kova.setValue('e2e.level', 8);
+      await tester.pump();
+      expect(find.textContaining('저장 안 됨 · '), findsOneWidget);
+      expect(gateway.posts, isEmpty);
     });
   });
 }

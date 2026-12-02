@@ -1,11 +1,19 @@
 // 설정 → kovapilot → kovapilot 버전: what the comma runs (branch, commit,
 // tracked branch, modified files, updater), the branches it has fetched and
-// the commit history, switch/reset previews and eligible updater requests.
+// the commit history, plus switch/reset previews. 적용 in a preview hands
+// that change to the comma's updater when the comma allows it (registered
+// phone, stopped in Park with steering and longitudinal control released or
+// the car off, updater idle); otherwise it stays off with its reason. A pull
+// (the newest commit of the branch the comma is on) needs no Park on a
+// kovapilot that reports `pullEnabled` (janpoo6427 2026-11-28).
+// The comma downloads the change and moves to it on its next start; the
+// screen follows the download and says when to restart. 콤마 다시 켜기 asks
+// the comma to restart at any time (janpoo6427 2026-11-27) and follows it
+// until it answers again.
 //
 // Branch first: the history is the current branch's, and a reset stays
 // inside it. A commit of another branch is reached by switching to that
 // branch first; on a detached HEAD the history only copies commit numbers.
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -15,7 +23,6 @@ import 'package:kovalink/src/kovapilot_git/git_client.dart';
 import 'package:kovalink/src/kovapilot_git/git_controller.dart';
 import 'package:kovalink/src/kovapilot_git/git_models.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
-import 'package:kovalink/src/widgets/page_header.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 
 const _muted = Color(0xFF8E9DA9);
@@ -47,10 +54,112 @@ String kovaCommitTimeLabel(DateTime? time, {DateTime? now}) {
   return '${local.month}월 ${local.day}일 ${two(local.hour)}:${two(local.minute)}';
 }
 
-/// Why 적용 is off when the current Gateway does not offer maintenance.
-/// when it says true this app does not send apply yet.
-String kovaApplyLockedReason(bool mutationEnabled) =>
-    mutationEnabled ? '작업 트리 상태와 미리보기를 확인해 주세요.' : KovaGitText.mutationDisabled;
+/// Why the comma does not allow 적용 now, from its `mutationBlock`.
+String kovaMutationBlockText(String? block) => switch (block) {
+  'authorization' => '등록한 휴대폰으로 연결해야 바꿀 수 있어요.',
+  // A kovapilot from 2026-11-30 has no vehicle condition.
+  'updaterBusy' => '콤마가 다른 업데이트나 바꾸기를 하고 있어요. 끝난 뒤 바꿀 수 있어요.',
+  'parkedOrUpdaterBusy' =>
+    'P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
+  // A kovapilot before 2026-11-27 takes a change only with the car off.
+  'offroadOrUpdaterBusy' => '시동을 끄고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
+  _ => KovaGitText.mutationDisabled,
+};
+
+/// Why a pull is off: the phone, or the updater (no vehicle condition).
+String kovaPullBlockText(String? block) => block == 'authorization'
+    ? '등록한 휴대폰으로 연결해야 받을 수 있어요.'
+    : '콤마가 다른 업데이트를 하지 않을 때 받을 수 있어요.';
+
+/// Why 적용 is off for [plan] (or for the screen when [plan] is null), or
+/// null when it can be pressed.
+String? kovaApplyBlockReason(KovaGitStatus? status, KovaGitPlan? plan) {
+  if (status?.applying ?? false) return '콤마가 이미 다른 바꾸기를 하고 있어요.';
+  // A pull on a kovapilot that takes it while driving: its own answer.
+  final pull = plan != null && plan.isPull && (status?.pullSupported ?? false);
+  final enabled = pull
+      ? status!.pullEnabled && plan.mutationEnabled
+      : (status?.mutationEnabled ?? false) && (plan?.mutationEnabled ?? true);
+  if (!enabled) {
+    return pull
+        ? kovaPullBlockText(status!.mutationBlock)
+        : kovaMutationBlockText(status?.mutationBlock);
+  }
+  if (plan == null) return null;
+  if (plan.inPlace) {
+    // Local edits are removed by the change (janpoo6427 2026-11-30); the
+    // same commit with local edits puts the folder back to it.
+    if (plan.isNoOp && !plan.dirty && plan.dirtyKnown) {
+      return '이미 이 커밋이라 바꿀 게 없어요.';
+    }
+    return null;
+  }
+  if (plan.isNoOp) return '이미 이 커밋이라 바꿀 게 없어요.';
+  if (!plan.dirtyKnown) return '콤마에서 직접 수정한 파일이 있는지 확인하지 못해서 바꿀 수 없어요.';
+  if (plan.dirty) return '콤마에 수정된 파일이 있어서 바꿀 수 없어요.';
+  return null;
+}
+
+/// Why 콤마 다시 켜기 is off, or null when it can be pressed. The button
+/// stays on at any time (janpoo6427 2026-11-27); only a phone that is not
+/// the registered one is told why. A kovapilot before that refuses with the
+/// car on, and the refusal says so when pressed.
+String? kovaRestartBlockReason(KovaGitStatus status) {
+  if (status.restartEnabled) return null;
+  if (status.mutationBlock == 'authorization') {
+    return '등록한 휴대폰으로 연결해야 다시 켤 수 있어요.';
+  }
+  return null;
+}
+
+/// Why the updater stopped, from the maintenance `reason`.
+String kovaApplyFailureText(String? reason) => switch (reason) {
+  'checkoutChanged' => '받는 동안 콤마의 버전이 바뀌어서 멈췄어요.',
+  'stagingMissing' => '받아 둔 새 버전이 없어져서 멈췄어요. 다시 적용해 주세요.',
+  'workingTreeChanged' => '콤마에 수정된 파일이 생겨서 멈췄어요.',
+  'stagingFailed' => '새 버전을 받지 못했어요. 콤마의 인터넷 연결을 확인하고 다시 해 주세요.',
+  // In place (kovapilot from 2026-11-30).
+  'fetchFailed' => '받다가 연결이 끊겼어요. 콤마 폴더는 그대로예요. 인터넷 연결을 확인하고 다시 해 주세요.',
+  'submoduleFetchFailed' =>
+    '함께 받아야 하는 부품(서브모듈)을 받지 못했어요. 콤마 폴더는 그대로예요. 인터넷 연결을 확인하고 다시 해 주세요.',
+  'targetMissing' => '고른 커밋이 이제 그 브랜치에 없어요. 콤마 폴더는 그대로예요. 목록을 새로 읽고 다시 골라 주세요.',
+  'switchFailed' => '바꾸다가 멈춰서 콤마 폴더를 원래 버전으로 돌려 놨어요. 다시 해 주세요.',
+  'restoreFailed' =>
+    '바꾸다가 멈췄고 원래 버전으로도 돌리지 못했어요. 콤마를 다시 켜면 빌드해 보고, 안 되면 이전 판으로 되돌려요.',
+  'interrupted' => '바꾸던 중 콤마가 꺼지거나 멈췄어요. 콤마를 다시 켜면 빌드해 보고, 안 되면 이전 판으로 되돌려요.',
+  'rollbackFailed' => '이전 판으로 되돌리지 못했어요. SSH로 확인이 필요해요.',
+  _ => '콤마에서 바꾸기가 멈췄어요. 다시 해 주세요.',
+};
+
+/// Why the comma went back to the previous commit (`rolledBack`).
+String kovaRollbackText(KovaGitMaintenance m) {
+  final why = switch (m.reason) {
+    'buildFailed' => '새 버전이 빌드되지 않아서',
+    'startTimeout' =>
+      m.detail.isEmpty || m.detail.first == 'managerState'
+          ? '새 버전이 3분 안에 제대로 켜지지 않아서'
+          : '새 버전이 3분 안에 제대로 켜지지 않아서(멈춘 프로그램: ${m.detail.join(', ')})',
+    _ => '새 버전에 문제가 있어서',
+  };
+  final from = m.rolledBackFrom;
+  return from == null
+      ? '$why 이전 판으로 되돌렸어요.'
+      : '$why 이전 판으로 되돌렸어요. 문제 판: ${shortCommit(from)}';
+}
+
+/// `master / 1a2b3c4d5`.
+String kovaBranchCommitText(KovaGitMaintenance m) {
+  final commit = m.commit;
+  return commit == null ? m.branch : '${m.branch} / ${shortCommit(commit)}';
+}
+
+/// `‘master’ 브랜치의 1a2b3c4d5 커밋` (no commit: `…의 새 버전`). Both take 을/으로.
+String kovaApplyTargetText(KovaGitMaintenance m) {
+  final commit = m.commit;
+  return commit == null
+      ? '‘${m.branch}’ 브랜치의 새 버전'
+      : '‘${m.branch}’ 브랜치의 ${shortCommit(commit)} 커밋';
+}
 
 /// Copies [sha] and says so in one line.
 Future<void> _copyCommit(BuildContext context, String sha) async {
@@ -96,6 +205,10 @@ class KovapilotVersionScreen extends StatefulWidget {
   }) => KovaPageRoute(
     name: KovaRoutes.kovapilotVersion,
     builder: (context) => KovaPage(
+      title: "kovapilot 버전",
+      subtitle: endpoint == null
+          ? "설치된 브랜치와 커밋"
+          : "${_KovapilotVersionScreenState._hostLabel(endpoint)} · 브랜치와 커밋",
       backTooltip: KovaRoutes.backToSettings,
       child: KovapilotVersionScreen(
         endpoint: endpoint,
@@ -120,11 +233,14 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
       );
   final _search = TextEditingController();
   final _branchesKey = GlobalKey(debugLabel: 'git-branches-section');
+  int _restartAsked = 0;
 
   @override
   void initState() {
     super.initState();
     _search.text = _git.query;
+    _restartAsked = _git.restartAsk;
+    _git.addListener(_maybeAskRestart);
     final endpoint = widget.endpoint;
     if (endpoint != null &&
         (_git.load == KovaGitLoad.idle || _git.endpoint != endpoint)) {
@@ -137,9 +253,75 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
 
   @override
   void dispose() {
+    _git.removeListener(_maybeAskRestart);
     if (widget.controller == null) _git.dispose();
     _search.dispose();
     super.dispose();
+  }
+
+  /// After an in-place change: show what changed and ask to restart in Park,
+  /// or say to restart in Park and ask again there (janpoo6427 2026-11-30,
+  /// decision 1 A).
+  void _maybeAskRestart() {
+    if (!mounted || _git.restartAsk == _restartAsked) return;
+    _restartAsked = _git.restartAsk;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _askRestartAfterChange();
+    });
+  }
+
+  Future<void> _askRestartAfterChange() async {
+    final m = _git.status?.maintenance;
+    if (m == null || m.phase != KovaGitMaintenancePhase.staged) return;
+    final parked = _git.restartAskParked;
+    final canRestart =
+        parked && !_git.restartBusy && kovaRestartBlockReason(_git.status!) == null;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('git-changed-dialog'),
+        title: Text('바뀜: ${kovaBranchCommitText(m)}'),
+        content: Text(
+          canRestart
+              ? '지금 재부팅할까요? 다시 켜면 새 버전으로 돌아요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
+              : parked
+              ? '콤마를 다시 켜면 새 버전으로 돌아요.'
+              : 'P단에서 재부팅하세요. 주행 중에는 다시 켜지 않아요. P단에 두면 다시 물어볼게요.',
+          key: const ValueKey('git-changed-text'),
+          style: const TextStyle(height: 1.45),
+        ),
+        actions: [
+          if (canRestart)
+            TextButton(
+              key: const ValueKey('git-changed-later'),
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('나중에'),
+            ),
+          FilledButton(
+            key: const ValueKey('git-changed-ok'),
+            onPressed: () => Navigator.of(context).pop(canRestart),
+            child: Text(canRestart ? '지금 재부팅' : '확인'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    // Ask the comma once more right before: it may have left Park.
+    await _git.refresh();
+    if (!mounted) return;
+    if (_git.status?.parked != true) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(content: Text('P단에서 재부팅하세요. P단에 두면 다시 물어볼게요.')),
+        );
+      return;
+    }
+    final failure = await _git.restartComma();
+    if (!mounted || failure == null) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(failure.message)));
   }
 
   Future<void> _preview(KovaGitPlanRequest request) => showDialog<void>(
@@ -183,7 +365,7 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
     final position = scrollable.position;
     final top = box.localToGlobal(Offset.zero, ancestor: viewport).dy;
     await position.animateTo(
-      (position.pixels + top - 56).clamp(
+      (position.pixels + top - 8).clamp(
         position.minScrollExtent,
         position.maxScrollExtent,
       ),
@@ -197,22 +379,21 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
     animation: _git,
     builder: (context, _) => LayoutBuilder(
       builder: (context, box) {
-        final header = PageHeader(
-          title: 'kovapilot 버전',
-          subtitle: widget.endpoint == null
-              ? '콤마에 설치된 kovapilot의 브랜치와 커밋을 봐요.'
-              : '콤마 ${_hostLabel(widget.endpoint!)}에 설치된 kovapilot의 브랜치와 커밋을 봐요.',
-        );
         final body = _body();
         if (body != null) {
-          return ReadableListView(
-            children: [header, const SizedBox(height: 18), body],
-          );
+          return ReadableListView(children: [body]);
         }
+        final current = _git.status!;
+        final canRestart =
+            !_git.restartBusy && kovaRestartBlockReason(current) == null;
         final status = _StatusCard(
-          status: _git.status!,
+          status: current,
           onRefresh: _git.refresh,
-          refreshing: _git.load == KovaGitLoad.loading,
+          refreshing:
+              _git.load == KovaGitLoad.loading ||
+              _git.restartState == KovaGitRestart.restarting,
+          onRestart: canRestart ? _restart : null,
+          restarting: _git.restartBusy,
         );
         final branches = _BranchesCard(
           key: _branchesKey,
@@ -226,17 +407,36 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
           onPick: _previewReset,
           onShowBranches: _showBranches,
         );
-        final notice = _ApplyNotice(
-          mutationEnabled: _git.status!.mutationEnabled,
-          maintenancePhase: _git.status!.maintenancePhase,
-          mutationBlock: _git.status!.mutationBlock,
-        );
+        final restartCard = _git.restartState == KovaGitRestart.idle
+            ? null
+            : _RestartCard(
+                state: _git.restartState,
+                staged:
+                    current.maintenance?.phase ==
+                    KovaGitMaintenancePhase.staged,
+                onRefresh: _git.refresh,
+              );
+        final notice = current.applying || restartCard != null
+            ? null
+            : _ApplyNotice(status: current);
+        final maintenance = current.maintenance;
+        final progress = maintenance == null
+            ? null
+            : _MaintenanceCard(
+                maintenance: maintenance,
+                updaterState: current.updaterState,
+                inPlace: current.inPlace,
+                parked: current.parked,
+                onRestart: canRestart && (!current.inPlace || current.parked == true)
+                    ? _restart
+                    : null,
+              );
         if (box.maxWidth < kovapilotVersionWideWidth) {
           return ReadableListView(
             children: [
-              header,
-              const SizedBox(height: 16),
-              notice,
+              ?restartCard,
+              ?notice,
+              ?progress,
               status,
               branches,
               history,
@@ -256,11 +456,11 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
                 Expanded(
                   child: ListView(
                     key: const ValueKey('git-left-column'),
-                    padding: EdgeInsets.fromLTRB(0, 64, 0, bottom),
+                    padding: EdgeInsets.fromLTRB(0, 8, 0, bottom),
                     children: [
-                      header,
-                      const SizedBox(height: 16),
-                      notice,
+                      ?restartCard,
+                      ?notice,
+                      ?progress,
                       status,
                       branches,
                     ],
@@ -270,7 +470,7 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
                 Expanded(
                   child: ListView(
                     key: const ValueKey('git-right-column'),
-                    padding: EdgeInsets.fromLTRB(0, 64, 0, bottom),
+                    padding: EdgeInsets.fromLTRB(0, 8, 0, bottom),
                     children: [const SizedBox(height: 2), history],
                   ),
                 ),
@@ -281,6 +481,50 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
       },
     ),
   );
+
+  /// Asks first: the connection drops while the comma restarts.
+  Future<void> _restart() async {
+    final phase = _git.status?.maintenance?.phase;
+    final inPlace = _git.status?.inPlace ?? false;
+    final staged = phase == KovaGitMaintenancePhase.staged;
+    final downloading = phase == KovaGitMaintenancePhase.queued;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        key: const ValueKey('git-restart-dialog'),
+        title: const Text('콤마를 다시 켤까요?'),
+        content: Text(
+          inPlace && staged
+              ? '바뀐 버전으로 다시 켜요. 빌드가 안 되거나 3분 안에 제대로 켜지지 않으면 이전 판으로 되돌려요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
+              : inPlace && downloading
+              ? '지금 콤마 폴더를 바꾸고 있어요. 다시 켜면 바꾸기가 멈추고, 켜진 뒤 빌드해 보고 안 되면 이전 판으로 되돌려요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
+              : staged
+              ? '받아 둔 새 버전으로 바뀌어요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
+              : downloading
+              ? '받고 있던 새 버전은 다시 켠 뒤 처음부터 다시 받아요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
+              : '다시 켜는 1~2분 동안 연결이 끊겨요.',
+          style: const TextStyle(height: 1.45),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('취소'),
+          ),
+          FilledButton(
+            key: const ValueKey('git-restart-confirm'),
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('다시 켜기'),
+          ),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    final failure = await _git.restartComma();
+    if (!mounted || failure == null) return;
+    ScaffoldMessenger.maybeOf(context)
+      ?..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(failure.message)));
+  }
 
   /// Loading, failure or not-connected content; null once loaded.
   Widget? _body() {
@@ -420,56 +664,223 @@ class _FailureCard extends StatelessWidget {
   }
 }
 
-/// One line saying everything below is a preview, and why.
+/// One line saying whether a preview can be applied, and why not.
 class _ApplyNotice extends StatelessWidget {
-  const _ApplyNotice({
-    required this.mutationEnabled,
-    this.maintenancePhase,
-    this.mutationBlock,
-  });
+  const _ApplyNotice({required this.status});
 
-  final bool mutationEnabled;
-  final String? maintenancePhase;
-  final String? mutationBlock;
-
-  String get message => switch (maintenancePhase) {
-    'queued' => '업데이트 준비 요청을 받았어요.',
-    'staged' => '설치가 준비됐어요. 콤마를 다시 시작하면 적용돼요.',
-    'installed' => '선택한 버전이 설치됐어요.',
-    'failed' => '업데이트를 준비하지 못했어요. 현재 버전을 확인해 주세요.',
-    _ when mutationEnabled => '미리보기에서 적용을 누르면 설치를 준비해요.',
-    _ when mutationBlock == 'authorization' =>
-      'Git 변경은 소유자 인증으로 연결한 뒤 신청할 수 있어요.',
-    _ when mutationBlock == 'offroadOrUpdaterBusy' =>
-      '시동을 끄고 기존 업데이트가 끝나면 Git 변경을 신청할 수 있어요.',
-    _ => '지금은 미리보기만 할 수 있어요. ${kovaApplyLockedReason(mutationEnabled)}',
-  };
+  final KovaGitStatus status;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.only(bottom: 10),
-    child: Container(
-      key: const ValueKey('git-apply-notice'),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
-      decoration: BoxDecoration(
-        color: _accent.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: _accent.withValues(alpha: 0.25)),
-      ),
-      child: Row(
-        children: [
-          const Icon(Icons.visibility_outlined, size: 18, color: _accent),
-          const SizedBox(width: 10),
-          Expanded(
-            child: Text(
-              message,
-              style: const TextStyle(fontSize: 13, height: 1.4),
+  Widget build(BuildContext context) {
+    final reason = kovaApplyBlockReason(status, null);
+    final pullOnly = reason != null && status.pullEnabled;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Container(
+        key: const ValueKey('git-apply-notice'),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+        decoration: BoxDecoration(
+          color: _accent.withValues(alpha: 0.08),
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(color: _accent.withValues(alpha: 0.25)),
+        ),
+        child: Row(
+          children: [
+            Icon(
+              reason == null
+                  ? Icons.system_update_alt_rounded
+                  : Icons.visibility_outlined,
+              size: 18,
+              color: _accent,
             ),
-          ),
-        ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                status.inPlace && reason == null
+                    ? '브랜치나 커밋을 골라 미리 본 뒤 적용하면, 콤마 폴더가 바로 그 버전으로 바뀌어요(주행 중에도). 다시 켜면 새 버전으로 돌아요.'
+                    : reason == null
+                    ? '브랜치나 커밋을 골라 미리 본 뒤 적용할 수 있어요. 콤마가 새 버전을 받아 두고, 다시 켤 때 바뀌어요.'
+                    : pullOnly
+                    ? '지금은 지금 쓰는 브랜치의 최신 버전만 받을 수 있어요. 다른 브랜치나 커밋은 $reason'
+                    : '지금은 미리보기만 할 수 있어요. $reason',
+                style: const TextStyle(fontSize: 13, height: 1.4),
+              ),
+            ),
+          ],
+        ),
       ),
-    ),
-  );
+    );
+  }
+}
+
+/// A restart from this phone: sending, waiting, back, or not back.
+class _RestartCard extends StatelessWidget {
+  const _RestartCard({
+    required this.state,
+    required this.staged,
+    required this.onRefresh,
+  });
+
+  final KovaGitRestart state;
+  final bool staged;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    final (
+      IconData? icon,
+      Color? tone,
+      String title,
+      String? detail,
+    ) = switch (state) {
+      KovaGitRestart.idle ||
+      KovaGitRestart.sending => (null, null, '콤마에 다시 켜기를 보내고 있어요.', null),
+      KovaGitRestart.restarting => (
+        null,
+        null,
+        '콤마를 다시 켜고 있어요.',
+        staged
+            ? '받아 둔 새 버전으로 바뀌어요. 1~2분 뒤 다시 연결되면 이 화면을 새로 읽어요.'
+            : '1~2분 뒤 다시 연결되면 이 화면을 새로 읽어요.',
+      ),
+      KovaGitRestart.back => (
+        Icons.check_circle_outline_rounded,
+        _accent,
+        '콤마가 다시 켜졌어요.',
+        null,
+      ),
+      KovaGitRestart.lost => (
+        Icons.portable_wifi_off_rounded,
+        _warn,
+        '콤마가 아직 다시 연결되지 않았어요.',
+        '콤마 화면이 켜졌는지 보고, 같은 와이파이나 핫스팟에 있으면 새로 읽어 주세요.',
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: _StateCard(
+        key: ValueKey('git-restart-${state.name}'),
+        icon: icon,
+        tone: tone,
+        title: title,
+        detail: detail,
+        action: state == KovaGitRestart.lost
+            ? OutlinedButton.icon(
+                key: const ValueKey('git-restart-refresh'),
+                onPressed: onRefresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('새로 읽기'),
+              )
+            : null,
+      ),
+    );
+  }
+}
+
+/// How far the last 적용 got on the comma.
+class _MaintenanceCard extends StatelessWidget {
+  const _MaintenanceCard({
+    required this.maintenance,
+    this.updaterState,
+    this.inPlace = false,
+    this.parked,
+    this.onRestart,
+  });
+
+  final KovaGitMaintenance maintenance;
+  final String? updaterState;
+
+  /// A kovapilot that changes its folder in place (2026-11-30).
+  final bool inPlace;
+  final bool? parked;
+
+  /// Restarts the comma now (staged only); null when it cannot.
+  final VoidCallback? onRestart;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = kovaApplyTargetText(maintenance);
+    final changed = kovaBranchCommitText(maintenance);
+    final (
+      IconData? icon,
+      Color? tone,
+      String title,
+      String detail,
+    ) = switch (maintenance.phase) {
+      KovaGitMaintenancePhase.queued when inPlace => (
+        null,
+        null,
+        '$target으로 바꾸고 있어요.',
+        '콤마가 낮은 우선순위로 받고 폴더를 바꿔요. 이 화면을 닫아도 계속해요. 끝나면 다시 켜도 되는지 물어볼게요.',
+      ),
+      KovaGitMaintenancePhase.staged when inPlace => (
+        Icons.restart_alt_rounded,
+        _accent,
+        '바뀜: $changed',
+        parked == true
+            ? '다시 켜면 새 버전으로 돌아요. 여기서 바로 다시 켤 수 있어요.'
+            : 'P단에서 재부팅하세요. 다시 켜면 새 버전으로 돌아요. P단에 두면 다시 물어볼게요.',
+      ),
+      KovaGitMaintenancePhase.verifying => (
+        null,
+        null,
+        '$changed 버전이 제대로 켜지는지 보고 있어요.',
+        '빌드가 안 되거나 3분 안에 제대로 켜지지 않으면 이전 판으로 되돌려요.',
+      ),
+      KovaGitMaintenancePhase.rolledBack => (
+        Icons.history_rounded,
+        _warn,
+        '이전 판으로 되돌림: $changed',
+        kovaRollbackText(maintenance),
+      ),
+      KovaGitMaintenancePhase.queued => (
+        null,
+        null,
+        '$target을 받고 있어요.',
+        '이 화면을 닫아도 콤마는 계속 받아요. 다 받으면 콤마를 다시 켤 때 바뀌어요.',
+      ),
+      KovaGitMaintenancePhase.staged => (
+        Icons.restart_alt_rounded,
+        _accent,
+        '$target을 받아 뒀어요.',
+        onRestart != null
+            ? '콤마를 다시 켜면 바뀌어요. 여기서 바로 다시 켤 수 있어요.'
+            : '콤마를 다시 켜면 바뀌어요. 콤마 화면의 업데이트 알림에서 바로 다시 시작할 수도 있어요.',
+      ),
+      KovaGitMaintenancePhase.installed => (
+        Icons.check_circle_outline_rounded,
+        _accent,
+        '$target으로 바뀌었어요.',
+        '마지막으로 적용한 버전이에요.',
+      ),
+      KovaGitMaintenancePhase.failed => (
+        Icons.error_outline_rounded,
+        _warn,
+        '$target으로 바꾸지 못했어요.',
+        kovaApplyFailureText(maintenance.reason),
+      ),
+    };
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: _StateCard(
+        key: ValueKey('git-maintenance-${maintenance.phase.name}'),
+        icon: icon,
+        tone: tone,
+        title: title,
+        detail: detail,
+        action:
+            maintenance.phase == KovaGitMaintenancePhase.staged &&
+                onRestart != null
+            ? FilledButton.icon(
+                key: const ValueKey('git-restart-staged'),
+                onPressed: onRestart,
+                icon: const Icon(Icons.restart_alt_rounded, size: 18),
+                label: const Text('지금 다시 켜기'),
+              )
+            : null,
+      ),
+    );
+  }
 }
 
 class _SectionTitle extends StatelessWidget {
@@ -580,11 +991,17 @@ class _StatusCard extends StatelessWidget {
     required this.status,
     required this.onRefresh,
     required this.refreshing,
+    this.onRestart,
+    this.restarting = false,
   });
 
   final KovaGitStatus status;
   final VoidCallback onRefresh;
   final bool refreshing;
+
+  /// Restarts the comma; null while it cannot.
+  final VoidCallback? onRestart;
+  final bool restarting;
 
   @override
   Widget build(BuildContext context) {
@@ -651,15 +1068,19 @@ class _StatusCard extends StatelessWidget {
                 _Fact(
                   label: '수정된 파일',
                   value: Text(
-                    !status.dirtyKnown
+                    !status.dirtyKnown && status.applying
+                        ? '바꾸는 동안은 확인하지 않아요'
+                        : !status.dirtyKnown
                         ? '확인 못 했어요'
                         : status.dirty
                         ? '있어요'
                         : '없어요',
                     key: const ValueKey('git-dirty'),
                     style: TextStyle(
-                      color: status.dirty ? _warn : null,
-                      fontWeight: status.dirty ? FontWeight.w700 : null,
+                      color: status.dirty && !status.applying ? _warn : null,
+                      fontWeight: status.dirty && !status.applying
+                          ? FontWeight.w700
+                          : null,
                       height: 1.5,
                     ),
                   ),
@@ -674,11 +1095,76 @@ class _StatusCard extends StatelessWidget {
                     style: const TextStyle(height: 1.5),
                   ),
                 ),
+                if (status.pinned)
+                  _Fact(
+                    label: '자동 업데이트',
+                    value: Wrap(
+                      key: const ValueKey('git-pinned'),
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          '고정됨:',
+                          style: TextStyle(
+                            color: _warn,
+                            fontWeight: FontWeight.w700,
+                            height: 1.5,
+                          ),
+                        ),
+                        KovaCommitChip(status.pinnedCommit!),
+                        const Text(
+                          '· 자동 업데이트 멈춤',
+                          style: TextStyle(
+                            color: _warn,
+                            fontWeight: FontWeight.w700,
+                            height: 1.5,
+                          ),
+                        ),
+                      ],
+                    ),
+                    note:
+                        '링크에서 옛 커밋을 골라서 다시 켜도 이 커밋 그대로예요. ${status.pinnedBranch ?? '브랜치'}의 최신을 고르면 다시 자동 업데이트해요.',
+                  ),
+                if (status.restartSupported) _restartRow(),
               ],
             ),
           ),
         ),
       ],
+    );
+  }
+}
+
+extension on _StatusCard {
+  Widget _restartRow() {
+    final reason = restarting ? null : kovaRestartBlockReason(status);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 8, 0, 6),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          OutlinedButton.icon(
+            key: const ValueKey('git-restart'),
+            onPressed: onRestart,
+            icon: restarting
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.restart_alt_rounded, size: 18),
+            label: Text(restarting ? '콤마를 다시 켜고 있어요' : '콤마 다시 켜기'),
+          ),
+          if (reason != null) ...[
+            const SizedBox(height: 6),
+            Text(
+              reason,
+              key: const ValueKey('git-restart-reason'),
+              style: const TextStyle(color: _muted, fontSize: 13, height: 1.4),
+            ),
+          ],
+        ],
+      ),
     );
   }
 }
@@ -773,13 +1259,16 @@ class _BranchesCard extends StatelessWidget {
             ],
           ),
         ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 8, 4, 0),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(4, 8, 4, 0),
           child: Text(
-            '브랜치를 누르면 바꿨을 때 무엇이 달라지는지 미리 볼 수 있어요. '
-            '${KovaGitBranchText.otherBranchCommits}',
-            key: ValueKey('git-branches-note'),
-            style: TextStyle(color: _muted, fontSize: 12, height: 1.4),
+            (controller.status?.inPlace ?? false)
+                ? '브랜치를 누르면 바꿨을 때 무엇이 달라지는지 미리 볼 수 있어요. '
+                      '다른 브랜치의 옛 커밋은 커밋 기록에서 그 브랜치를 고르면 한 번에 갈 수 있어요.'
+                : '브랜치를 누르면 바꿨을 때 무엇이 달라지는지 미리 볼 수 있어요. '
+                      '${KovaGitBranchText.otherBranchCommits}',
+            key: const ValueKey('git-branches-note'),
+            style: const TextStyle(color: _muted, fontSize: 12, height: 1.4),
           ),
         ),
       ],
@@ -804,11 +1293,15 @@ class _HistoryCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final log = controller.log;
     final head = controller.status?.head;
-    final branch = controller.status?.branch;
+    final inPlace = controller.status?.inPlace ?? false;
+    final shown = controller.historyBranch;
+    final branch = shown ?? controller.status?.branch;
     final failure = controller.logFailure;
     final block = controller.resetBlock;
     final note = [
-      if (block == KovaGitResetBlock.detached)
+      if (shown != null)
+        '‘$shown’ 브랜치의 기록이에요. 고른 커밋으로 한 번에 가요.'
+      else if (block == KovaGitResetBlock.detached)
         KovaGitBranchText.historyDetached
       else if (branch != null)
         KovaGitBranchText.historyOnly(branch),
@@ -819,6 +1312,30 @@ class _HistoryCard extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         _SectionTitle(KovaGitBranchText.historyTitle(branch)),
+        if (inPlace && controller.branches.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 0, 4, 8),
+            child: DropdownButton<String?>(
+              key: const ValueKey('git-history-branch'),
+              isExpanded: true,
+              value: shown,
+              onChanged: controller.loadingMore
+                  ? null
+                  : (value) => controller.showHistoryOf(value),
+              items: [
+                const DropdownMenuItem<String?>(
+                  value: null,
+                  child: Text('지금 콤마 기록'),
+                ),
+                for (final b in controller.branches)
+                  DropdownMenuItem<String?>(
+                    key: ValueKey('git-history-branch-${b.name}'),
+                    value: b.name,
+                    child: Text('‘${b.name}’ 브랜치 기록'),
+                  ),
+              ],
+            ),
+          ),
         if (block != null)
           _ResetBlockedNotice(
             reason: switch (block) {
@@ -1014,8 +1531,9 @@ class _Tag extends StatelessWidget {
   );
 }
 
-/// What a switch or reset would do, asked from the comma. 적용 is shown but
-/// off, with its reason; this dialog never sends apply.
+/// What a switch or reset would do, asked from the comma. 적용 hands it to
+/// the comma's updater when nothing blocks it; otherwise it is off and the
+/// reason is shown.
 class KovaGitPreviewDialog extends StatefulWidget {
   const KovaGitPreviewDialog({
     required this.controller,
@@ -1032,10 +1550,9 @@ class KovaGitPreviewDialog extends StatefulWidget {
 
 class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
   KovaGitPreview? _preview;
-  bool _applying = false;
-  bool _queued = false;
-  String? _applyError;
   int _asked = 0;
+  bool _sending = false;
+  KovaGitException? _applyFailure;
 
   /// Fixed: a reset stays inside the current branch, so there is nothing to
   /// pick here.
@@ -1049,52 +1566,66 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
 
   Future<void> _ask() async {
     final ticket = ++_asked;
-    setState(() => _preview = null);
+    setState(() {
+      _preview = null;
+      _applyFailure = null;
+    });
     final preview = await widget.controller.preview(_request);
     if (!mounted || ticket != _asked) return;
     setState(() => _preview = preview);
   }
 
+  bool get _isReset => _request.operation == KovaGitOperation.reset;
+
   Future<void> _apply(KovaGitPlan plan) async {
     setState(() {
-      _applying = true;
-      _applyError = null;
+      _sending = true;
+      _applyFailure = null;
     });
-    try {
-      await widget.controller.apply(_request, plan);
-      if (!mounted) return;
-      setState(() => _queued = true);
-      unawaited(widget.controller.refresh());
-    } on KovaGitException catch (error) {
-      if (!mounted) return;
-      setState(() => _applyError = error.message);
-    } finally {
-      if (mounted) setState(() => _applying = false);
+    final failure = await widget.controller.apply(_request, plan);
+    if (!mounted) return;
+    if (failure == null) {
+      final messenger = ScaffoldMessenger.maybeOf(context);
+      Navigator.of(context).pop();
+      messenger
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          SnackBar(
+            content: Text(
+              plan.inPlace ? '콤마가 바꾸기를 시작했어요.' : '콤마가 새 버전을 받기 시작했어요.',
+            ),
+            duration: const Duration(seconds: 3),
+          ),
+        );
+      return;
     }
+    setState(() {
+      _sending = false;
+      _applyFailure = failure;
+    });
   }
-
-  bool get _isReset => _request.operation == KovaGitOperation.reset;
 
   /// A switch to a branch other than the current one: after it, that
   /// branch's history is where its commits are picked.
   bool get _isOtherBranch =>
-      !_isReset && _request.branch != widget.controller.resetBranch;
+      !_isReset &&
+      !(widget.controller.status?.inPlace ?? false) &&
+      _request.branch != widget.controller.resetBranch;
+
+  /// An older commit of a branch the comma is not on, in one change.
+  bool get _otherBranchCommit =>
+      _isReset &&
+      (widget.controller.status?.inPlace ?? false) &&
+      _request.branch != widget.controller.status?.branch;
 
   @override
   Widget build(BuildContext context) {
     final preview = _preview;
     final plan = preview?.plan;
     final status = widget.controller.status;
-    final mutationEnabled =
-        (plan?.mutationEnabled ?? false) && (status?.mutationEnabled ?? false);
-    final canApply =
-        mutationEnabled &&
-        plan != null &&
-        plan.dirtyKnown &&
-        !plan.dirty &&
-        !_queued &&
-        !_applying &&
-        !(plan.isNoOp && plan.branch == plan.beforeBranch);
+    // Before the preview answers only the comma-wide reason can be known.
+    final blocked = kovaApplyBlockReason(status, plan);
+    final applyFailure = _applyFailure;
     return AlertDialog(
       key: const ValueKey('git-preview-dialog'),
       title: Text(_isReset ? '이 커밋으로 되돌리기 미리보기' : '브랜치 바꾸기 미리보기'),
@@ -1109,7 +1640,9 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
               _DialogNote(
                 key: const ValueKey('git-reset-branch-fixed'),
                 icon: Icons.call_split_rounded,
-                text: KovaGitBranchText.resetInside(_request.branch),
+                text: _otherBranchCommit
+                    ? '‘${_request.branch}’ 브랜치의 이 커밋으로 한 번에 가요.'
+                    : KovaGitBranchText.resetInside(_request.branch),
               ),
               const SizedBox(height: 6),
             ],
@@ -1155,8 +1688,25 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
                 text: KovaGitBranchText.pickAfterSwitch(_request.branch),
               ),
             ],
+            if (applyFailure != null) ...[
+              const SizedBox(height: 12),
+              Row(
+                key: const ValueKey('git-apply-failure'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Icon(Icons.error_outline_rounded, color: _warn),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Text(
+                      applyFailure.message,
+                      style: const TextStyle(height: 1.45),
+                    ),
+                  ),
+                ],
+              ),
+            ],
             const SizedBox(height: 14),
-            if (_queued || _applyError != null || !canApply && !_applying)
+            if (blocked != null)
               Row(
                 key: const ValueKey('git-apply-locked'),
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -1169,29 +1719,44 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      _queued
-                          ? '설치 준비를 요청했어요. 준비가 끝난 뒤 다시 시작하면 적용돼요.'
-                          : _applyError ??
-                                kovaApplyLockedReason(mutationEnabled),
+                      blocked,
                       style: const TextStyle(color: _muted, fontSize: 12.5),
                     ),
                   ),
                 ],
+              )
+            else if (plan != null)
+              _DialogNote(
+                key: const ValueKey('git-apply-ready'),
+                icon: Icons.system_update_alt_rounded,
+                text: plan.inPlace
+                    ? '적용하면 콤마 폴더가 바로 이 버전으로 바뀌어요(주행 중에도). 다시 켜면 새 버전으로 돌고, 빌드가 안 되거나 3분 안에 제대로 켜지지 않으면 이전 판으로 되돌려요.'
+                    : '적용하면 콤마가 새 버전을 받아 두고, 콤마를 다시 켤 때 바뀌어요.',
               ),
           ],
         ),
       ),
       actions: [
-        if (preview?.failure != null)
-          TextButton(onPressed: _ask, child: const Text('다시 물어보기')),
+        if (preview?.failure != null || applyFailure != null)
+          TextButton(
+            onPressed: _sending ? null : _ask,
+            child: const Text('다시 물어보기'),
+          ),
         TextButton(
-          onPressed: _applying ? null : () => Navigator.of(context).pop(),
+          onPressed: _sending ? null : () => Navigator.of(context).pop(),
           child: const Text('닫기'),
         ),
         FilledButton(
           key: const ValueKey('git-apply'),
-          onPressed: canApply ? () => _apply(plan) : null,
-          child: Text(_applying ? '요청 중…' : '적용'),
+          onPressed: plan == null || blocked != null || _sending
+              ? null
+              : () => _apply(plan),
+          child: _sending
+              ? const SizedBox.square(
+                  dimension: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Text('적용'),
         ),
       ],
     );
@@ -1218,6 +1783,32 @@ class _DialogNote extends StatelessWidget {
         child: Text(text, style: const TextStyle(fontSize: 13.5, height: 1.4)),
       ),
     ],
+  );
+}
+
+/// A warning box in a preview.
+class _Warning extends StatelessWidget {
+  const _Warning({required this.text, super.key});
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.all(12),
+    decoration: BoxDecoration(
+      color: _warn.withValues(alpha: 0.12),
+      borderRadius: BorderRadius.circular(12),
+      border: Border.all(color: _warn.withValues(alpha: 0.4)),
+    ),
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Icon(Icons.warning_amber_rounded, color: _warn, size: 20),
+        const SizedBox(width: 10),
+        Expanded(child: Text(text, style: const TextStyle(height: 1.45))),
+      ],
+    ),
   );
 }
 
@@ -1267,14 +1858,46 @@ class _PlanFacts extends StatelessWidget {
           note: plan.isNoOp ? '이미 이 커밋이라 달라지는 게 없어요.' : null,
         ),
         if (plan.requiresRestart && !plan.isNoOp)
-          const _Fact(
+          _Fact(
             label: '다시 시작',
             value: Text(
-              '적용하면 kovapilot을 다시 시작해야 해요.',
-              style: TextStyle(height: 1.5),
+              plan.inPlace
+                  ? '콤마 폴더가 바로 바뀌고, 다시 켜면 새 버전으로 돌아요.'
+                  : '적용하면 kovapilot을 다시 시작해야 해요.',
+              style: const TextStyle(height: 1.5),
             ),
           ),
-        if (!plan.dirtyKnown || plan.dirty)
+        if (plan.inPlace && plan.pins && !plan.isNoOp)
+          _Fact(
+            label: '자동 업데이트',
+            value: const Text(
+              '이 커밋으로 고정돼 자동 업데이트가 멈춰요.',
+              key: ValueKey('git-plan-pins'),
+              style: TextStyle(fontWeight: FontWeight.w700, height: 1.5),
+            ),
+            note: '다시 켜도 이 커밋 그대로예요. ${plan.branch}의 최신을 고르면 풀려요.',
+          ),
+        if (plan.inPlace && plan.pins && !plan.pinHonored)
+          _Warning(
+            key: const ValueKey('git-plan-pin-unknown'),
+            text:
+                '이 커밋은 고정을 모르는 옛 판이라, 콤마가 시동 끈 동안 최신을 받아 다음에 다시 켤 때 최신으로 바뀔 수 있어요.',
+          ),
+        if (plan.inPlace && !plan.guarded)
+          _Warning(
+            key: const ValueKey('git-plan-unguarded'),
+            text:
+                '이 커밋은 문제가 있어도 이전 판으로 저절로 되돌리지 못하는 옛 판이에요. 여기서 다시 바꾸기도 안 될 수 있어서, 돌아오려면 SSH가 필요할 수 있어요.',
+          ),
+        if (plan.inPlace && (plan.dirty || !plan.dirtyKnown))
+          _Warning(
+            key: const ValueKey('git-plan-dirty'),
+            text: !plan.dirtyKnown
+                ? '콤마에서 바뀐 파일이 있는지 확인하지 못했어요. 있으면 바꿀 때 지워져요.'
+                : '콤마에서 바뀐 파일 ${plan.dirtyCount ?? plan.dirtyFiles.length}개는 지워지고 바뀌어요(보관 없음)'
+                      '${plan.dirtyFiles.isEmpty ? '.' : ': ${plan.dirtyFiles.take(5).join(', ')}${(plan.dirtyCount ?? 0) > 5 ? ' …' : ''}'}',
+          ),
+        if (!plan.inPlace && (!plan.dirtyKnown || plan.dirty))
           Container(
             key: const ValueKey('git-plan-dirty'),
             margin: const EdgeInsets.only(top: 8),

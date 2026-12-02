@@ -5,11 +5,13 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_markers.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_object_filter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/features/road_view/scene3d/vehicle_mesh_painter.dart';
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/object_orientation.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_figures.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh.dart';
@@ -98,6 +100,19 @@ class RoadWorldPainter extends CustomPainter {
   /// Default road half-width when the frame has no lanes or edges.
   static const fallbackHalfWidth = 5.4;
 
+  /// Point [offset] meters to the left of the line [center] at forward
+  /// [x], measured across the line's direction (not straight sideways).
+  static (double, double) normalOffset(
+    double Function(double x) center,
+    double x,
+    double offset,
+  ) {
+    final slope = (center(x + 0.25) - center(x - 0.25)) / 0.5;
+    final s = slope.isFinite ? slope : 0.0;
+    final inv = 1 / math.sqrt(1 + s * s);
+    return (x - s * offset * inv, center(x) + offset * inv);
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
     if (size.isEmpty) return;
@@ -120,38 +135,43 @@ class RoadWorldPainter extends CustomPainter {
         look.headlights &&
         viewpoint != SceneViewpoint.topDown;
 
-    _paintSkyAndGround(frame);
-    _paintRoad(frame, road, xs);
-    if (layers.lanes) _paintLanes(frame, xs);
-    if (nightLights) _paintHeadlightPools(frame, look);
-    if (layers.path) _paintPath(frame);
-    if (viewpoint != SceneViewpoint.driver && scene.brakeActive) {
-      _paintBrakePool(frame);
-    }
-    if (layers.objects && director != null) {
-      SceneMarkers.paintBlindSpots(
-        canvas,
-        frame.camera,
-        scene,
-        director.blindSpots,
-        egoLength: vehicle.dimensions.length,
-        egoWidth: vehicle.dimensions.width,
-        timeSeconds: scene.monotonicTimeNanos / 1e9,
-      );
-    }
+    final studio = (director?.showroom ?? 0).clamp(0.0, 1.0);
+    if (studio < 1) {
+      _paintSkyAndGround(frame);
+      _paintRoad(frame, road, xs);
+      if (layers.lanes) _paintLanes(frame, xs);
+      if (nightLights) _paintHeadlightPools(frame, look);
+      if (layers.path) _paintPath(frame);
+      if (viewpoint != SceneViewpoint.driver && scene.brakeActive) {
+        _paintBrakePool(frame);
+      }
+      if (layers.objects && director != null) {
+        SceneMarkers.paintBlindSpots(
+          canvas,
+          frame.camera,
+          scene,
+          director.blindSpots,
+          egoLength: vehicle.dimensions.length,
+          egoWidth: vehicle.dimensions.width,
+          timeSeconds: scene.monotonicTimeNanos / 1e9,
+        );
+      }
 
-    final drawables = <_Drawable>[];
-    if (layers.scenery) _collectScenery(frame, road, drawables);
-    if (layers.objects) _collectObjects(frame, drawables);
-    drawables.sort((a, b) => b.depth.compareTo(a.depth));
-    for (final drawable in drawables) {
-      drawable.paint();
+      final drawables = <_Drawable>[];
+      if (layers.scenery) _collectScenery(frame, road, drawables);
+      if (layers.objects) _collectObjects(frame, drawables);
+      drawables.sort((a, b) => b.depth.compareTo(a.depth));
+      for (final drawable in drawables) {
+        drawable.paint();
+      }
+      if (nightLights && look.wetness > 0.5 && layers.objects) {
+        _paintWetStreaks(frame);
+      }
     }
-    if (nightLights && look.wetness > 0.5 && layers.objects) {
-      _paintWetStreaks(frame);
-    }
+    if (studio > 0) _paintStudio(frame, studio);
 
-    if (viewpoint == SceneViewpoint.driver) {
+    // Showroom uses an external camera even with the driver preference.
+    if (viewpoint == SceneViewpoint.driver && studio == 0) {
       _paintHood(frame);
     } else {
       _paintMeshVehicle(
@@ -174,7 +194,13 @@ class RoadWorldPainter extends CustomPainter {
         object: null,
       );
     }
-    if (layers.objects) {
+    if (layers.objects && studio < 1) {
+      if (studio > 0) {
+        canvas.saveLayer(
+          Offset.zero & size,
+          Paint()..color = Color.fromRGBO(255, 255, 255, 1 - studio),
+        );
+      }
       if (director != null) {
         SceneMarkers.paintLeadBubble(
           canvas,
@@ -186,8 +212,50 @@ class RoadWorldPainter extends CustomPainter {
       } else {
         _paintLeadBubble(frame);
       }
+      if (studio > 0) canvas.restore();
     }
     canvas.restore();
+  }
+
+  void _paintStudio(_Frame f, double blend) {
+    final rect = Offset.zero & f.size;
+    f.canvas.saveLayer(
+      rect,
+      Paint()..color = Color.fromRGBO(255, 255, 255, blend),
+    );
+    f.canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = const RadialGradient(
+          center: Alignment(0, -0.25),
+          radius: 1.05,
+          colors: [Color(0xFF303D4A), Color(0xFF0B1019)],
+        ).createShader(rect),
+    );
+    final d = vehicle.dimensions;
+    List<Offset> ellipse(double extra, double z) => [
+      for (var i = 0; i <= 64; i++)
+        f.camera
+            .project(
+              V3(
+                -d.length / 2 +
+                    math.cos(i * math.pi / 32) * (d.length * 0.66 + extra),
+                math.sin(i * math.pi / 32) * (d.width * 0.9 + extra),
+                z,
+              ),
+            )
+            ?.offset,
+    ].whereType<Offset>().toList();
+    final pad = Path()..addPolygon(ellipse(0, -0.012), true);
+    f.canvas.drawPath(pad, Paint()..color = const Color(0xFF26323F));
+    f.canvas.drawPath(
+      pad,
+      Paint()
+        ..color = const Color(0xFF738698)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+    f.canvas.restore();
   }
 
   /// Warm light pools ahead of the ego's headlights (night, dusk, rain).
@@ -251,7 +319,7 @@ class RoadWorldPainter extends CustomPainter {
     }
 
     const red = Color(0xFFFF3040);
-    for (final o in scene.objects) {
+    for (final o in scene.renderedObjects) {
       if (o.kind != TrackedObjectKind.vehicle &&
           o.kind != TrackedObjectKind.truck) {
         continue;
@@ -394,7 +462,9 @@ class RoadWorldPainter extends CustomPainter {
         LaneLineColor.blue => p.laneBlue,
         _ => p.laneWhite,
       };
-      final color = base.withValues(alpha: 0.25 + 0.75 * line.probability);
+      final color = base.withValues(
+        alpha: (0.25 + 0.75 * line.probability) * line.fade.clamp(0.0, 1.0),
+      );
       double at(double x) => RoadScene.interpolateLeft(line.points, x);
       final lineXs = xs
           .where((x) => x >= math.min(line.points.first.forwardMeters, 0) - 12)
@@ -425,7 +495,7 @@ class RoadWorldPainter extends CustomPainter {
   void _paintPath(_Frame f) {
     final path = scene.plannedPath;
     if (path.length < 2) return;
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     final end = math.min(
       path.last.forwardMeters,
       lead == null ? double.infinity : lead.distanceMeters - 0.8,
@@ -441,9 +511,16 @@ class RoadWorldPainter extends CustomPainter {
     List<Offset>? outline(double half, double z, {double from = start}) {
       final part = xs.where((x) => x >= from).toList();
       if (part.length < 2) return null;
+      // Width across the ribbon's own direction, so it keeps its width
+      // through a curve instead of thinning where it runs sideways.
+      V3 side(double x, double off) {
+        final (px, py) = normalOffset(center, x, off);
+        return V3(px, py, z);
+      }
+
       return f.camera.projectPolygon([
-        for (final x in part) V3(x, center(x) + half, z),
-        for (final x in part.reversed) V3(x, center(x) - half, z),
+        for (final x in part) side(x, half),
+        for (final x in part.reversed) side(x, -half),
       ]);
     }
 
@@ -731,14 +808,13 @@ class RoadWorldPainter extends CustomPainter {
   // ---------------------------------------------------------------- objects
 
   void _collectObjects(_Frame f, List<_Drawable> out) {
-    final lead = scene.leadObject;
-    for (final object in scene.objects) {
+    final lead = scene.renderedLeadObject;
+    for (final object in scene.renderedObjects) {
       if (object.distanceMeters <= -40 || object.distanceMeters > 180) continue;
-      // Cars beside/behind the ego would fill the chase camera's near
-      // field; the top-down view still shows them.
-      if (viewpoint != SceneViewpoint.topDown && object.distanceMeters < -6) {
-        continue;
-      }
+      // Ego-lane cars well behind the ego would fill the chase camera's
+      // near field; side-lane cars behind are drawn while on screen and the
+      // top-down view shows them all (SceneObjectFilter).
+      if (!SceneObjectFilter.draws(object, viewpoint, f.camera)) continue;
       final center = V3(
         object.distanceMeters + object.length / 2,
         object.leftMeters,
@@ -797,16 +873,24 @@ class RoadWorldPainter extends CustomPainter {
               final set = builtinBodyFor(object);
               final (nl, nw, nh) = set.lod0.size;
               final length = object.lengthMeters ?? nl;
+              final pose = ObjectOrientation.pose(
+                scene,
+                object,
+                length,
+                _laneYaw(object.distanceMeters + length / 2),
+              );
               _paintMeshVehicle(
                 f,
                 set,
                 VehiclePose(
-                  rearX: object.distanceMeters,
-                  leftY: object.leftMeters,
+                  // Canvas rotates around the unrotated box center, while
+                  // the GPU takes the rotated rear anchor. Convert explicitly.
+                  rearX: pose.rearX + length / 2 * (math.cos(pose.yaw) - 1),
+                  leftY: pose.leftY + length / 2 * math.sin(pose.yaw),
                   length: length,
                   width: object.widthMeters ?? nw,
                   height: object.heightMeters ?? nh,
-                  yaw: _laneYaw(object.distanceMeters + length / 2),
+                  yaw: pose.yaw,
                 ),
                 paintArgb: body.toARGB32(),
                 lamps: VehicleLamps(brake: object.brakeLights),
@@ -861,9 +945,11 @@ class RoadWorldPainter extends CustomPainter {
   }
 
   /// Built-in body for a tracked vehicle: trucks get the box truck,
-  /// cars a deterministic mix of SUV and sedan (by track id).
+  /// cars a deterministic mix of SUV and sedan (by track id). Approximate
+  /// vehicles (kovapilot stock rear cells) are always the plain sedan.
   static VehicleMeshSet builtinBodyFor(TrackedObject object) {
     if (object.kind == TrackedObjectKind.truck) return BuiltinVehicles.truckSet;
+    if (object.approximate) return BuiltinVehicles.sedanSet;
     final id = object.id;
     if (id == null) return BuiltinVehicles.sedanSet;
     return _hash(id * 31 + 7) < 0.45
@@ -923,7 +1009,7 @@ class RoadWorldPainter extends CustomPainter {
   }
 
   void _paintLeadBubble(_Frame f) {
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     if (lead == null || lead.distanceMeters <= 0) return;
     final anchor = f.camera.project(
       V3(
@@ -1021,14 +1107,23 @@ class RoadWorldPainter extends CustomPainter {
     double halfWidth,
     Color color,
   ) {
-    _strip(
-      f,
-      xs,
-      (x) => center(x) + halfWidth,
-      (x) => center(x) - halfWidth,
-      (x) => color,
-      z: 0.006,
-    );
+    // Offsets across the line's own direction (constant width in curves).
+    for (var index = 0; index < xs.length - 1; index++) {
+      final x0 = xs[index];
+      final x1 = xs[index + 1] + 0.05;
+      final (ax, ay) = normalOffset(center, x0, halfWidth);
+      final (bx, by) = normalOffset(center, x0, -halfWidth);
+      final (cx, cy) = normalOffset(center, x1, -halfWidth);
+      final (dx, dy) = normalOffset(center, x1, halfWidth);
+      _quad(
+        f,
+        V3(ax, ay, 0.006),
+        V3(bx, by, 0.006),
+        V3(cx, cy, 0.006),
+        V3(dx, dy, 0.006),
+        color,
+      );
+    }
   }
 
   void _quad(

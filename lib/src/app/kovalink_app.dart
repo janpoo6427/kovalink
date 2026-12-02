@@ -1,9 +1,9 @@
 import 'dart:io';
-
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
 import 'package:kovalink/src/app/kovalink_pages.dart';
+import 'package:kovalink/src/app/screen_awake.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/network/comma_advert_source.dart';
@@ -13,6 +13,7 @@ import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
+import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh_loader.dart';
 import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
@@ -28,6 +29,7 @@ class KovaLinkApp extends StatefulWidget {
     this.autoConnectBuilder,
     this.navigatorObservers = const [],
     this.tokenStore,
+    this.vehicleSupportStore,
   });
 
   /// Asset bundle for the vehicle model pack; null uses rootBundle.
@@ -56,6 +58,9 @@ class KovaLinkApp extends StatefulWidget {
   /// in-memory store under `flutter test`.
   final CommaTokenStore? tokenStore;
 
+  /// Sanitized support cache; tests default to memory (no path plugin).
+  final VehicleSupportStore? vehicleSupportStore;
+
   static bool get _underFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
 
@@ -80,12 +85,17 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   // through the registered comma's session.
   late final KovaParamsController kovaParams;
   late final CommaLink link;
+  late final VehicleSupportController vehicleSupport;
+  late final VehicleSupportBinding _vehicleSupportBinding;
   final vehicleModel = ValueNotifier<VehicleModelLoadResult>(
     VehicleModelLoadResult.bundledDefault,
   );
   String? _loadedModelId;
   bool _modelLoaded = false;
   late final KovaLinkPages _pages;
+  final _screenAwake = ScreenAwake();
+  final _navigatorKey = GlobalKey<NavigatorState>();
+  bool _wasBackgrounded = false;
 
   @override
   void initState() {
@@ -107,8 +117,21 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
               : SecureCommaTokenStore()),
     );
     kovaParams = KovaParamsController(sessionFor: link.sessionFor);
-    controller = GatewayController()
-      ..startDemo(route: settings.value.demoRoute);
+    controller = GatewayController();
+    vehicleSupport = VehicleSupportController(
+      store:
+          widget.vehicleSupportStore ??
+          (KovaLinkApp._underFlutterTest
+              ? MemoryVehicleSupportStore()
+              : FileVehicleSupportStore(storageRoot)),
+    );
+    _vehicleSupportBinding = VehicleSupportBinding(
+      cache: vehicleSupport,
+      params: kovaParams,
+      gateway: controller,
+      settings: settings,
+      link: link,
+    );
     final target = AppAutoConnectTarget(
       controller: controller,
       settings: settings,
@@ -127,6 +150,11 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
                 lastEndpoint: () =>
                     settings.value.registeredComma?.endpoints.origin ??
                     settings.value.lastDeviceEndpoint,
+                // Then the comma's VPN IP, tried only while this phone is on
+                // the tailnet (Wi-Fi first, so at home it stays on Wi-Fi).
+                knownEndpoints: () => [
+                  ?settings.value.registeredComma?.vpnEndpoint,
+                ],
                 canAttach: link.canAttach,
                 adverts: BonsoirCommaAdvertSource(),
               ));
@@ -148,6 +176,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       link: link,
       drive: (context) => KovaLinkHome(
         controller: controller,
+        vehicleSupport: vehicleSupport,
         vehicleModel: vehicleModel,
         settings: settings,
         library: library,
@@ -158,18 +187,38 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       ),
     );
     WidgetsBinding.instance.addObserver(this);
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    _screenAwake.setForeground(
+      lifecycle == null || lifecycle == AppLifecycleState.resumed,
+    );
     _loadVehicleModel();
-    settings.load();
+    // Load registration before exposing an offline snapshot from disk.
+    settings.load().then((_) {
+      if (mounted) vehicleSupport.load();
+    });
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    _screenAwake.setForeground(state == AppLifecycleState.resumed);
     switch (state) {
       case AppLifecycleState.resumed:
         autoConnect?.setForeground(true);
+        if (_wasBackgrounded) {
+          _wasBackgrounded = false;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted ||
+                WidgetsBinding.instance.lifecycleState !=
+                    AppLifecycleState.resumed) {
+              return;
+            }
+            _navigatorKey.currentState?.popUntil((route) => route.isFirst);
+          });
+        }
       case AppLifecycleState.paused ||
           AppLifecycleState.hidden ||
           AppLifecycleState.detached:
+        _wasBackgrounded = true;
         autoConnect?.setForeground(false);
       case AppLifecycleState.inactive:
         break;
@@ -180,6 +229,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   /// or connecting gateway session is never interrupted by the demo switch.
   void _applySettings() {
     final value = settings.value;
+    _screenAwake.setKeepSettingsOn(value.keepSettingsScreenOn);
     final idle =
         controller.mode != GatewayMode.live &&
         controller.mode != GatewayMode.connecting;
@@ -218,10 +268,13 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
 
   @override
   void dispose() {
+    _screenAwake.setForeground(false);
     WidgetsBinding.instance.removeObserver(this);
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);
+    _vehicleSupportBinding.dispose();
+    vehicleSupport.dispose();
     controller.dispose();
     kovaParams.dispose();
     link.dispose();
@@ -235,6 +288,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     const accent = KovaLinkApp.accentColor;
     return MaterialApp(
       title: 'KovaLink',
+      navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
       themeMode: switch (settings.value.appTheme) {
         AppThemeMode.system => ThemeMode.system,
@@ -246,7 +300,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
       // Every full-screen page is a route (see KovaRoutes): system back
       // goes back to the drive screen, and only there leaves the app.
       onGenerateRoute: _pages.onGenerateRoute,
-      navigatorObservers: widget.navigatorObservers,
+      navigatorObservers: [_screenAwake, ...widget.navigatorObservers],
     );
   }
 
@@ -300,6 +354,34 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
             color: dark ? const Color(0xFF27323D) : const Color(0xFFCBD3DB),
           ),
         ),
+      ),
+      dividerTheme: DividerThemeData(
+        color: dark ? const Color(0xFF29313B) : const Color(0xFFD7DDE3),
+        thickness: 1,
+        space: 1,
+      ),
+      listTileTheme: const ListTileThemeData(
+        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
+        minVerticalPadding: 12,
+      ),
+      filledButtonTheme: FilledButtonThemeData(
+        style: FilledButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      outlinedButtonTheme: OutlinedButtonThemeData(
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+        ),
+      ),
+      textButtonTheme: TextButtonThemeData(
+        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
       ),
       useMaterial3: true,
     );

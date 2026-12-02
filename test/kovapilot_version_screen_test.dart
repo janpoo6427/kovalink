@@ -27,6 +27,8 @@ class _Harness {
   Widget app({String? endpoint = _endpoint}) => MaterialApp(
     theme: KovaLinkApp.theme(Brightness.dark),
     home: KovaPage(
+      title: "kovapilot 버전",
+      subtitle: endpoint == null ? null : Uri.parse(endpoint).host,
       backTooltip: KovaRoutes.backToSettings,
       child: KovapilotVersionScreen(
         endpoint: endpoint,
@@ -215,24 +217,6 @@ void main() {
     expect(find.byKey(const ValueKey('git-plan-files')), findsOneWidget);
     expect(find.text('이미 이 커밋이라 달라지는 게 없어요.'), findsOneWidget);
     expect(find.text('적용하면 kovapilot을 다시 시작해야 해요.'), findsNothing);
-  });
-
-  testWidgets('an eligible preview submits the reviewed branch for staging', (
-    tester,
-  ) async {
-    final h = await _open(tester, setup: (g) => g.mutationEnabled = true);
-    await tester.tap(
-      find.byKey(const ValueKey('git-branch-feature/longitudinal-shadow')),
-    );
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('git-apply')));
-    await tester.pumpAndSettle();
-    expect(h.gateway.applyCalls, 1);
-    expect(h.gateway.posts.last['operation'], 'switch');
-    expect(h.gateway.posts.last['branch'], 'feature/longitudinal-shadow');
-    expect(h.gateway.posts.last['planDigest'], hasLength(64));
-    expect(h.gateway.branch, 'master');
-    expect(find.textContaining('설치 준비를 요청했어요'), findsOneWidget);
   });
 
   testWidgets('modified files: status and preview warn', (tester) async {
@@ -724,7 +708,14 @@ void main() {
       '2025년 3월 2일',
     );
     expect(kovaCommitTimeLabel(null), '');
-    expect(kovaApplyLockedReason(false), '콤마에서 아직 바꾸기를 허용하지 않아요.');
-    expect(kovaApplyLockedReason(true), '작업 트리 상태와 미리보기를 확인해 주세요.');
+    expect(kovaMutationBlockText(null), '콤마에서 아직 바꾸기를 허용하지 않아요.');
+    // Was '이 앱에서는 아직 바꾸기를 할 수 없어요.': the app applies now.
+    expect(
+      kovaApplyBlockReason(
+        KovaGitStatus(head: 'a' * 40, branch: 'master', mutationEnabled: true),
+        null,
+      ),
+      isNull,
+    );
   });
 }

@@ -119,6 +119,12 @@ optional; KovaLink draws a safe fallback when one is missing (see
 
 - `distanceMeters` of objects is the gap from the ego front bumper (scene
   origin) to the object's rear.
+- Confirmed cross traffic can include `motionHeadingRadians`
+  (zero forward, positive left), and `motionSpeedMps`
+  (estimated ground speed). The optional fields affect display orientation.
+  Approximate blind-spot and rear-cell objects have no measured heading.
+- When `odometerMeters` is absent, KovaLink integrates live `speedMps` over
+  consecutive monotonic telemetry timestamps for the road-marking animation.
 - `laneLines` supersedes `leftLane`/`rightLane`; without it the legacy pair
   is drawn as solid white lines.
 - `color`: `white`, `yellow`, `blue`; `style`: `solid`, `dashed`,
@@ -226,14 +232,19 @@ KovaLink refuses a gateway whose `schemaVersion` major is not 1.
   The bundled settings use numeric values. A numeric switch declares
   `"control": "switch"` with enum options `[0, 1]`, for off and on.
 - `access`: `readOnly` | `readWrite`. `applyPolicy`: `immediate` (used right
-  away), `offroad` (may only change while the device is offroad), `parked`
+  away), `offroad` (used from the next start; since 2026-11-27 it may change
+  offroad or in P with the vehicle stationary and disengaged, older gateways
+  need offroad), `parked`
   (may change offroad or in P with the vehicle stationary and disengaged), or `restart`
   (used when the consuming process next starts). Optional `savePolicy: anytime`
   enables authorized saves independently of ignition and gear. Older
   documents without the field keep their existing write restrictions.
   A restart setting can report `applyState` of `awaitingStart`,
   `pendingRestart`, or `applied` with the optional `appliedValue` from
-  the running process. `availability`/`applyStatus`: `available`,
+  the running process. A parked setting can report `pendingParked` when
+  the saved `value` differs from the running process's `appliedValue`.
+  Curve slowdown reports `awaitingLongitudinal` when its dependency is
+  supported and waiting to be enabled or applied. `availability`/`applyStatus`: `available`,
   `pendingConsumer` (value is stored but nothing uses it yet), `unsupported`.
 - `device.offroad` comes from `IsOffroad`. Optional `device.parked` comes from
   fresh, valid vehicle and selfdrive messages. The gateway evaluates these
@@ -252,6 +263,13 @@ KovaLink parsing rules:
   settings are not drawn (forward-compatible; the gateway does not emit these
   yet).
 - Settings whose `groupId` is unknown are drawn in a trailing "기타" group.
+- Optional top-level `bundles` (`id`, `groupId`, `order`, `title`, `description`):
+  settings of that group whose `bundleId` names a bundle are drawn as one item
+  (title and every member value on one line; opened, each member keeps its own
+  control and sends its own `key`). Bundles are ordered with the single settings
+  by `order`. An unknown or malformed bundle, or one in another group, leaves its
+  settings as single items. Apps before 1.0.16 ignore `bundles` and draw every
+  setting on its own.
 
 ### `POST /v1/kova-params/update`
 
@@ -347,6 +365,16 @@ Contract: kovapilot `docs/kovapilot/KOVALINK_GATEWAY.md`. Client: `lib/src/kovap
   worktree is known and clean. The server rechecks both conditions and the
   preview digest. Wi-Fi maintenance uses an authenticated session. Link
   requests staging. The comma can install the staged update on restart.
+  Since 2026-11-27 (janpoo6427) the comma takes 적용 offroad or stopped in P
+  with steering and longitudinal control released; `mutationBlock` is then
+  `parkedOrUpdaterBusy` ("P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른
+  업데이트를 하지 않을 때 바꿀 수 있어요."). An older kovapilot says
+  `offroadOrUpdaterBusy` and needs the car off.
+- 콤마 다시 켜기 stays on at any time for the registered phone, also with the
+  car on, while driving and while an update downloads (the dialog says a
+  download starts again after the restart). Only `mutationBlock:
+  authorization` turns it off with its reason. An older kovapilot refuses with
+  the car on: `403 restart_blocked` shows a line that says so.
 - `cruise.openpilot_longitudinal` reports a numeric saved and applied
   value. Link sends `expectedValue` with this setting's update. Its
   `savePolicy: parked` requires a live Park state before saving.
@@ -366,3 +394,18 @@ phone access is unavailable.
 `tool/e2e/git_gateway_fixture.py`, against a throwaway repository (4 origin
 branches, 25 commits; dirty, updater text, hidden checkout and slow-git
 switches). Skipped unless `KOVA_E2E_GIT_HOOK` is set.
+
+### Display-only object continuity (2026-12-01)
+
+The renderer may ease positions between adjacent observations of the same unique
+ID, source flags and side lane. The raw object list, lead selection, distances,
+velocities and blind-spot warnings remain unchanged. Presentation lag is bounded
+to 1.5m longitudinal / 0.3m lateral with an 80ms time constant. Leads, reverse,
+large jumps, duplicate IDs, source changes and frame gaps bypass/reset smoothing.
+Missing objects are removed immediately; the client never extrapolates occupancy.
+
+Rear cell IDs (-1/-2) and blind-spot IDs (-3/-4) identify occupancy sources, not
+physical cars. The optional `blindSpot` flag is preserved. They must not be
+aliased to positive radar IDs by proximity alone. The server admission gap and
+source-switch jumps therefore remain visible; smooth cross-source tracking needs
+an explicit trustworthy association/validity contract, not invented detections.

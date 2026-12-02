@@ -231,14 +231,50 @@ void main() {
             'operation': 'switch',
             'commit': _a,
             'changedFileCount': 0,
-            'beforeBranch': null,
+            'beforeBranch': 'master',
+            'dirty': false,
           },
         ),
       );
       expect(plan.operation, KovaGitOperation.switchBranch);
       expect(plan.isNoOp, isTrue);
-      expect(plan.beforeBranch, isNull);
+      expect(plan.beforeBranch, 'master');
     });
+
+    test(
+      'same commit still permits branch change, attach and dirty restore',
+      () {
+        for (final before in ['other', null]) {
+          final plan = KovaGitPlan.fromJson(
+            _plan(
+              extra: {
+                'operation': 'switch',
+                'commit': _a,
+                'changedFileCount': 0,
+                'beforeBranch': before,
+                'dirty': false,
+              },
+            ),
+          );
+          expect(plan.isNoOp, isFalse, reason: 'beforeBranch=$before');
+        }
+        final dirty = KovaGitPlan.fromJson(
+          _plan(extra: {'commit': _a, 'changedFileCount': 0, 'dirty': true}),
+        );
+        expect(dirty.isNoOp, isFalse);
+        final unknown = KovaGitPlan.fromJson(
+          _plan(
+            extra: {
+              'commit': _a,
+              'changedFileCount': 0,
+              'dirty': false,
+              'dirtyKnown': false,
+            },
+          ),
+        );
+        expect(unknown.isNoOp, isFalse);
+      },
+    );
 
     test('malformed plans are refused', () {
       for (final extra in <Map<String, Object?>>[

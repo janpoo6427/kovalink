@@ -3,7 +3,11 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:kovalink/src/models/road_geometry_smoother.dart';
+import 'package:kovalink/src/models/object_orientation.dart';
+import 'package:kovalink/src/models/object_continuity.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/road_travel.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
@@ -25,6 +29,7 @@ class GatewayController extends ChangeNotifier {
   GatewayMode mode = GatewayMode.disconnected;
   RoadScene scene = DemoDriveScenario().sceneAt(Duration.zero);
   String? errorMessage;
+  DateTime? lastTelemetryAt;
   String? connectedEndpoint;
   bool gatewayAuthenticated = false;
 
@@ -33,8 +38,18 @@ class GatewayController extends ChangeNotifier {
 
   static const demoFrameInterval = Duration(milliseconds: 50);
 
+  /// Local receive watchdog; independent of vehicle timestamps and packets.
+  static const telemetryTimeout = Duration(seconds: 1);
+  Timer? _telemetryTimer;
+  bool telemetryStale = false;
   Timer? _demoTimer;
   DemoDriveScenario? _scenario;
+
+  /// Smooths live model geometry for display (the demo is already smooth).
+  final _smoother = RoadGeometrySmoother();
+  final _roadTravel = RoadTravel();
+  final _objectOrientation = ObjectOrientationTracker();
+  final _objectContinuity = ObjectContinuity();
   Duration _demoElapsed = Duration.zero;
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
@@ -56,6 +71,7 @@ class GatewayController extends ChangeNotifier {
       errorMessage,
       connectedEndpoint,
       gatewayAuthenticated,
+      telemetryStale,
       demoRoute,
     );
     if (now == _lastStatus) return;
@@ -81,10 +97,10 @@ class GatewayController extends ChangeNotifier {
     final scenario = DemoDriveScenario(route: demoRoute, seed: seed);
     _scenario = scenario;
     _demoElapsed = Duration.zero;
-    scene = scenario.sceneAt(_demoElapsed);
+    scene = _objectOrientation.apply(scenario.sceneAt(_demoElapsed));
     _demoTimer = Timer.periodic(demoFrameInterval, (_) {
       _demoElapsed += demoFrameInterval;
-      scene = scenario.sceneAt(_demoElapsed);
+      scene = _objectOrientation.apply(scenario.sceneAt(_demoElapsed));
       notifyListeners();
     });
     notifyListeners();
@@ -191,8 +207,12 @@ class GatewayController extends ChangeNotifier {
     bool authenticated = false,
   }) {
     _socket = socket;
+    _smoother.reset();
     connectedEndpoint = endpoint;
     gatewayAuthenticated = authenticated;
+    lastTelemetryAt = null;
+    scene = RoadScene.unavailable;
+    telemetryStale = true;
     mode = GatewayMode.live;
     _socketSubscription = socket.listen(
       _handleMessage,
@@ -223,7 +243,39 @@ class GatewayController extends ChangeNotifier {
       if (decoded is! Map<String, dynamic>) {
         throw const FormatException('telemetry frame은 JSON object여야 합니다.');
       }
-      scene = RoadScene.fromJson(decoded);
+      // Validate before mutating travel/filter state.
+      final speed = (decoded['speedMps'] as num).toDouble();
+      final nanos = (decoded['monotonicTimeNanos'] as num).toDouble();
+      if (!speed.isFinite || !nanos.isFinite || nanos < 0) {
+        throw const FormatException('Invalid telemetry base values');
+      }
+      final roadDistance = _roadTravel.update(
+        (decoded['monotonicTimeNanos'] as num).toInt(),
+        (decoded['speedMps'] as num).toDouble(),
+        reported: (decoded['odometerMeters'] as num?)?.toDouble(),
+        reverse: decoded['gear'] == 'reverse',
+      );
+      scene = _objectContinuity.apply(
+        _objectOrientation.apply(
+          _smoother.apply(
+            RoadScene.fromJson(decoded, displayOdometerMeters: roadDistance),
+          ),
+        ),
+      );
+      lastTelemetryAt = DateTime.now();
+      telemetryStale = false;
+      errorMessage = null;
+      _telemetryTimer?.cancel();
+      _telemetryTimer = Timer(telemetryTimeout, () {
+        if (mode != GatewayMode.live) return;
+        telemetryStale = true;
+        scene = RoadScene.unavailable;
+        _smoother.reset();
+        _roadTravel.reset();
+        _objectOrientation.reset();
+        _objectContinuity.reset();
+        notifyListeners();
+      });
       notifyListeners();
     } on Object {
       errorMessage = '차에서 받은 주행 정보를 읽을 수 없어요.';
@@ -241,6 +293,15 @@ class GatewayController extends ChangeNotifier {
   }
 
   void _closeTransport({bool closeSocket = true}) {
+    _telemetryTimer?.cancel();
+    _telemetryTimer = null;
+    telemetryStale = false;
+    scene = RoadScene.unavailable;
+    _smoother.reset();
+    _roadTravel.reset();
+    _objectOrientation.reset();
+    _objectContinuity.reset();
+    lastTelemetryAt = null;
     _demoTimer?.cancel();
     _demoTimer = null;
     _scenario = null;

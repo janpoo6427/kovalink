@@ -1,3 +1,8 @@
+import 'package:kovalink/src/services/vehicle_support_controller.dart';
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
+import 'dart:async';
+import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
+import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
@@ -24,12 +29,16 @@ import 'package:kovalink/src/widgets/while_shown_builder.dart';
 import 'package:thermion_flutter/thermion_flutter.dart';
 import 'package:vector_math/vector_math_64.dart' as vector;
 
+import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
+
 enum RoadViewMode { scene, camera, overlay }
 
 class RoadViewScreen extends StatefulWidget {
   const RoadViewScreen({
     required this.controller,
     this.vehicleModel,
+    this.kovaParams,
+    this.vehicleSupport,
     this.viewpoint = SceneViewpoint.chase,
     this.theme = SceneTheme.clear,
     this.layers = const SceneLayers(),
@@ -44,6 +53,8 @@ class RoadViewScreen extends StatefulWidget {
     super.key,
   });
   final GatewayController controller;
+  final KovaParamsController? kovaParams;
+  final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
 
   /// Loaded model pack. Null keeps the bundled default pack.
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
@@ -85,8 +96,79 @@ class RoadViewScreen extends StatefulWidget {
   State<RoadViewScreen> createState() => _RoadViewScreenState();
 }
 
-class _RoadViewScreenState extends State<RoadViewScreen> {
+class _RoadViewScreenState extends State<RoadViewScreen>
+    with SingleTickerProviderStateMixin {
   RoadViewMode mode = RoadViewMode.scene;
+  late final AnimationController _showroom;
+  Timer? _freshnessTimer;
+  bool _parkTarget = false;
+  double _parkOrbit = 0;
+  bool _reduceMotion = false;
+  final _summaryScroll = ScrollController();
+  DateTime? _expiredTelemetry;
+
+  bool get _offlineShowroom => switch (widget.controller.mode) {
+    GatewayMode.disconnected ||
+    GatewayMode.connecting ||
+    GatewayMode.error => true,
+    GatewayMode.live => widget.controller.telemetryStale,
+    GatewayMode.demo => false,
+  };
+
+  bool get _eligiblePark =>
+      _offlineShowroom ||
+      (widget.controller.mode == GatewayMode.live &&
+          widget.controller.lastTelemetryAt == _expiredTelemetry) ||
+      ParkShowroomPolicy.shouldShow(
+        scene: widget.controller.scene,
+        mode: widget.controller.mode,
+        now: DateTime.now(),
+        lastTelemetryAt: widget.controller.lastTelemetryAt,
+      );
+
+  void _syncPark() {
+    if (!mounted) return;
+    final target = _eligiblePark;
+    if (target != _parkTarget) {
+      if (target && _showroom.value == 0) _parkOrbit = 0;
+      _parkTarget = target;
+      // Continue from the current camera, even during a quick P-D-P change.
+      _showroom.animateTo(
+        target ? 1 : 0,
+        duration: _reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 1200),
+        curve: Curves.easeInOutCubic,
+      );
+    }
+    _freshnessTimer?.cancel();
+    _freshnessTimer = null;
+    if (!_offlineShowroom &&
+        widget.controller.mode == GatewayMode.live &&
+        widget.controller.lastTelemetryAt != null &&
+        widget.controller.lastTelemetryAt != _expiredTelemetry) {
+      final received = widget.controller.lastTelemetryAt!;
+      final remaining =
+          ParkShowroomPolicy.freshness - DateTime.now().difference(received);
+      _freshnessTimer = Timer(
+        remaining.isNegative ? Duration.zero : remaining,
+        () {
+          _expiredTelemetry = received;
+          _syncPark();
+        },
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    widget.controller.removeListener(_syncPark);
+    _freshnessTimer?.cancel();
+    _showroom.dispose();
+    _summaryScroll.dispose();
+    super.dispose();
+  }
+
   late final SceneDirector _director = widget.director ?? SceneDirector();
   bool _gpuFailed = false;
 
@@ -102,12 +184,34 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
   @override
   void initState() {
     super.initState();
+    _showroom = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 1200),
+    );
+    _parkTarget = _eligiblePark;
+    _showroom.value = _parkTarget ? 1 : 0;
+    widget.controller.addListener(_syncPark);
+    _syncPark();
     _diag.loadDevice();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (_reduceMotion && _showroom.isAnimating) {
+      _showroom.value = _parkTarget ? 1 : 0;
+    }
   }
 
   @override
   void didUpdateWidget(covariant RoadViewScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncPark);
+      widget.controller.addListener(_syncPark);
+    }
+    _syncPark();
     if (oldWidget.renderQuality != widget.renderQuality) {
       // Choosing a quality again is the user's retry: after a failure the
       // whole chain (first texture path, then the retry) runs again.
@@ -213,10 +317,15 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
       listenable: Listenable.merge([
         widget.controller,
         widget.controller.roadStream,
+        _showroom,
+        ?widget.kovaParams,
+        ?widget.vehicleSupport,
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
-        final scene = widget.controller.scene;
+        final scene = _offlineShowroom
+            ? RoadScene.idle
+            : widget.controller.scene;
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 680;
@@ -226,36 +335,120 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
               showNumbers: widget.showHud,
               bottomInset: MediaQuery.paddingOf(context).bottom,
             ).noticeArea;
-            final frame = _director.update(
+            final roadFrame = _director.update(
               scene,
               constraints.biggest,
               viewpoint: widget.viewpoint,
               vehicle: _vehicleModel.profile,
             );
+            final frame = SceneDirector.showroomFrame(
+              roadFrame,
+              constraints.biggest,
+              _vehicleModel.profile,
+              _showroom.value,
+              orbitRadians: _parkOrbit,
+            );
             return Stack(
               fit: StackFit.expand,
               children: [
                 _buildRoadSurface(scene, frame, notice),
-                DriveHud(
-                  scene: scene,
-                  compact: compact,
-                  unit: widget.speedUnit,
-                  showNumbers: widget.showHud,
-                ),
-                Positioned(
-                  left: 18,
-                  bottom: 22 + MediaQuery.paddingOf(context).bottom,
-                  child: _ModeButton(
-                    mode: mode,
-                    onPressed: () => setState(() {
-                      // The GPU view remounts on return; confirm it again.
-                      _gpuVerified = false;
-                      mode =
-                          RoadViewMode.values[(mode.index + 1) %
-                              RoadViewMode.values.length];
-                    }),
+                if (_parkTarget && _eligiblePark && _showroom.value == 1)
+                  Positioned.fromRect(
+                    rect: SceneDirector.showroomBounds(constraints.biggest),
+                    child: GestureDetector(
+                      key: const ValueKey('park-orbit-gesture'),
+                      behavior: HitTestBehavior.opaque,
+                      onHorizontalDragUpdate: (details) {
+                        if (!_eligiblePark || _showroom.value != 1) return;
+                        setState(() {
+                          final width = SceneDirector.showroomBounds(
+                            constraints.biggest,
+                          ).width;
+                          _parkOrbit -= details.delta.dx / width * 2 * math.pi;
+                          _parkOrbit = math.atan2(
+                            math.sin(_parkOrbit),
+                            math.cos(_parkOrbit),
+                          );
+                        });
+                      },
+                    ),
                   ),
-                ),
+                if (_showroom.value < 1)
+                  Opacity(
+                    opacity: (1 - _showroom.value * 2).clamp(0.0, 1.0),
+                    child: DriveHud(
+                      scene: scene,
+                      compact: compact,
+                      unit: widget.speedUnit,
+                      showNumbers: widget.showHud,
+                      roadHorizonY: roadFrame.camera.horizonY,
+                      onSupportPressed: () =>
+                          _supportPanel().showDetails(context),
+                    ),
+                  ),
+                if (_showroom.value > 0)
+                  Positioned(
+                    left: 20,
+                    right: constraints.maxWidth > constraints.maxHeight
+                        ? constraints.maxWidth * .70
+                        : 20,
+                    bottom: 20 + MediaQuery.paddingOf(context).bottom,
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(
+                        maxHeight: constraints.maxWidth > constraints.maxHeight
+                            ? constraints.maxHeight * .7
+                            : math.max(
+                                0.0,
+                                constraints.maxHeight -
+                                    SceneDirector.showroomBounds(
+                                      constraints.biggest,
+                                    ).bottom -
+                                    32 -
+                                    MediaQuery.paddingOf(context).bottom,
+                              ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(24),
+                        child: Scrollbar(
+                          controller: _summaryScroll,
+                          thumbVisibility: true,
+                          child: SingleChildScrollView(
+                            controller: _summaryScroll,
+                            key: const PageStorageKey(
+                              'showroom-summary-scroll',
+                            ),
+                            child: IgnorePointer(
+                              ignoring: !_parkTarget || _showroom.value < 1,
+                              child: Opacity(
+                                opacity: ((_showroom.value - 0.5) * 2).clamp(
+                                  0.0,
+                                  1.0,
+                                ),
+                                child: _supportPanel(),
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                if (!_parkTarget && _showroom.value == 0)
+                  Positioned(
+                    key: const ValueKey('road-view-mode-button'),
+                    left: 18,
+                    bottom: 22 + MediaQuery.paddingOf(context).bottom,
+                    child: _ModeButton(
+                      mode: mode,
+                      onPressed: () => setState(() {
+                        // The GPU view remounts on return; confirm it again.
+                        _gpuVerified = false;
+                        mode =
+                            RoadViewMode.values[(mode.index + 1) %
+                                RoadViewMode.values.length];
+                        _syncPark();
+                      }),
+                    ),
+                  ),
               ],
             );
           },
@@ -263,6 +456,47 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
       },
     );
   }
+
+  ParkVehicleFeatures _supportPanel() => ParkVehicleFeatures(
+    liveDocument:
+        widget.vehicleSupport?.value == null ||
+            widget.vehicleSupport?.value?.identity ==
+                widget.kovaParams?.connectionIdentity
+        ? widget.kovaParams?.document
+        : null,
+    liveFresh:
+        widget.controller.mode == GatewayMode.live &&
+        !widget.controller.telemetryStale &&
+        widget.controller.scene.telemetryFresh &&
+        widget.controller.lastTelemetryAt != null &&
+        DateTime.now().difference(widget.controller.lastTelemetryAt!) <=
+            const Duration(seconds: 1) &&
+        widget.kovaParams?.status == KovaLinkStatus.connected &&
+        widget.kovaParams?.lastReadAt != null &&
+        DateTime.now().difference(widget.kovaParams!.lastReadAt!) <=
+            const Duration(seconds: 6),
+    liveUpdates: Listenable.merge([
+      widget.controller,
+      ?widget.kovaParams,
+      ?widget.vehicleSupport,
+    ]),
+    currentPanel: _supportPanel,
+    snapshot: widget.vehicleSupport?.value,
+    storageError: widget.vehicleSupport is VehicleSupportController
+        ? (widget.vehicleSupport! as VehicleSupportController).storageError
+        : null,
+    document:
+        widget.vehicleSupport == null &&
+            widget.controller.mode == GatewayMode.live &&
+            widget.kovaParams?.status == KovaLinkStatus.connected
+        ? widget.kovaParams?.document
+        : null,
+    telemetryUnavailable:
+        widget.controller.mode == GatewayMode.live &&
+        widget.controller.telemetryStale,
+    connected: widget.controller.mode == GatewayMode.live,
+    demo: widget.controller.mode == GatewayMode.demo,
+  );
 
   VehicleModelLoadResult get _vehicleModel =>
       widget.vehicleModel?.value ?? VehicleModelLoadResult.bundledDefault;
@@ -291,11 +525,11 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
     DirectorFrame frame,
     NoticeArea notice,
   ) {
-    if (mode == RoadViewMode.scene) {
+    if (_parkTarget || frame.showroom > 0 || mode == RoadViewMode.scene) {
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;
       final look = SceneLook.resolve(widget.theme, scene.roadType);
-      final rain = look.rain
+      final rain = look.rain && frame.showroom == 0
           ? IgnorePointer(
               child: CustomPaint(
                 painter: RainOverlayPainter(
@@ -341,7 +575,7 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
                   onVerified: _onGpuVerified,
                   onUnverified: _onGpuUnverified,
                 ),
-            if (widget.layers.objects && !underlay)
+            if (widget.layers.objects && !underlay && frame.showroom == 0)
               IgnorePointer(
                 child: CustomPaint(
                   painter: SceneMarkersPainter(
@@ -363,7 +597,8 @@ class _RoadViewScreenState extends State<RoadViewScreen> {
         children: [
           _softwareWorld(scene, frame, vehicleModel),
           ?rain,
-          if (widget.nativeVehicleOverlay &&
+          if (frame.showroom == 0 &&
+              widget.nativeVehicleOverlay &&
               widget.viewpoint == SceneViewpoint.chase &&
               _supportsNativeVehicle &&
               glbAssetPath != null)
@@ -465,9 +700,11 @@ class _ModeButton extends StatelessWidget {
       child: LiquidGlass(
         radius: 22,
         blur: 16,
-        tint: const Color(0x32131F2C),
+        tint: const Color(0xE6131F2C),
         padding: EdgeInsets.zero,
         child: IconButton(
+          constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+          color: const Color(0xFFF4F6F8),
           onPressed: onPressed,
           icon: Icon(switch (mode) {
             RoadViewMode.scene => Icons.view_in_ar_outlined,

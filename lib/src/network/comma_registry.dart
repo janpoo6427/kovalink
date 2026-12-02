@@ -7,6 +7,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/kovapilot_endpoints.dart';
+import 'package:kovalink/src/network/local_endpoint_policy.dart';
 
 @immutable
 class RegisteredComma {
@@ -14,6 +15,7 @@ class RegisteredComma {
     required this.pin,
     required this.host,
     this.port = kovaGatewayDefaultPort,
+    this.vpnHost,
   });
 
   /// The comma's identity. Its address may change; the pin does not.
@@ -22,19 +24,41 @@ class RegisteredComma {
   /// Last address it answered on (tried first by the Finder).
   final String host;
   final int port;
+  final String? vpnHost;
+
+  /// The comma's VPN IP (no MagicDNS name).
+  static bool isTailscaleHost(String host) =>
+      LocalEndpointPolicy.isTailnetAddress(host);
+
+  /// The Gateway over the comma's VPN, when its VPN IP is known.
+  String? get vpnEndpoint => vpnHost == null
+      ? null
+      : KovapilotEndpoints(
+          host: vpnHost!,
+          port: kovaGatewayTailnetPort,
+          secure: true,
+        ).origin;
 
   KovapilotEndpoints get endpoints =>
       KovapilotEndpoints(host: host, port: port, secure: true);
 
   /// Same comma, new address.
   RegisteredComma at(String host, int port) =>
-      RegisteredComma(pin: pin, host: host, port: port);
+      RegisteredComma(pin: pin, host: host, port: port, vpnHost: vpnHost);
+
+  RegisteredComma withVpnHost(String? value) =>
+      RegisteredComma(pin: pin, host: host, port: port, vpnHost: value);
 
   /// True when [device] presented this comma's certificate over TLS.
   bool isPresentedBy(KovaDevice device) =>
       device.secure && pin.matches(device.pin);
 
-  Map<String, Object> toJson() => {'pin': pin.hex, 'host': host, 'port': port};
+  Map<String, Object> toJson() => {
+    'pin': pin.hex,
+    'host': host,
+    'port': port,
+    'vpnHost': ?vpnHost,
+  };
 
   /// Null unless the pin, host (local-only policy) and port are valid.
   static RegisteredComma? fromJson(Object? json) {
@@ -44,7 +68,13 @@ class RegisteredComma {
     final port = json['port'];
     if (pin == null || host is! String || port is! int) return null;
     if (port < 1 || port > 65535 || !isPolicyTarget(host, port)) return null;
-    return RegisteredComma(pin: pin, host: host, port: port);
+    final vpnHost = json['vpnHost'];
+    return RegisteredComma(
+      pin: pin,
+      host: host,
+      port: port,
+      vpnHost: vpnHost is String && isTailscaleHost(vpnHost) ? vpnHost : null,
+    );
   }
 
   @override
@@ -52,10 +82,11 @@ class RegisteredComma {
       other is RegisteredComma &&
       other.pin == pin &&
       other.host == host &&
-      other.port == port;
+      other.port == port &&
+      other.vpnHost == vpnHost;
 
   @override
-  int get hashCode => Object.hash(pin, host, port);
+  int get hashCode => Object.hash(pin, host, port, vpnHost);
 
   @override
   String toString() => 'RegisteredComma(${pin.short} at $host:$port)';

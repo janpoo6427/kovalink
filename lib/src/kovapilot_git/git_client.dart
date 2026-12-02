@@ -1,6 +1,6 @@
-// HTTP client for the kovapilot gateway Git maintenance API (read-only
-// inspection and switch/reset previews). Errors become one plain Korean line;
-// the gateway's own message is never shown.
+// HTTP client for the kovapilot gateway Git maintenance API: inspection,
+// switch/reset previews and applying a previewed change. Errors become one
+// plain Korean line; the gateway's own message is never shown.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -32,8 +32,18 @@ enum KovaGitFailure {
   /// 400 `invalid_git_request`: unknown branch, bad or unreachable commit.
   invalidRequest,
 
-  /// 403 `git_mutation_disabled`: apply is not allowed yet.
+  /// 403 `git_mutation_disabled`: apply is not allowed right now.
   mutationDisabled,
+
+  /// 409 `git_plan_changed`: the comma's state moved since the preview.
+  planChanged,
+
+  /// 403 `git_apply_blocked`: the updater got busy or the checkout is not
+  /// known to be clean.
+  applyBlocked,
+
+  /// 403 `restart_blocked`: the comma does not take a restart right now.
+  restartBlocked,
 
   /// 404/405: this kovapilot has no Git maintenance API.
   unsupported,
@@ -88,7 +98,12 @@ abstract final class KovaGitText {
   static const unavailable = '콤마에서 kovapilot 버전 정보를 읽지 못했어요. 잠시 뒤 다시 해 주세요.';
   static const invalidRequest = '콤마가 이 요청을 받지 않았어요. 브랜치나 커밋을 다시 골라 주세요.';
   static const mutationDisabled = '콤마에서 아직 바꾸기를 허용하지 않아요.';
+  static const planChanged = '미리 본 뒤에 콤마나 브랜치가 바뀌었어요. 다시 미리 보고 적용해 주세요.';
+  static const applyBlocked = '콤마가 다른 업데이트를 하고 있거나 수정된 파일이 있어서 바꾸지 못했어요.';
   static const unsupported = '콤마의 kovapilot이 아직 이 기능을 지원하지 않아요.';
+  static const restartBlocked =
+      '콤마가 다시 켜기를 받지 않았어요. 등록한 휴대폰으로 연결했는지 확인해 주세요. 예전 kovapilot은 시동을 꺼야 다시 켤 수 있어요.';
+  static const restartUnavailable = '콤마가 다시 켜기를 받지 못했어요. 잠시 뒤 다시 해 주세요.';
   static const format = '콤마에서 받은 내용을 읽을 수 없어요.';
   static const http = '콤마에서 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.';
 }
@@ -120,15 +135,27 @@ KovaGitException kovaGitError(int statusCode, String? code) =>
         statusCode: statusCode,
         code: code,
       ),
-      (403, 'git_apply_blocked') => KovaGitException(
-        KovaGitFailure.mutationDisabled,
-        '작업 트리가 깨끗하고 업데이트가 쉬고 있을 때 적용할 수 있어요.',
+      (409, 'git_plan_changed') => KovaGitException(
+        KovaGitFailure.planChanged,
+        KovaGitText.planChanged,
         statusCode: statusCode,
         code: code,
       ),
-      (409, 'git_plan_changed') => KovaGitException(
-        KovaGitFailure.invalidRequest,
-        '콤마나 원격 브랜치가 바뀌었어요. 미리보기를 다시 열어 주세요.',
+      (403, 'git_apply_blocked') => KovaGitException(
+        KovaGitFailure.applyBlocked,
+        KovaGitText.applyBlocked,
+        statusCode: statusCode,
+        code: code,
+      ),
+      (403, 'restart_blocked') => KovaGitException(
+        KovaGitFailure.restartBlocked,
+        KovaGitText.restartBlocked,
+        statusCode: statusCode,
+        code: code,
+      ),
+      (503, 'restart_unavailable') => KovaGitException(
+        KovaGitFailure.unavailable,
+        KovaGitText.restartUnavailable,
         statusCode: statusCode,
         code: code,
       ),
@@ -203,10 +230,7 @@ class KovaGitClient {
   Uri _uri(String path, [Map<String, String>? query]) =>
       baseUri.replace(path: path, queryParameters: query);
 
-  Future<Object?> _call(
-    Future<KovaHttpResponse> Function() send, {
-    int expectedStatus = 200,
-  }) async {
+  Future<Object?> _call(Future<KovaHttpResponse> Function() send) async {
     final KovaHttpResponse response;
     try {
       response = await send();
@@ -236,10 +260,8 @@ class KovaGitClient {
     } on FormatException {
       json = null;
     }
-    if (response.statusCode != expectedStatus) {
-      if (response.statusCode >= 200 && response.statusCode < 300) {
-        throw const KovaGitException(KovaGitFailure.format, KovaGitText.format);
-      }
+    // 202: apply or restart accepted (the comma does the rest).
+    if (response.statusCode != 200 && response.statusCode != 202) {
       String? code;
       if (json is Map && json['error'] is Map) {
         final value = (json['error'] as Map)['code'];
@@ -271,13 +293,20 @@ class KovaGitClient {
     parseKovaGitBranches,
   );
 
-  /// One page of HEAD history. [limit] 1..100, [cursor] 0..10000 (the
-  /// gateway's bounds; anything else is refused before sending).
-  Future<KovaGitLogPage> log({int limit = 20, int cursor = 0}) async {
+  /// One page of HEAD history, or of the fetched origin [branch] (a
+  /// kovapilot from 2026-11-30 picks an older commit of another branch in
+  /// one change). [limit] 1..100, [cursor] 0..10000 (the gateway's bounds;
+  /// anything else is refused before sending).
+  Future<KovaGitLogPage> log({
+    int limit = 20,
+    int cursor = 0,
+    String? branch,
+  }) async {
     if (limit < 1 ||
         limit > maxLogLimit ||
         cursor < 0 ||
-        cursor > maxLogCursor) {
+        cursor > maxLogCursor ||
+        (branch != null && branch.isEmpty)) {
       throw const KovaGitException(
         KovaGitFailure.invalidRequest,
         KovaGitText.invalidRequest,
@@ -286,7 +315,11 @@ class KovaGitClient {
     return _parse(
       await _call(
         () => transport.get(
-          _uri('/v1/git/log', {'limit': '$limit', 'cursor': '$cursor'}),
+          _uri('/v1/git/log', {
+            'limit': '$limit',
+            'cursor': '$cursor',
+            'branch': ?branch,
+          }),
           timeout,
         ),
       ),
@@ -313,21 +346,31 @@ class KovaGitClient {
     );
   }
 
-  /// Submit a reviewed plan for the device updater to stage.
-  Future<void> apply(String planDigest, {KovaGitPlanRequest? request}) async {
-    final result = await _call(
-      () => transport.postJson(
-        _uri('/v1/git/apply'),
-        jsonEncode({...?request?.toJson(), 'planDigest': planDigest}),
-        timeout,
+  /// `POST /v1/git/apply`: hands the previewed [request] to the comma's
+  /// updater. [planDigest] is the preview's; the comma previews again and
+  /// refuses (409) when anything moved since. The answer says the request
+  /// is queued; the download and the switch happen on the comma afterwards
+  /// (follow it with [status]).
+  Future<KovaGitMaintenance> apply(
+    String planDigest, {
+    KovaGitPlanRequest? request,
+  }) async {
+    final body = jsonEncode({...?request?.toJson(), 'planDigest': planDigest});
+    return _parse(
+      await _call(
+        () => transport.postJson(_uri('/v1/git/apply'), body, timeout),
       ),
-      expectedStatus: 202,
+      parseKovaGitApply,
     );
-    if (result is! Map ||
-        result['maintenance'] is! Map ||
-        (result['maintenance'] as Map)['phase'] != 'queued') {
-      throw const KovaGitException(KovaGitFailure.format, KovaGitText.format);
-    }
+  }
+
+  /// `POST /v1/device/restart`: asks the comma to restart, the same as its
+  /// own Reboot button. 202 means it is restarting; the connection drops for
+  /// a minute or two. A staged update is installed by that restart.
+  Future<void> restart() async {
+    await _call(
+      () => transport.postJson(_uri('/v1/device/restart'), '{}', timeout),
+    );
   }
 
   void close() => transport.close();

@@ -109,11 +109,12 @@ abstract class SceneCamera {
   }
 }
 
-/// Pinhole camera with pitch only (no roll/yaw), looking along +x.
+/// Pinhole camera; zero yaw looks along +x, positive yaw turns left.
 class PerspectiveCamera extends SceneCamera {
   const PerspectiveCamera({
     required this.eye,
     required this.pitchRadians,
+    this.yawRadians = 0,
     required this.focalPixels,
     required this.center,
     this.nearDepth = 0.5,
@@ -127,7 +128,7 @@ class PerspectiveCamera extends SceneCamera {
     final t = ((aspect - 0.5) / 1.0).clamp(0.0, 1.0);
     return PerspectiveCamera.framed(
       size,
-      egoWidthFraction: _lerp(0.24, 0.17, t),
+      egoWidthFraction: _lerp(0.24, 0.17, t) * chaseFramingScale,
       horizonFraction: _lerp(0.42, 0.46, t),
       contactFraction: _lerp(0.80, 0.85, t),
     );
@@ -176,10 +177,22 @@ class PerspectiveCamera extends SceneCamera {
     );
   }
 
-  static const chaseDistance = 9.0;
+  /// Show the ego about 30% smaller to leave room for neighboring objects.
+  /// Pair the width reduction with the inverse distance increase: this
+  /// preserves focal length, pitch and the rear contact line rather than
+  /// adding wide-angle distortion or moving the car under the HUD.
+  static const chaseFramingScale = 0.70;
+  static const chaseDistance = 9.0 / chaseFramingScale;
 
   final V3 eye;
   final double pitchRadians;
+  final double yawRadians;
+
+  V3 get forward =>
+      V3(math.cos(yawRadians) * _cos, math.sin(yawRadians) * _cos, -_sin);
+  V3 get up =>
+      V3(math.cos(yawRadians) * _sin, math.sin(yawRadians) * _sin, _cos);
+  V3 get left => V3(-math.sin(yawRadians), math.cos(yawRadians), 0);
   final double focalPixels;
   final Offset center;
   @override
@@ -191,18 +204,21 @@ class PerspectiveCamera extends SceneCamera {
   @override
   double depthOf(V3 point) {
     final d = point - eye;
-    return d.x * _cos - d.z * _sin;
+    return (d.x * math.cos(yawRadians) + d.y * math.sin(yawRadians)) * _cos -
+        d.z * _sin;
   }
 
   @override
   ProjectedPoint? project(V3 point) {
     final d = point - eye;
-    final depth = d.x * _cos - d.z * _sin;
+    final along = d.x * math.cos(yawRadians) + d.y * math.sin(yawRadians);
+    final lateral = -d.x * math.sin(yawRadians) + d.y * math.cos(yawRadians);
+    final depth = along * _cos - d.z * _sin;
     if (depth < nearDepth - 1e-9) return null;
-    final up = d.x * _sin + d.z * _cos;
+    final up = along * _sin + d.z * _cos;
     return ProjectedPoint(
       Offset(
-        center.dx - focalPixels * d.y / depth,
+        center.dx - focalPixels * lateral / depth,
         center.dy - focalPixels * up / depth,
       ),
       depth,
@@ -231,17 +247,20 @@ class PerspectiveCamera extends SceneCamera {
   @override
   void projectAll(Float64List xyz, Float32List screen, Float64List depth) {
     final s = _sin, c = _cos;
+    final sy = math.sin(yawRadians), cosYaw = math.cos(yawRadians);
     final ex = eye.x, ey = eye.y, ez = eye.z;
     final f = focalPixels, cx = center.dx, cy = center.dy;
     for (var v = 0; v < depth.length; v++) {
       final dx = xyz[v * 3] - ex;
       final dy = xyz[v * 3 + 1] - ey;
       final dz = xyz[v * 3 + 2] - ez;
-      final d = dx * c - dz * s;
+      final along = dx * cosYaw + dy * sy;
+      final lateral = -dx * sy + dy * cosYaw;
+      final d = along * c - dz * s;
       depth[v] = d;
       if (d > 1e-6) {
-        final up = dx * s + dz * c;
-        screen[v * 2] = cx - f * dy / d;
+        final up = along * s + dz * c;
+        screen[v * 2] = cx - f * lateral / d;
         screen[v * 2 + 1] = cy - f * up / d;
       }
     }

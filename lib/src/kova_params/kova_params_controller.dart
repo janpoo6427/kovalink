@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/kova_params/kova_params_client.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 
 enum KovaLinkStatus { disconnected, connecting, connected, stale }
@@ -85,6 +86,20 @@ class KovaParamsController extends ChangeNotifier {
   KovaParamsClient? _client;
   Timer? _poll;
   int _generation = 0;
+
+  /// Changes for each settings connection, not each five-second poll.
+  int get connectionEpoch => _generation;
+
+  /// Pin captured from this connection, never inferred from its IP.
+  String? get connectionIdentity =>
+      (_session?.credentials?.pin ?? _session?.localNetworkPin)?.hex;
+  // Read request ordering, rather than timestamps (which can repeat in tests
+  // or change with the wall clock). Reconnect cache consumers can demand a
+  // request begun after the connection event, not an old in-flight response.
+  int _readRequest = 0;
+  int get readRequestSequence => _readRequest;
+  int _documentReadSequence = 0;
+  int get documentReadSequence => _documentReadSequence;
   int _failures = 0;
   bool _disposed = false;
 
@@ -151,7 +166,7 @@ class KovaParamsController extends ChangeNotifier {
     if (lock != KovaWriteLock.none) return _shortLockReason(lock);
     if (setting.status == KovaAvailability.unsupported) {
       if (setting.key == 'cruise.curve_slowdown') {
-        return 'openpilot 종방향 제어를 지원할 때 사용할 수 있어요.';
+        return '이 차량에서는 커브 감속을 사용할 수 없어요.';
       }
       return '이 차에서는 쓸 수 없는 기능이에요.';
     }
@@ -179,9 +194,10 @@ class KovaParamsController extends ChangeNotifier {
     if (!setting.saveAnytime &&
         !setting.saveParkedOnly &&
         onroad &&
+        document?.deviceParked != true &&
         (setting.applyPolicy == KovaApplyPolicy.offroad ||
             setting.applyPolicy == KovaApplyPolicy.restart)) {
-      return '시동을 끈 뒤 바꿀 수 있어요.';
+      return 'P에 두고 완전히 정차한 뒤 바꿀 수 있어요. 다음 시동부터 적용돼요.';
     }
     if (!alreadySending && pending.containsKey(setting.key)) return '보내는 중이에요.';
     return null;
@@ -234,7 +250,7 @@ class KovaParamsController extends ChangeNotifier {
       final authentication = _session?.wifiAuthentication;
       _sessionAuthenticated =
           authentication != null &&
-          health?.bindScope == 'wifi' &&
+          health?.bindScope == _session?.expectedScope &&
           health?.authentication == authentication;
       await _read(client);
       if (generation != _generation) return null;
@@ -255,8 +271,10 @@ class KovaParamsController extends ChangeNotifier {
   }
 
   Future<void> _read(KovaParamsClient client) async {
+    final request = ++_readRequest;
     final fetched = await client.fetch();
-    if (_client != client) return;
+    if (_client != client || request < documentReadSequence) return;
+    _documentReadSequence = request;
     document = fetched;
     lastReadAt = _clock();
   }
@@ -295,6 +313,20 @@ class KovaParamsController extends ChangeNotifier {
       _notify();
       return false;
     }
+  }
+
+  /// Called by the connection binding, never by the five-second poll.
+  Future<VehicleInfoSnapshot?> fetchVehicleInfo() async {
+    final client = _client;
+    final generation = _generation;
+    if (client == null || _disposed) {
+      throw const KovaParamsException(KovaFailureKind.transport, '연결되지 않았어요.');
+    }
+    final info = await client.fetchVehicleInfo();
+    if (_disposed || generation != _generation || _client != client) {
+      throw const KovaParamsException(KovaFailureKind.transport, '연결이 바뀌었어요.');
+    }
+    return info?.hydrateNames(document);
   }
 
   void disconnect() {

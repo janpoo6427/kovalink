@@ -64,6 +64,31 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   group('app settings model', () {
+    test("favorites tolerate old/malformed data and retain unknown keys", () {
+      expect(AppSettings.fromJson({}).favoriteSettingKeys, isEmpty);
+      expect(
+        AppSettings.fromJson({
+          "favoriteSettingKeys": "bad",
+        }).favoriteSettingKeys,
+        isEmpty,
+      );
+      final parsed = AppSettings.fromJson({
+        "favoriteSettingKeys": ["future.key", "a", "a", null, 4, "", "   "],
+      });
+      expect(parsed.favoriteSettingKeys, {"future.key", "a"});
+      expect(
+        () => parsed.favoriteSettingKeys.add("mutation"),
+        throwsUnsupportedError,
+      );
+      expect(AppSettings.fromJson(parsed.toJson()), parsed);
+      expect(
+        parsed.copyWith(brightness: 0.7).favoriteSettingKeys,
+        parsed.favoriteSettingKeys,
+      );
+      expect(parsed.toJson()["favoriteSettingKeys"], ["a", "future.key"]);
+      expect(parsed.copyWith(favoriteSettingKeys: {"a", "future.key"}), parsed);
+    });
+
     test('round-trips through JSON', () {
       const settings = AppSettings(
         speedUnit: SpeedUnit.mph,
@@ -169,6 +194,34 @@ void main() {
       expect(second.value.telemetryEndpoint, 'ws://10.0.0.7:8082/v1/telemetry');
     });
 
+    test("favorite addition and removal survive real file restart", () async {
+      final first = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await first.load();
+      await first.setSettingFavorite("not.in.current.catalog", true);
+      await first.setSettingFavorite("e2e.level", true);
+      await first.update((s) => s.copyWith(brightness: 0.7));
+      final second = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await second.load();
+      expect(second.value.favoriteSettingKeys, {
+        "not.in.current.catalog",
+        "e2e.level",
+      });
+      await second.setSettingFavorite("e2e.level", false);
+      final third = SettingsController(
+        store: FileSettingsStore(() async => root),
+      );
+      await third.load();
+      expect(third.value.favoriteSettingKeys, {"not.in.current.catalog"});
+      expect(third.value.brightness, 0.7);
+      first.dispose();
+      second.dispose();
+      third.dispose();
+    });
+
     test('corrupt file keeps defaults and reports the problem', () async {
       File(
         '${root.path}/${FileSettingsStore.fileName}',
@@ -230,10 +283,17 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester);
-      await tester.tap(find.text('위'));
-      await tester.tap(find.text('흐림'));
-      await tester.tap(find.text('mph'));
-      await tester.tap(find.text('고속도로'));
+      for (final (key, choice) in [
+        ('setting-viewpoint', '상단'),
+        ('setting-scene-theme', '흐림'),
+        ('setting-unit', 'mph'),
+        ('setting-demo-route', '고속도로'),
+      ]) {
+        await tester.tap(find.byKey(ValueKey(key)));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text(choice));
+        await tester.pumpAndSettle();
+      }
       await tester.pump();
       await tester.tap(find.byKey(const ValueKey('setting-lanes')));
       await tester.tap(find.byKey(const ValueKey('setting-hud')));
@@ -246,7 +306,7 @@ void main() {
       expect(value.demoRoute, DemoRoute.highway);
       expect(value.showLanes, isFalse);
       expect(value.showHud, isFalse);
-      expect(value.demoMode, isFalse);
+      expect(value.demoMode, isTrue);
       expect(find.text('ENABLE_CANFD_LONGITUDINAL_STAGING'), findsNothing);
     });
 
@@ -337,10 +397,11 @@ void main() {
       expect(road.theme, SceneTheme.overcast);
       expect(road.speedUnit, SpeedUnit.mph);
       expect(find.byKey(const ValueKey('road-dimmer')), findsOneWidget);
-      // Demo off: idle road, no invented navigation.
+      // Demo off: offline showroom with no live-driving indicators.
       expect(find.text('좌회전'), findsNothing);
-      expect(find.text('조향 보조 대기'), findsOneWidget);
-      expect(find.byTooltip('차량 모델 가져오기'), findsOneWidget);
+      expect(find.text('콤마 미연결'), findsOneWidget);
+      expect(find.text('조향 보조 대기'), findsNothing);
+      expect(find.byTooltip('차량 모델 가져오기'), findsNothing);
       await tester.pumpWidget(const SizedBox.shrink());
     });
   });

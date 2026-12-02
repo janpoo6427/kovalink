@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/network/comma_link_text.dart';
 import 'package:kovalink/src/network/gateway_pin.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
@@ -130,11 +131,24 @@ class KovaGatewayHealth {
     required this.schemaVersion,
     this.bindScope,
     this.authentication,
+    this.owner,
+    this.ownerRegistered,
+    this.ownerPairing,
   });
   final String status;
   final int schemaVersion;
   final String? bindScope;
   final String? authentication;
+
+  /// Wi-Fi: this request carried the comma owner's token (null: older
+  /// kovapilot that does not say).
+  final bool? owner;
+
+  /// Wi-Fi: some phone is registered as the owner.
+  final bool? ownerRegistered;
+
+  /// Wi-Fi: the comma can show an owner code (automatic Wi-Fi).
+  final bool? ownerPairing;
 }
 
 sealed class KovaUpdateOutcome {
@@ -354,6 +368,13 @@ class KovaParamsClient {
       authentication: json['authentication'] is String
           ? json['authentication'] as String
           : null,
+      owner: json['owner'] is bool ? json['owner'] as bool : null,
+      ownerRegistered: json['ownerRegistered'] is bool
+          ? json['ownerRegistered'] as bool
+          : null,
+      ownerPairing: json['ownerPairing'] is bool
+          ? json['ownerPairing'] as bool
+          : null,
     );
   }
 
@@ -388,6 +409,30 @@ class KovaParamsClient {
       );
     }
     return _document(json);
+  }
+
+  /// Reuses settings' pinned/authenticated transport. Only 404/501 are legacy.
+  Future<VehicleInfoSnapshot?> fetchVehicleInfo() async {
+    final response = await _guard(
+      () => transport.get(_uri('/v1/vehicle-info'), timeout),
+    );
+    if (_accessError(response) case final error?) throw error;
+    if (response.statusCode == 404 || response.statusCode == 501) return null;
+    if (response.statusCode != 200) {
+      throw KovaParamsException(
+        KovaFailureKind.http,
+        '차량 정보를 불러오지 못했어요.',
+        statusCode: response.statusCode,
+      );
+    }
+    try {
+      return VehicleInfoSnapshot.fromJson(_decode(response.body));
+    } on FormatException {
+      throw const KovaParamsException(
+        KovaFailureKind.format,
+        '차량 정보를 읽을 수 없어요.',
+      );
+    }
   }
 
   Future<KovaUpdateOutcome> update(

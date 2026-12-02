@@ -374,6 +374,19 @@ class DemoDriveScenario {
         distanceMeters: gap,
         leftMeters: car.lateral - ego + bend(gap.abs()),
         relativeSpeedMps: car.speed,
+        // The scenario knows ground direction; do not infer it from the
+        // legacy demo relative-speed field or a lane side.
+        motionHeadingRadians: math.atan2(
+          math.sin(
+            math.atan((bend(gap + 2) - bend(gap - 2)) / 4) +
+                (car.speed < 0 ? math.pi : 0),
+          ),
+          math.cos(
+            math.atan((bend(gap + 2) - bend(gap - 2)) / 4) +
+                (car.speed < 0 ? math.pi : 0),
+          ),
+        ),
+        motionSpeedMps: car.speed.abs(),
         kind: car.truck ? TrackedObjectKind.truck : TrackedObjectKind.vehicle,
       );
     }

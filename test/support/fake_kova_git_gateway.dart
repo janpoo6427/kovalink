@@ -2,7 +2,15 @@
 // gateway's behaviour at kovapilot master-jh@7cc3b3280
 // (openpilot/kovapilot/gateway/{app.py,git_maintenance.py}): origin refs only,
 // HEAD history pages, switch/reset previews with reachability checks,
-// apply -> 403 git_mutation_disabled, and the loopback-only 403.
+// apply -> 403 git_mutation_disabled unless [FakeKovaGitGateway.applyEnabled]
+// (then the kovapilot master@bccedd3ab apply: same preview again, digest
+// check, 202 with the queued maintenance entry), the kovapilot master
+// device restart (`restartEnabled` in status, POST /v1/device/restart -> 202
+// or 403 restart_blocked; null [FakeKovaGitGateway.restartEnabled] is a
+// gateway without it), the kovapilot master-jh pull at any vehicle state
+// (`pullEnabled` in status; a switch to the installed branch is applied when
+// it is on; null [FakeKovaGitGateway.pullEnabled] is a gateway without it),
+// and the loopback-only 403.
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -172,8 +180,6 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   String? upstream;
   bool dirty = false;
   bool dirtyKnown = true;
-  bool mutationEnabled = false;
-  String? maintenancePhase;
   String? updaterState = 'idle';
   FakeGitMode mode = FakeGitMode.normal;
 
@@ -183,6 +189,134 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   final List<Map<String, dynamic>> posts = [];
   int applyCalls = 0;
   bool closed = false;
+
+  /// The comma allows apply (registered phone, offroad, updater idle).
+  bool applyEnabled = false;
+
+  /// `mutationBlock` while [applyEnabled] is false (null like the older
+  /// gateway).
+  String? mutationBlock;
+
+  /// The comma takes a pull of the installed branch at any vehicle state
+  /// (registered phone, updater idle). Null: a kovapilot without it.
+  bool? pullEnabled;
+
+  /// The comma takes a restart (registered phone, at any time since
+  /// 2026-11-27). Null: a kovapilot without the restart API (no field, 404).
+  bool? restartEnabled;
+  int restartCalls = 0;
+
+  /// After a taken restart, this many requests fail (the comma is away);
+  /// then it is back, on the staged commit when one was staged. 0 keeps it
+  /// answering as if it never went away.
+  int restartDownRequests = 3;
+  int _away = -1;
+
+  /// The last apply request as the gateway stores it (with `phase`).
+  Map<String, Object?>? maintenance;
+  final List<Map<String, dynamic>> applies = [];
+
+  /// A kovapilot from 2026-11-30: a change runs in the comma's folder right
+  /// away at any vehicle state, local edits are removed, a reset may use
+  /// another branch's history (`/v1/git/log?branch=`).
+  bool inPlace = false;
+
+  /// Offroad or stopped in Park (status `parked`, in place only).
+  bool parked = false;
+
+  /// Previews say the target goes back by itself when it does not come up.
+  bool guarded = true;
+
+  /// Previews say the target keeps a pin from KovaLink (decision B).
+  bool pinHonored = true;
+
+  /// The commit KovaLink pinned (an older commit than its branch head), in place only.
+  String? pinnedCommit;
+  String? pinnedBranch;
+
+  /// Local edits the comma reports (in place only).
+  List<String> dirtyFiles = const [];
+
+  bool get pending =>
+      maintenance != null &&
+      (inPlace ? const {'queued', 'verifying'} : const {'queued', 'staged'})
+          .contains(maintenance!['phase']);
+
+  bool get _mutationEnabled => applyEnabled && !pending;
+
+  bool? get _pullEnabled =>
+      pullEnabled == null ? null : pullEnabled! && !pending;
+
+  bool _isPull(Object? operation, Object? branchName) =>
+      operation == 'switch' && branch != null && branchName == branch;
+
+  bool _enabledFor(Object? operation, Object? branchName) =>
+      _pullEnabled != null && _isPull(operation, branchName)
+      ? _pullEnabled!
+      : _mutationEnabled;
+
+  Map<String, Object?>? _describe() {
+    final m = maintenance;
+    if (m == null) return null;
+    return {
+      for (final key in const [
+        'phase',
+        'branch',
+        'commit',
+        'reason',
+        'rolledBackFrom',
+        'detail',
+      ])
+        if (m.containsKey(key)) key: m[key],
+    };
+  }
+
+  /// In place: the comma changed its folder (it runs it after a restart).
+  void changeInPlace() {
+    final m = maintenance!;
+    head = commits[m['commit']]!;
+    branch = m['branch'] as String;
+    upstream = 'origin/$branch';
+    dirty = false;
+    dirtyFiles = const [];
+    final older = origin[branch]?.sha != head.sha;
+    pinnedCommit = older ? head.sha : null;
+    pinnedBranch = older ? branch : null;
+    maintenance = {...m, 'phase': 'staged'};
+  }
+
+  /// In place: after a restart it did not build or come up; back on [to].
+  void rollBack(String reason, FakeGitCommit to, String toBranch,
+      {List<String> detail = const []}) {
+    final from = head;
+    head = to;
+    branch = toBranch;
+    upstream = 'origin/$toBranch';
+    maintenance = {
+      'phase': 'rolledBack',
+      'branch': toBranch,
+      'commit': to.sha,
+      'reason': reason,
+      'rolledBackFrom': from.sha,
+      if (detail.isNotEmpty) 'detail': detail,
+    };
+  }
+
+  /// The updater finished downloading.
+  void stage() => maintenance = {...?maintenance, 'phase': 'staged'};
+
+  /// The updater stopped with [reason].
+  void failApply(String reason) =>
+      maintenance = {...?maintenance, 'phase': 'failed', 'reason': reason};
+
+  /// The comma started again on the staged commit.
+  void install() {
+    final m = maintenance!;
+    head = commits[m['commit']]!;
+    branch = m['branch'] as String;
+    upstream = 'origin/$branch';
+    maintenance = {...m, 'phase': 'installed'};
+  }
 
   FakeGitCommit commitOf(String branchName) => origin[branchName]!;
 
@@ -223,6 +357,14 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   Future<KovaHttpResponse?> _gate(Uri uri) async {
     requests.add(uri.path + (uri.hasQuery ? '?${uri.query}' : ''));
     if (hold != null) await hold!.future;
+    if (_away > 0) {
+      _away--;
+      throw const SocketException('comma restarting');
+    }
+    if (_away == 0) {
+      _away = -1;
+      if (maintenance?['phase'] == 'staged') install();
+    }
     switch (mode) {
       case FakeGitMode.down:
         throw const SocketException('connection refused');
@@ -255,11 +397,24 @@ class FakeKovaGitGateway implements KovaParamsTransport {
     'branch': branch,
     'head': head.sha,
     'upstream': upstream,
-    'dirty': dirty,
-    if (!dirtyKnown) 'dirtyKnown': false,
+    'dirty': pending || dirty,
+    if (pending || !dirtyKnown) 'dirtyKnown': false,
     'updaterState': updaterState,
-    'mutationEnabled': mutationEnabled,
-    if (maintenancePhase != null) 'maintenance': {'phase': maintenancePhase},
+    'mutationEnabled': _mutationEnabled,
+    if (!_mutationEnabled && (mutationBlock != null || applyEnabled))
+      'mutationBlock': mutationBlock ?? (inPlace ? 'updaterBusy' : 'parkedOrUpdaterBusy'),
+    'maintenance': ?_describe(),
+    'restartEnabled': ?restartEnabled,
+    'pullEnabled': ?_pullEnabled,
+    if (inPlace) ...{
+      'inPlace': true,
+      'parked': parked,
+      'pinned': pinnedCommit == null
+          ? null
+          : {'commit': pinnedCommit, 'branch': pinnedBranch},
+      'dirtyCount': dirtyFiles.length,
+      'dirtyFiles': dirtyFiles,
+    },
   };
 
   @override
@@ -291,7 +446,18 @@ class FakeKovaGitGateway implements KovaParamsTransport {
             'invalid Git parameters or target',
           );
         }
-        final history = headHistory();
+        final asked = uri.queryParameters['branch'];
+        if (asked != null && (!inPlace || !origin.containsKey(asked))) {
+          return _error(
+            400,
+            'invalid_git_request',
+            'invalid Git parameters or target',
+          );
+        }
+        final history = asked == null
+            ? headHistory()
+            : (origin[asked]!.ancestry().toList()
+                ..sort((a, b) => b.time.compareTo(a.time)));
         final page = history.skip(cursor).take(limit + 1).toList();
         return _json(200, {
           'entries': [
@@ -329,21 +495,37 @@ class FakeKovaGitGateway implements KovaParamsTransport {
   ) async {
     final gated = await _gate(uri);
     if (gated != null) return gated;
+    if (uri.path == '/v1/device/restart' && restartEnabled != null) {
+      restartCalls++;
+      if (!restartEnabled!) {
+        return _error(
+          403,
+          'restart_blocked',
+          'restart requires authorized access',
+        );
+      }
+      if (restartDownRequests > 0) _away = restartDownRequests;
+      return _json(202, {'restarting': true});
+    }
     if (uri.path == '/v1/git/apply') {
       applyCalls++;
-      if (mutationEnabled) {
-        posts.add(jsonDecode(body) as Map<String, dynamic>);
-        maintenancePhase = 'queued';
-        mutationEnabled = false;
-        return _json(202, {
-          'maintenance': {'phase': 'queued'},
-        });
+      final Object? asked;
+      try {
+        asked = jsonDecode(body);
+      } on FormatException {
+        return _error(400, 'invalid_git_request', 'invalid Git parameters');
       }
-      return _error(
-        403,
-        'git_mutation_disabled',
-        'authenticated updater integration is unavailable',
-      );
+      final enabled = asked is Map<String, dynamic>
+          ? _enabledFor(asked['operation'], asked['branch'])
+          : _mutationEnabled;
+      if (!enabled) {
+        return _error(
+          403,
+          'git_mutation_disabled',
+          'offroad maintenance requires authorized access and an idle updater',
+        );
+      }
+      return _apply(body);
     }
     final action = switch (uri.path) {
       '/v1/git/plan' => 'plan',
@@ -381,16 +563,87 @@ class FakeKovaGitGateway implements KovaParamsTransport {
         'invalid Git parameters or target',
       );
     }
-    final target = origin[json['branch']];
-    if (target == null) {
+    final plan = _plan(operation, json['branch'], json['commit']);
+    if (plan == null) {
       return _error(
         400,
         'invalid_git_request',
         'invalid Git parameters or target',
       );
     }
+    return _json(200, plan);
+  }
+
+  KovaHttpResponse _apply(String body) {
+    final Object? json;
+    try {
+      json = jsonDecode(body);
+    } on FormatException {
+      return _error(400, 'invalid_git_request', 'invalid Git parameters');
+    }
+    if (json is! Map<String, dynamic> ||
+        json.keys.any(
+          (k) => !const {
+            'operation',
+            'branch',
+            'commit',
+            'planDigest',
+          }.contains(k),
+        ) ||
+        json['planDigest'] is! String ||
+        !RegExp(r'^[0-9a-f]{64}$').hasMatch(json['planDigest'] as String)) {
+      return _error(400, 'invalid_git_request', 'invalid Git parameters');
+    }
+    applies.add(json);
+    final plan = _plan(json['operation'], json['branch'], json['commit']);
+    if (plan == null) {
+      return _error(400, 'invalid_git_request', 'invalid Git parameters');
+    }
+    if (!inPlace && (plan['dirty'] == true || plan['dirtyKnown'] == false)) {
+      return _error(
+        403,
+        'git_apply_blocked',
+        'the updater is busy or the working tree is not known and clean',
+      );
+    }
+    if (plan['planDigest'] != json['planDigest']) {
+      return _error(
+        409,
+        'git_plan_changed',
+        'refresh the preview before applying',
+      );
+    }
+    if (!inPlace && plan['operation'] == 'reset' && plan['branch'] != branch) {
+      return _error(
+        403,
+        'git_apply_blocked',
+        'reset must stay on the installed branch',
+      );
+    }
+    maintenance = {
+      for (final key in const [
+        'operation',
+        'branch',
+        'commit',
+        'branchHead',
+        'beforeHead',
+        'beforeBranch',
+      ])
+        key: plan[key],
+      'phase': 'queued',
+    };
+    return _json(202, {'maintenance': _describe()});
+  }
+
+  /// The gateway's preview, or null for a request it refuses with 400.
+  Map<String, Object?>? _plan(
+    Object? operation,
+    Object? branchName,
+    Object? requested,
+  ) {
+    final target = origin[branchName];
+    if (target == null) return null;
     FakeGitCommit commit;
-    final requested = json['commit'];
     if (operation == 'switch' && requested == null) {
       commit = target;
     } else if (operation == 'reset' &&
@@ -400,27 +653,31 @@ class FakeKovaGitGateway implements KovaParamsTransport {
         target.ancestry().any((c) => c.sha == requested)) {
       commit = commits[requested]!;
     } else {
-      return _error(
-        400,
-        'invalid_git_request',
-        'invalid Git parameters or target',
-      );
+      return null;
     }
     final plan = <String, Object?>{
       'operation': operation,
-      'branch': json['branch'],
+      'branch': branchName,
       'commit': commit.sha,
       'branchHead': target.sha,
       'beforeHead': head.sha,
       'beforeBranch': branch,
-      'dirty': dirty,
-      if (!dirtyKnown) 'dirtyKnown': false,
+      'dirty': pending || dirty,
+      if (pending || !dirtyKnown) 'dirtyKnown': false,
       'requiresRestart': true,
-      'mutationEnabled': mutationEnabled,
+      'mutationEnabled': _enabledFor(operation, branchName),
       'changedFileCount': changedFiles(head, commit),
+      if (inPlace) ...{
+        'inPlace': true,
+        'guarded': guarded,
+        'pins': commit.sha != target.sha,
+        'pinHonored': pinHonored,
+        'dirtyCount': dirtyFiles.length,
+        'dirtyFiles': dirtyFiles,
+      },
     };
     plan['planDigest'] = fakeSha(jsonEncode(plan), length: 64);
-    return _json(200, plan);
+    return plan;
   }
 
   @override

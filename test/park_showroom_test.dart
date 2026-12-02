@@ -1,0 +1,318 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
+import 'package:kovalink/src/features/road_view/road_view_screen.dart';
+import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
+import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/services/gateway_controller.dart';
+
+RoadScene scene(String gear, {double speed = 0}) => RoadScene.fromJson({
+  'schemaVersion': 2,
+  'monotonicTimeNanos': 1000000000,
+  'gear': gear,
+  'speedMps': speed,
+});
+
+void main() {
+  group('Park showroom eligibility', () {
+    final now = DateTime(2026, 11, 29);
+    bool eligible(
+      String gear, {
+      double speed = 0,
+      GatewayMode mode = GatewayMode.live,
+      Duration age = Duration.zero,
+    }) => ParkShowroomPolicy.shouldShow(
+      scene: scene(gear, speed: speed),
+      mode: mode,
+      now: now,
+      lastTelemetryAt: now.subtract(age),
+    );
+    test('only D selects road, regardless of speed', () {
+      for (final gear in ['park', 'reverse', 'neutral', 'unknown']) {
+        expect(eligible(gear), isTrue, reason: gear);
+      }
+      expect(eligible('drive'), isFalse);
+      expect(eligible('drive', speed: 20), isFalse);
+    });
+    test('only fresh live D or demo D selects road', () {
+      expect(
+        eligible('drive', age: const Duration(milliseconds: 2999)),
+        isFalse,
+      );
+      expect(eligible('drive', age: const Duration(seconds: 3)), isTrue);
+      expect(eligible('drive', age: const Duration(seconds: -1)), isTrue);
+      for (final mode in GatewayMode.values) {
+        expect(
+          eligible('drive', mode: mode),
+          mode != GatewayMode.live && mode != GatewayMode.demo,
+        );
+      }
+      expect(
+        ParkShowroomPolicy.shouldShow(
+          scene: scene('drive'),
+          mode: GatewayMode.live,
+          now: now,
+        ),
+        isTrue,
+      );
+    });
+  });
+
+  testWidgets('reduced motion changes D and showroom without camera tween', (
+    tester,
+  ) async {
+    final gateway = GatewayController()
+      ..mode = GatewayMode.demo
+      ..scene = scene('park');
+    addTearDown(gateway.dispose);
+    GpuSurfaceRequest? frame;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(disableAnimations: true),
+          child: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      ),
+    );
+    expect(frame!.director.showroom, 1);
+    gateway.scene = scene('drive');
+    gateway.notifyListeners();
+    await tester.pump();
+    expect(frame!.director.showroom, 0);
+    gateway.scene = scene('park');
+    gateway.notifyListeners();
+    await tester.pump();
+    expect(frame!.director.showroom, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('connected gear matrix, stopped D, lost data and reconnect', (
+    tester,
+  ) async {
+    final gateway = GatewayController()..mode = GatewayMode.live;
+    addTearDown(gateway.dispose);
+    GpuSurfaceRequest? frame;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RoadViewScreen(
+          controller: gateway,
+          gpuSurfaceBuilder: (_, request) {
+            frame = request;
+            return const SizedBox();
+          },
+        ),
+      ),
+    );
+    expect(frame!.director.showroom, 1); // connected, no gear yet
+    for (final entry in [
+      ('park', 0.0),
+      ('drive', 12.0),
+      ('drive', 0.0),
+      ('neutral', 0.0),
+      ('reverse', -2.0),
+      ('unknown', 0.0),
+      ('park', 0.0),
+    ]) {
+      gateway.scene = scene(entry.$1, speed: entry.$2);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(
+        frame!.director.showroom,
+        entry.$1 == 'drive' ? 0 : 1,
+        reason: '$entry',
+      );
+    }
+    gateway.telemetryStale = true;
+    gateway.scene = scene('drive'); // stale D must not select road
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    gateway.telemetryStale = false;
+    gateway.lastTelemetryAt = DateTime.now();
+    gateway.scene = scene('park');
+    gateway.notifyListeners();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 1200));
+    expect(frame!.director.showroom, 1);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets(
+    'P-D-P uses wall-clock tween even if telemetry timestamp is frozen',
+    (tester) async {
+      final gateway = GatewayController()
+        ..mode = GatewayMode.demo
+        ..scene = scene('park');
+      addTearDown(gateway.dispose);
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(frame!.director.showroom, 1);
+      expect(
+        find.byKey(const ValueKey('park-vehicle-features')),
+        findsOneWidget,
+      );
+      gateway.scene = scene('drive');
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      final middle = frame!.director.showroom;
+      expect(middle, greaterThan(0));
+      expect(middle, lessThan(1));
+      gateway.scene = scene('park');
+      gateway.notifyListeners();
+      await tester.pump();
+      expect(frame!.director.showroom, closeTo(middle, .001));
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      gateway.scene = scene('drive');
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 0);
+      expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'stale P stays showroom; disconnect uses explicitly offline studio',
+    (tester) async {
+      final gateway = GatewayController()
+        ..mode = GatewayMode.live
+        ..scene = scene('park')
+        ..lastTelemetryAt = DateTime.now().subtract(
+          const Duration(milliseconds: 2900),
+        );
+      addTearDown(gateway.dispose);
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(frame!.director.showroom, 1);
+      await tester.pump(const Duration(milliseconds: 150));
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      gateway.mode = GatewayMode.error;
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 1);
+      expect(
+        find.byKey(const ValueKey('offline-showroom-status')),
+        findsOneWidget,
+      );
+      // Support chip stays available offline; only current telemetry is absent.
+      expect(
+        find.byKey(const ValueKey('park-vehicle-features')),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'silent live transport shows offline studio and fresh D restores road',
+    (tester) async {
+      final gateway = GatewayController()
+        ..mode = GatewayMode.live
+        ..scene = scene('drive', speed: 12)
+        ..lastTelemetryAt = DateTime.now();
+      addTearDown(gateway.dispose);
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(frame!.director.showroom, 0);
+      gateway.telemetryStale = true;
+      gateway.scene = RoadScene.unavailable;
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(gateway.mode, GatewayMode.live);
+      expect(frame!.director.showroom, 1);
+      expect(frame!.scene, same(RoadScene.idle));
+      expect(find.text('주행 데이터 수신 중단 · 오프라인 쇼룸'), findsOneWidget);
+      gateway.telemetryStale = false;
+      gateway.scene = scene('drive', speed: 10);
+      gateway.lastTelemetryAt = DateTime.now();
+      gateway.notifyListeners();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 1200));
+      expect(frame!.director.showroom, 0);
+      expect(frame!.scene.gear, VehicleGear.drive);
+      expect(
+        find.byKey(const ValueKey('offline-showroom-status')),
+        findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets('non-D uses showroom even with driver and top-down preferences', (
+    tester,
+  ) async {
+    final gateway = GatewayController()
+      ..mode = GatewayMode.demo
+      ..scene = scene('park');
+    addTearDown(gateway.dispose);
+    for (final view in [SceneViewpoint.driver, SceneViewpoint.topDown]) {
+      GpuSurfaceRequest? frame;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: RoadViewScreen(
+            controller: gateway,
+            viewpoint: view,
+            gpuSurfaceBuilder: (_, request) {
+              frame = request;
+              return const SizedBox();
+            },
+          ),
+        ),
+      );
+      expect(frame!.director.showroom, 1);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+}

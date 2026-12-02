@@ -225,6 +225,7 @@ class VehicleMeshPainter {
 
     final sorted = Int32List.sublistView(order, 0, visible)
       ..sort((x, y) => keys[y].compareTo(keys[x]));
+    _orderParallelDecals(sorted, mesh, world, screen, camera.eyePoint);
 
     final pos = Float32List(visible * 6);
     final col = Int32List(visible * 3);
@@ -307,6 +308,97 @@ class VehicleMeshPainter {
       visible,
       visible == 0 ? Rect.zero : Rect.fromLTRB(minX, minY, maxX, maxY),
     );
+  }
+
+  /// Centroid depth cannot order a narrow plate against a wider grille:
+  /// the two triangles of each rectangle have different lateral centroids.
+  /// Correct only overlapping, parallel decal planes using their real plane
+  /// separation. Other surfaces keep their original depth order; in
+  /// particular this does not pull far-side details through bodywork.
+  static void _orderParallelDecals(
+    Int32List sorted,
+    VehicleMesh mesh,
+    Float64List world,
+    Float32List screen,
+    V3? eye,
+  ) {
+    if (eye == null) return;
+    final idx = mesh.indices;
+    final decals = <int>[];
+    for (var i = 0; i < sorted.length; i++) {
+      if (mesh.materials[mesh.triangleMaterials[sorted[i]]].drawsOnTop) {
+        decals.add(i);
+      }
+    }
+    Rect boundsOf(int t) {
+      final a = idx[t * 3], b = idx[t * 3 + 1], c = idx[t * 3 + 2];
+      return Rect.fromLTRB(
+        math.min(screen[a * 2], math.min(screen[b * 2], screen[c * 2])),
+        math.min(
+          screen[a * 2 + 1],
+          math.min(screen[b * 2 + 1], screen[c * 2 + 1]),
+        ),
+        math.max(screen[a * 2], math.max(screen[b * 2], screen[c * 2])),
+        math.max(
+          screen[a * 2 + 1],
+          math.max(screen[b * 2 + 1], screen[c * 2 + 1]),
+        ),
+      );
+    }
+
+    // Only cross unrelated opaque slots when their screen bounds are
+    // disjoint from both decals; their visible occlusion cannot change.
+    bool before(int a, int b) {
+      final av = idx[a * 3], bv = idx[b * 3];
+      final a1 = idx[a * 3 + 1], a2 = idx[a * 3 + 2];
+      final b1 = idx[b * 3 + 1], b2 = idx[b * 3 + 2];
+      V3 at(int v) => V3(world[v * 3], world[v * 3 + 1], world[v * 3 + 2]);
+      V3 cross(V3 u, V3 v) => V3(
+        u.y * v.z - u.z * v.y,
+        u.z * v.x - u.x * v.z,
+        u.x * v.y - u.y * v.x,
+      );
+      double dot(V3 u, V3 v) => u.x * v.x + u.y * v.y + u.z * v.z;
+      final pa = at(av), pb = at(bv);
+      final na = cross(at(a1) - pa, at(a2) - pa);
+      final nb = cross(at(b1) - pb, at(b2) - pb);
+      final aa = dot(na, na), bb = dot(nb, nb), ab = dot(na, nb);
+      if (aa < 1e-16 || bb < 1e-16 || ab * ab < aa * bb * .999999) return false;
+      final sep = dot(na, pb - pa);
+      if (sep * sep < aa * 1e-10 || sep * sep > aa * .0004) return false;
+      if (!boundsOf(a).overlaps(boundsOf(b))) return false;
+      return sep * dot(na, eye - pa) > 0;
+    }
+
+    for (var pass = 0; pass < decals.length; pass++) {
+      var changed = false;
+      for (var j = 0; j < decals.length; j++) {
+        for (var k = j + 1; k < decals.length; k++) {
+          final a = decals[j], b = decals[k];
+          if (before(sorted[b], sorted[a])) {
+            final ba = boundsOf(sorted[a]), bb = boundsOf(sorted[b]);
+            var blocked = false;
+            for (var i = a + 1; i < b; i++) {
+              final t = sorted[i];
+              if (mesh.materials[mesh.triangleMaterials[t]].drawsOnTop) {
+                continue;
+              }
+              final box = boundsOf(t);
+              if (box.overlaps(ba) || box.overlaps(bb)) {
+                blocked = true;
+                break;
+              }
+            }
+            if (blocked) continue;
+            final t = sorted[a];
+            sorted[a] = sorted[b];
+            sorted[b] = t;
+            changed = true;
+          }
+        }
+      }
+      if (!changed) break;
+    }
   }
 
   static final _smooth = Expando<Float32List>('smoothNormals');

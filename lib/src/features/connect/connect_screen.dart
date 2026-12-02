@@ -2,13 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/connect/comma_register_page.dart';
 import 'package:kovalink/src/features/connect/ip_connect_sheet.dart';
+import 'package:kovalink/src/features/connect/owner_pairing_card.dart';
+import 'package:kovalink/src/features/connect/tailscale_vpn_card.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/services/web_rtc_road_stream.dart';
-import 'package:kovalink/src/widgets/page_header.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 import 'package:kovalink/src/widgets/status_pill.dart';
 
@@ -80,8 +81,6 @@ class ConnectScreen extends StatelessWidget {
       ]),
       builder: (context, _) => ReadableListView(
         children: [
-          const PageHeader(title: '장치 연결'),
-          const SizedBox(height: 22),
           if (autoConnect case final auto?) ...[
             AutoConnectPanel(
               controller: auto,
@@ -102,6 +101,19 @@ class ConnectScreen extends StatelessWidget {
             RegisteredCommaCard(
               link: link,
               onRegister: () => _register(context, null),
+            ),
+            const SizedBox(height: 14),
+          ],
+          if (link != null &&
+              link.session?.localNetworkPin != null &&
+              !link.session!.isClosed) ...[
+            OwnerPairingCard(link: link),
+            const SizedBox(height: 14),
+          ],
+          if (link != null) ...[
+            TailscaleVpnCard(
+              key: ValueKey((link.registered?.pin, link.isOwner)),
+              link: link,
             ),
             const SizedBox(height: 14),
           ],
@@ -173,7 +185,7 @@ class ConnectScreen extends StatelessWidget {
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '차와 같은 네트워크에서만 연결하고, comma 클라우드는 쓰지 않아요.',
+              '장치 등록과 카메라는 같은 네트워크에서 연결해요.',
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),

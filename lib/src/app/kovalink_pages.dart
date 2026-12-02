@@ -47,12 +47,14 @@ class KovaLinkPages {
   final WidgetBuilder? drive;
 
   static String settingsRoute(SettingsTab tab) => switch (tab) {
+    SettingsTab.install => KovaRoutes.settingsInstall,
     SettingsTab.app => KovaRoutes.settingsApp,
     SettingsTab.session => KovaRoutes.settingsSession,
     SettingsTab.kovapilot => KovaRoutes.settingsKovapilot,
   };
 
   static SettingsTab? _tabOf(String? name) => switch (name) {
+    KovaRoutes.settingsInstall => SettingsTab.install,
     KovaRoutes.settingsApp => SettingsTab.app,
     KovaRoutes.settingsSession => SettingsTab.session,
     KovaRoutes.settingsKovapilot => SettingsTab.kovapilot,
@@ -82,9 +84,15 @@ class KovaLinkPages {
     };
   }
 
-  Route<void> connectPage() => KovaPageRoute(
+  /// 장치 연결. Opened from the settings 연결 상태 tab ([fromSettings], back
+  /// returns to settings) or from the 자동 연결 chip on the drive screen.
+  Route<void> connectPage({bool fromSettings = false}) => KovaPageRoute(
     name: KovaRoutes.connect,
     builder: (context) => KovaPage(
+      title: "장치 연결",
+      backTooltip: fromSettings
+          ? KovaRoutes.backToSettings
+          : KovaRoutes.backToDrive,
       child: ConnectScreen(
         controller: controller,
         settings: settings,
@@ -99,6 +107,7 @@ class KovaLinkPages {
         name: settingsRoute(tab),
         instant: instant,
         builder: (context) => KovaPage(
+          title: "설정",
           child: SettingsScreen(
             controller: controller,
             vehicleModel: vehicleModel,
@@ -107,6 +116,8 @@ class KovaLinkPages {
             modelPicker: modelPicker,
             kovaParams: kovaParams,
             initialTab: tab,
+            onOpenConnect: () =>
+                KovaRoutes.open(context, connectPage(fromSettings: true)),
             // Tabs replace each other: back from any tab is the drive screen.
             onTabSelected: (next) =>
                 KovaRoutes.replace(context, settingsPage(next, instant: true)),

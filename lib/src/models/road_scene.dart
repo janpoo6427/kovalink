@@ -55,6 +55,10 @@ enum TrackedObjectKind {
   trafficCone,
 }
 
+/// Lane of a radar vehicle as kovapilot reports it (gateway `lane`): the own
+/// lane or the lane on either side.
+enum TrackedObjectLane { ego, left, right }
+
 /// Road context reported by the gateway (map/navigation derived). Drives
 /// display choices only, such as roadside scenery.
 enum RoadType { highway, city, unknown }
@@ -70,6 +74,8 @@ class LaneLine {
     this.probability = 1,
     this.color = LaneLineColor.white,
     this.style = LaneLineStyle.solid,
+    this.index,
+    this.fade = 1,
   });
 
   final List<ScenePoint> points;
@@ -79,29 +85,73 @@ class LaneLine {
   final LaneLineColor color;
   final LaneLineStyle style;
 
-  factory LaneLine.fromJson(Map<String, dynamic> json) => LaneLine(
-    points: _pointList(json['points']),
-    probability: ((json['probability'] as num?) ?? 1).toDouble().clamp(
-      0.0,
-      1.0,
-    ),
-    color: _enumByName(
-      LaneLineColor.values,
-      json['color'] as String?,
-      LaneLineColor.unknown,
-    ),
-    style: _enumByName(
-      LaneLineStyle.values,
-      json['style'] as String?,
-      LaneLineStyle.unknown,
-    ),
+  /// Model lane slot (0 far left, 1 ego left, 2 ego right, 3 far right),
+  /// when the gateway reports it.
+  final int? index;
+
+  /// Display fade 0..1 (lines ease in and out instead of popping).
+  final double fade;
+
+  LaneLine withGeometry(List<ScenePoint> points, {double? fade}) => LaneLine(
+    points: points,
+    probability: probability,
+    color: color,
+    style: style,
+    index: index,
+    fade: fade ?? this.fade,
   );
+
+  factory LaneLine.fromJson(Map<String, dynamic> json, {bool mirror = false}) =>
+      LaneLine(
+        points: _pointList(json['points'], mirror: mirror),
+        probability: _unit(json['probability']) ?? 1,
+        index: switch (json['index']) {
+          final int value when value >= 0 && value < 4 => value,
+          _ => null,
+        },
+        color: _enumByName(
+          LaneLineColor.values,
+          json['color'] as String?,
+          LaneLineColor.unknown,
+        ),
+        style: _enumByName(
+          LaneLineStyle.values,
+          json['style'] as String?,
+          LaneLineStyle.unknown,
+        ),
+      );
 }
 
-List<ScenePoint> _pointList(Object? value) =>
-    (value as List<dynamic>? ?? const [])
-        .map((item) => ScenePoint.fromJson(item as Map<String, dynamic>))
-        .toList(growable: false);
+double? _unit(Object? value) => switch (value) {
+  final num n when n.isFinite => n.toDouble().clamp(0.0, 1.0),
+  _ => null,
+};
+
+/// Display-only point list: malformed or non-finite points are dropped and
+/// only strictly increasing forward distances are kept, so one bad sample
+/// can neither throw away the frame nor fold a line back on itself.
+/// [mirror] flips a right-positive source (schema 1 gateways sent the
+/// model's `y` as is) into this app's left-positive frame.
+List<ScenePoint> _pointList(Object? value, {bool mirror = false}) {
+  if (value is! List) return const [];
+  final out = <ScenePoint>[];
+  for (final item in value) {
+    if (item is! Map) continue;
+    final x = item['x'], y = item['y'], z = item['z'];
+    if (x is! num || y is! num || !x.isFinite || !y.isFinite) continue;
+    if (y.abs() > 1000 || x.abs() > 1000) continue;
+    if (out.isNotEmpty && x <= out.last.forwardMeters) continue;
+    final up = z is num && z.isFinite ? z.toDouble() : 0.0;
+    out.add(
+      ScenePoint(
+        forwardMeters: x.toDouble(),
+        leftMeters: mirror ? -y.toDouble() : y.toDouble(),
+        upMeters: mirror ? -up : up,
+      ),
+    );
+  }
+  return List.unmodifiable(out);
+}
 
 enum VehicleGear { park, reverse, neutral, drive, unknown }
 
@@ -125,9 +175,13 @@ class TbtInstruction {
     this.nextDistanceMeters,
     this.remainingDistanceMeters,
     this.remainingSeconds,
+    this.mainText,
   });
 
   final TbtManeuver maneuver;
+
+  /// Guidance text of the navigation app (e.g. a junction name), if any.
+  final String? mainText;
   final double distanceMeters;
   final String? roadName;
   final TbtManeuver? nextManeuver;
@@ -155,7 +209,129 @@ class TbtInstruction {
     remainingDistanceMeters: (json['remainingDistanceMeters'] as num?)
         ?.toDouble(),
     remainingSeconds: (json['remainingSeconds'] as num?)?.toInt(),
+    mainText: json['mainText'] as String?,
   );
+}
+
+/// Which navigation app feeds kovapilot (gateway `navigation`).
+enum NavigationSource { carrotV2, carrotLegacy, none }
+
+class NavigationLink {
+  const NavigationLink({
+    required this.source,
+    this.appVersion,
+    this.lastReceivedAgeMs,
+    this.guidanceActive = false,
+    this.offRoute = false,
+  });
+
+  final NavigationSource source;
+  final String? appVersion;
+  final int? lastReceivedAgeMs;
+  final bool guidanceActive;
+  final bool offRoute;
+
+  factory NavigationLink.fromJson(Map<String, dynamic> json) => NavigationLink(
+    source: _enumByName(
+      NavigationSource.values,
+      json['source'] as String?,
+      NavigationSource.none,
+    ),
+    appVersion: json['appVersion'] as String?,
+    lastReceivedAgeMs: (json['lastReceivedAgeMs'] as num?)?.toInt(),
+    guidanceActive: json['guidanceActive'] as bool? ?? false,
+    offRoute: json['offRoute'] as bool? ?? false,
+  );
+}
+
+enum AutoLaneChangeSetting { on, off, unknown }
+
+/// kovapilot lane change mode (steering.lane_change_mode, gateway `mode`):
+/// off = openpilot does not change lanes, nudge = on steering input,
+/// auto = automatic.
+enum AutoLaneChangeMode { off, nudge, auto, unknown }
+
+/// modelV2 lane change state as the gateway names it.
+enum LaneChangePhase {
+  off,
+  preLaneChange,
+  laneChangeStarting,
+  laneChangeFinishing,
+  unknown,
+}
+
+/// kovapilot automatic lane change (modelV2.meta.kovaAutoLaneChange).
+enum AutoLaneChangeAuto { none, pending, waiting, returning, edgeLane, unknown }
+
+enum LaneChangeSide { left, right }
+
+/// Automatic lane change state (gateway `autoLaneChange`, display only).
+/// Values the build does not report stay unknown / null.
+class AutoLaneChangeStatus {
+  const AutoLaneChangeStatus({
+    this.setting = AutoLaneChangeSetting.unknown,
+    this.mode = AutoLaneChangeMode.unknown,
+    this.phase = LaneChangePhase.unknown,
+    this.direction,
+    this.auto = AutoLaneChangeAuto.unknown,
+    this.blindSpotLeft,
+    this.blindSpotRight,
+    this.blindSpotFresh,
+  });
+
+  final AutoLaneChangeSetting setting;
+
+  /// Builds before the three modes send only `setting`: on was automatic,
+  /// off the nudge.
+  final AutoLaneChangeMode mode;
+  final LaneChangePhase phase;
+
+  /// Null without a lane change.
+  final LaneChangeSide? direction;
+  final AutoLaneChangeAuto auto;
+  final bool? blindSpotLeft;
+  final bool? blindSpotRight;
+  final bool? blindSpotFresh;
+
+  factory AutoLaneChangeStatus.fromJson(Map<String, dynamic> json) {
+    final setting = _enumByName(
+      AutoLaneChangeSetting.values,
+      json['setting'] as String?,
+      AutoLaneChangeSetting.unknown,
+    );
+    return AutoLaneChangeStatus(
+      setting: setting,
+      mode: json.containsKey('mode')
+          ? _enumByName(
+              AutoLaneChangeMode.values,
+              json['mode'] as String?,
+              AutoLaneChangeMode.unknown,
+            )
+          : switch (setting) {
+              AutoLaneChangeSetting.on => AutoLaneChangeMode.auto,
+              AutoLaneChangeSetting.off => AutoLaneChangeMode.nudge,
+              AutoLaneChangeSetting.unknown => AutoLaneChangeMode.unknown,
+            },
+      phase: _enumByName(
+        LaneChangePhase.values,
+        json['laneChange'] as String?,
+        LaneChangePhase.unknown,
+      ),
+      direction: switch (json['direction']) {
+        String name =>
+          LaneChangeSide.values.where((side) => side.name == name).firstOrNull,
+        _ => null,
+      },
+      auto: _enumByName(
+        AutoLaneChangeAuto.values,
+        json['auto'] as String?,
+        AutoLaneChangeAuto.unknown,
+      ),
+      blindSpotLeft: json['blindSpotLeft'] as bool?,
+      blindSpotRight: json['blindSpotRight'] as bool?,
+      blindSpotFresh: json['blindSpotFresh'] as bool?,
+    );
+  }
 }
 
 class TrackedObject {
@@ -170,6 +346,12 @@ class TrackedObject {
     this.heightMeters,
     this.isLead = false,
     this.brakeLights = false,
+    this.lane,
+    this.moving,
+    this.approximate = false,
+    this.blindSpot = false,
+    this.motionHeadingRadians,
+    this.motionSpeedMps,
   });
 
   /// Gap from the ego front bumper to the object's rear, meters.
@@ -185,6 +367,50 @@ class TrackedObject {
   /// True when the planner/radar marks this object as the lead.
   final bool isLead;
   final bool brakeLights;
+
+  /// Lane from the kovapilot radar (`lane`); null when the source sends none.
+  final TrackedObjectLane? lane;
+
+  /// Moving over the ground (`moving`, kovapilot radar); null when unknown.
+  final bool? moving;
+
+  /// Placed from an approximate source (`approximate`, kovapilot stock rear
+  /// cells: distance only, no speed); drawn as a plain sedan.
+  final bool approximate;
+  final bool blindSpot;
+
+  /// Presentation-only clone. Source identity, flags and velocities survive.
+  TrackedObject atDisplayPosition(double x, double y) => TrackedObject(
+    distanceMeters: x,
+    leftMeters: y,
+    relativeSpeedMps: relativeSpeedMps,
+    kind: kind,
+    id: id,
+    lengthMeters: lengthMeters,
+    widthMeters: widthMeters,
+    heightMeters: heightMeters,
+    isLead: isLead,
+    brakeLights: brakeLights,
+    lane: lane,
+    moving: moving,
+    approximate: approximate,
+    blindSpot: blindSpot,
+    motionHeadingRadians: motionHeadingRadians,
+    motionSpeedMps: motionSpeedMps,
+  );
+
+  /// Estimated ground motion for a radar track crossing the road.
+  final double? motionHeadingRadians;
+  final double? motionSpeedMps;
+
+  double? get crossingHeading =>
+      approximate || isLead ? null : motionHeadingRadians;
+
+  /// Preserve the observed center when turning the mesh across the road.
+  ({double x, double y}) crossingRear(double heading, double bodyLength) => (
+    x: distanceMeters + bodyLength / 2 * (1 - math.cos(heading)),
+    y: leftMeters - bodyLength / 2 * math.sin(heading),
+  );
 
   /// Box size used for drawing. Reported sizes win; otherwise a typical
   /// size for the kind.
@@ -203,6 +429,7 @@ class TrackedObject {
 
   factory TrackedObject.fromJson(Map<String, dynamic> json) {
     final kindName = json['kind'] as String? ?? 'unknown';
+    final heading = json['motionHeadingRadians'];
     return TrackedObject(
       distanceMeters: (json['distanceMeters'] as num).toDouble(),
       leftMeters: (json['leftMeters'] as num).toDouble(),
@@ -217,6 +444,21 @@ class TrackedObject {
       heightMeters: _positive(json['heightMeters']),
       isLead: json['isLead'] as bool? ?? false,
       brakeLights: json['brakeLights'] as bool? ?? false,
+      lane: switch (json['lane']) {
+        String name =>
+          TrackedObjectLane.values
+              .where((value) => value.name == name)
+              .firstOrNull,
+        _ => null,
+      },
+      moving: json['moving'] as bool?,
+      approximate: json['approximate'] as bool? ?? false,
+      blindSpot: json['blindSpot'] as bool? ?? false,
+      motionHeadingRadians:
+          heading is num && heading.isFinite && heading.abs() <= math.pi
+          ? heading.toDouble()
+          : null,
+      motionSpeedMps: _positive(json['motionSpeedMps']),
     );
   }
 }
@@ -233,6 +475,12 @@ class RoadScene {
     required this.setSpeedMps,
     required this.steeringAngleDegrees,
     required this.engaged,
+    this.preparing = false,
+    this.engagementKnown = true,
+    this.telemetryFresh = true,
+    this.plannedPathReported = true,
+    this.navigationReported = true,
+    this.objectsReported = true,
     required this.plannedPath,
     required this.leftLane,
     required this.rightLane,
@@ -252,11 +500,24 @@ class RoadScene {
     this.trafficSignal,
     this.roadAlerts = const [],
     this.laneGuidance = const [],
+    this.navigation,
+    this.autoLaneChange,
+    this.roadEdgeStds = const [],
+    this.modelFrameId,
+    this.displayObjectHeadings = const {},
+    this.displayObjects,
     // Kept private so callers read [laneLines], which applies the fallback.
     // ignore: prefer_initializing_formals
   }) : _laneLines = laneLines;
 
   final int monotonicTimeNanos;
+
+  /// Model uncertainty (m) of each [roadEdges] entry, when reported.
+  final List<double> roadEdgeStds;
+
+  /// modelV2 frame the geometry came from (null: not reported). The same
+  /// id twice means the gateway sent the same model output again.
+  final int? modelFrameId;
 
   /// Current road name from navigation (display only).
   final String? roadName;
@@ -267,14 +528,44 @@ class RoadScene {
 
   /// Lanes at the next maneuver, left to right.
   final List<LaneGuide> laneGuidance;
+
+  /// The navigation app kovapilot receives (null: the gateway sent none,
+  /// e.g. the demo). Turn-by-turn is drawn only from a connected app.
+  final NavigationLink? navigation;
+  final AutoLaneChangeStatus? autoLaneChange;
   final double speedMps;
   final double setSpeedMps;
   final double steeringAngleDegrees;
   final bool engaged;
+
+  /// Availability is separate from a confirmed false/empty observation.
+  final bool engagementKnown;
+  final bool telemetryFresh;
+  final bool plannedPathReported;
+  final bool navigationReported;
+  final bool objectsReported;
+
+  /// Comma is getting ready after ignition and cannot engage yet (kovapilot
+  /// selfdriveState.kovaPreparing; false from older kovapilot).
+  final bool preparing;
   final List<ScenePoint> plannedPath;
   final List<ScenePoint> leftLane;
   final List<ScenePoint> rightLane;
   final List<TrackedObject> objects;
+
+  /// Display-only orientation; raw tracked objects are never rewritten.
+  final Map<TrackedObject, double> displayObjectHeadings;
+  final List<TrackedObject>? displayObjects;
+  List<TrackedObject> get renderedObjects => displayObjects ?? objects;
+  TrackedObject? get renderedLeadObject {
+    final lead = leadObject;
+    if (lead == null || displayObjects == null) return lead;
+    final index = objects.indexOf(lead);
+    return index >= 0 && index < renderedObjects.length
+        ? renderedObjects[index]
+        : lead;
+  }
+
   final VehicleGear gear;
   final bool leftBlinker;
   final bool rightBlinker;
@@ -300,12 +591,65 @@ class RoadScene {
         if (rightLane.length >= 2) LaneLine(points: rightLane),
       ];
 
-  /// The lead object: explicitly marked by the gateway, else the nearest
-  /// vehicle-like object within the ego corridor along the planned path.
+  /// Lane lines exactly as received (null: the frame had no `laneLines`).
+  List<LaneLine>? get reportedLaneLines => _laneLines;
+
+  /// The same frame with display geometry replaced (smoothing output).
+  RoadScene withGeometry({
+    required List<ScenePoint> plannedPath,
+    required List<LaneLine> laneLines,
+    required List<List<ScenePoint>> roadEdges,
+    Map<TrackedObject, double>? displayObjectHeadings,
+    List<TrackedObject>? displayObjects,
+  }) => RoadScene(
+    monotonicTimeNanos: monotonicTimeNanos,
+    speedMps: speedMps,
+    setSpeedMps: setSpeedMps,
+    steeringAngleDegrees: steeringAngleDegrees,
+    engaged: engaged,
+    engagementKnown: engagementKnown,
+    telemetryFresh: telemetryFresh,
+    plannedPathReported: plannedPathReported,
+    navigationReported: navigationReported,
+    objectsReported: objectsReported,
+    preparing: preparing,
+    plannedPath: plannedPath,
+    leftLane: const [],
+    rightLane: const [],
+    objects: objects,
+    gear: gear,
+    leftBlinker: leftBlinker,
+    rightBlinker: rightBlinker,
+    brakeActive: brakeActive,
+    speedLimitKph: speedLimitKph,
+    tbt: tbt,
+    cameraProjection: cameraProjection,
+    laneLines: laneLines,
+    roadEdges: roadEdges,
+    roadType: roadType,
+    odometerMeters: odometerMeters,
+    roadName: roadName,
+    trafficSignal: trafficSignal,
+    roadAlerts: roadAlerts,
+    laneGuidance: laneGuidance,
+    navigation: navigation,
+    autoLaneChange: autoLaneChange,
+    modelFrameId: modelFrameId,
+    roadEdgeStds: roadEdgeStds,
+    displayObjectHeadings: displayObjectHeadings ?? this.displayObjectHeadings,
+    displayObjects: displayObjects ?? this.displayObjects,
+  );
+
+  /// The lead object: explicitly marked by the gateway, else (objects
+  /// without a lane) the nearest vehicle-like object within the ego corridor
+  /// along the planned path.
   TrackedObject? get leadObject {
     for (final object in objects) {
       if (object.isLead) return object;
     }
+    // kovapilot radar vehicles carry their lane and mark the lead the car
+    // follows; do not pick another one of them as the lead.
+    if (objects.any((object) => object.lane != null)) return null;
     TrackedObject? best;
     for (final object in objects) {
       if (object.distanceMeters <= 0) continue;
@@ -359,13 +703,51 @@ class RoadScene {
     rightLane: [],
     objects: [],
   );
+
+  /// No old speed, gear, warning, object or assistance truth survives expiry.
+  static const unavailable = RoadScene(
+    monotonicTimeNanos: 0,
+    speedMps: 0,
+    setSpeedMps: 0,
+    steeringAngleDegrees: 0,
+    engaged: false,
+    engagementKnown: false,
+    telemetryFresh: false,
+    plannedPathReported: false,
+    navigationReported: false,
+    objectsReported: false,
+    plannedPath: [],
+    leftLane: [],
+    rightLane: [],
+    objects: [],
+  );
   double get setSpeedKph => setSpeedMps * 3.6;
 
-  factory RoadScene.fromJson(Map<String, dynamic> json) {
+  factory RoadScene.fromJson(
+    Map<String, dynamic> json, {
+    double? displayOdometerMeters,
+  }) {
+    final speed = (json['speedMps'] as num).toDouble();
+    final timestamp = (json['monotonicTimeNanos'] as num).toDouble();
+    if (!speed.isFinite || !timestamp.isFinite || timestamp < 0) {
+      throw const FormatException('Invalid telemetry base values');
+    }
+    // Optional metadata must not discard current speed/assistance data.
+    T? optional<T>(String key, T? Function(Map<String, dynamic>) parse) {
+      final value = json[key];
+      if (value is! Map<String, dynamic>) return null;
+      try {
+        return parse(value);
+      } on Object {
+        return null;
+      }
+    }
+
+    // Schema 1 gateways sent the model's right-positive `y` unchanged;
+    // schema 2 sends this app's left-positive frame.
+    final mirror = json['schemaVersion'] == 1;
     List<ScenePoint> points(String key) =>
-        (json[key] as List<dynamic>? ?? const [])
-            .map((value) => ScenePoint.fromJson(value as Map<String, dynamic>))
-            .toList(growable: false);
+        _pointList(json[key], mirror: mirror);
 
     return RoadScene(
       monotonicTimeNanos: (json['monotonicTimeNanos'] as num).toInt(),
@@ -374,6 +756,11 @@ class RoadScene {
       steeringAngleDegrees: (json['steeringAngleDegrees'] as num? ?? 0)
           .toDouble(),
       engaged: json['engaged'] as bool? ?? false,
+      engagementKnown: json['engaged'] is bool,
+      plannedPathReported: json.containsKey('plannedPath'),
+      navigationReported: json.containsKey('navigation'),
+      objectsReported: json.containsKey('objects'),
+      preparing: json['preparing'] as bool? ?? false,
       gear: _enumByName(
         VehicleGear.values,
         json['gear'] as String?,
@@ -383,47 +770,54 @@ class RoadScene {
       rightBlinker: json['rightBlinker'] as bool? ?? false,
       brakeActive: json['brakeActive'] as bool? ?? false,
       speedLimitKph: (json['speedLimitKph'] as num?)?.toDouble(),
-      tbt: switch (json['tbt']) {
-        Map<String, dynamic> value => TbtInstruction.fromJson(value),
-        _ => null,
-      },
+      tbt: optional('tbt', (value) {
+        final tbt = TbtInstruction.fromJson(value);
+        return tbt.distanceMeters.isFinite && tbt.distanceMeters >= 0
+            ? tbt
+            : null;
+      }),
       plannedPath: points('plannedPath'),
       leftLane: points('leftLane'),
       rightLane: points('rightLane'),
       objects: (json['objects'] as List<dynamic>? ?? const [])
           .map((value) => TrackedObject.fromJson(value as Map<String, dynamic>))
           .toList(growable: false),
-      cameraProjection: switch (json['cameraProjection']) {
-        Map<String, dynamic> value => CameraProjection.fromJson(value),
-        _ => null,
-      },
+      cameraProjection: optional('cameraProjection', CameraProjection.fromJson),
       laneLines: switch (json['laneLines']) {
         List<dynamic> value =>
           value
-              .map((item) => LaneLine.fromJson(item as Map<String, dynamic>))
+              .whereType<Map<String, dynamic>>()
+              .map((item) => LaneLine.fromJson(item, mirror: mirror))
               .toList(growable: false),
         _ => null,
       },
       roadEdges: (json['roadEdges'] as List<dynamic>? ?? const [])
-          .map(_pointList)
+          .map((edge) => _pointList(edge, mirror: mirror))
           .toList(growable: false),
+      roadEdgeStds: [
+        if (json['roadEdgeStds'] case final List<dynamic> stds)
+          for (final value in stds)
+            value is num && value.isFinite ? value.toDouble() : double.infinity,
+      ],
+      modelFrameId: (json['modelFrameId'] as num?)?.toInt(),
       roadType: _enumByName(
         RoadType.values,
         json['roadType'] as String?,
         RoadType.unknown,
       ),
-      odometerMeters: (json['odometerMeters'] as num? ?? 0).toDouble(),
+      odometerMeters:
+          displayOdometerMeters ??
+          (json['odometerMeters'] as num? ?? 0).toDouble(),
       roadName: json['roadName'] as String?,
-      trafficSignal: switch (json['trafficSignal']) {
-        Map<String, dynamic> value => TrafficSignal.fromJson(value),
-        _ => null,
-      },
+      trafficSignal: optional('trafficSignal', TrafficSignal.fromJson),
       roadAlerts: (json['roadAlerts'] as List<dynamic>? ?? const [])
           .map((item) => RoadAlert.fromJson(item as Map<String, dynamic>))
           .toList(growable: false),
       laneGuidance: (json['laneGuidance'] as List<dynamic>? ?? const [])
           .map((item) => LaneGuide.fromJson(item as Map<String, dynamic>))
           .toList(growable: false),
+      navigation: optional('navigation', NavigationLink.fromJson),
+      autoLaneChange: optional('autoLaneChange', AutoLaneChangeStatus.fromJson),
     );
   }
 

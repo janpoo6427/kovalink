@@ -1,4 +1,6 @@
 import 'dart:io';
+import 'dart:math' as math;
+import 'package:kovalink/src/features/settings/install_guide_panel.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -19,14 +21,13 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
-import 'package:kovalink/src/widgets/page_header.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 
 /// Which settings the screen shows. They live in different places and are
 /// never mixed: the app's own settings (this phone), the current gateway
 /// session (gone when disconnected) and kovapilot's settings (stored on the
 /// device, drawn from its kova_params document).
-enum SettingsTab { app, session, kovapilot }
+enum SettingsTab { app, session, kovapilot, install }
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -38,6 +39,7 @@ class SettingsScreen extends StatefulWidget {
     this.kovaParams,
     this.initialTab = SettingsTab.app,
     this.onTabSelected,
+    this.onOpenConnect,
     this.now,
     super.key,
   });
@@ -61,6 +63,9 @@ class SettingsScreen extends StatefulWidget {
   /// the tab in place (the screen used on its own, e.g. in tests).
   final ValueChanged<SettingsTab>? onTabSelected;
 
+  /// Opens 장치 연결 (the 연결 상태 tab's entry). Null hides the entry.
+  final VoidCallback? onOpenConnect;
+
   /// Clock for "n초 전" labels (captures).
   final DateTime Function()? now;
 
@@ -68,15 +73,37 @@ class SettingsScreen extends StatefulWidget {
   State<SettingsScreen> createState() => _SettingsScreenState();
 }
 
+// Route replacement disposes the page. Retain presentation state only for
+// this controller lifetime; no persistent settings or device state is stored.
+class _SettingsViewMemory {
+  final positions = <SettingsTab, double>{};
+  final bucket = PageStorageBucket();
+  final kova = KovaSettingsViewMemory();
+}
+
 class _SettingsScreenState extends State<SettingsScreen> {
+  static final _memories = Expando<_SettingsViewMemory>();
+  late final _memory = _memories[widget.controller] ??= _SettingsViewMemory();
   late SettingsTab _tab = widget.initialTab;
   KovaParamsController? _ownedKova;
+  late ScrollController _scroll = _newScroll(_tab);
+  Map<SettingsTab, double> get _positions => _memory.positions;
+  PageStorageBucket get _pageStorage => _memory.bucket;
+
+  ScrollController _newScroll(SettingsTab tab) {
+    final result = ScrollController(initialScrollOffset: _positions[tab] ?? 0);
+    result.addListener(() {
+      if (result.hasClients) _positions[tab] = result.offset;
+    });
+    return result;
+  }
 
   KovaParamsController get _kova =>
       widget.kovaParams ?? (_ownedKova ??= KovaParamsController());
 
   @override
   void dispose() {
+    _scroll.dispose();
     _ownedKova?.dispose();
     super.dispose();
   }
@@ -87,7 +114,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (open != null) {
       open(tab);
     } else {
-      setState(() => _tab = tab);
+      _positions[_tab] = _scroll.hasClients ? _scroll.offset : 0;
+      final previous = _scroll;
+      setState(() {
+        _tab = tab;
+        _scroll = _newScroll(tab);
+      });
+      WidgetsBinding.instance.addPostFrameCallback((_) => previous.dispose());
     }
   }
 
@@ -107,102 +140,156 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ?settings,
         _kova,
       ]),
-      builder: (context, _) => ReadableListView(
-        children: [
-          const PageHeader(title: '설정'),
-          const SizedBox(height: 16),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<SettingsTab>(
-              key: const ValueKey('settings-tabs'),
-              showSelectedIcon: false,
-              segments: const [
-                ButtonSegment(
-                  value: SettingsTab.app,
-                  icon: Icon(Icons.phone_iphone, size: 18),
-                  label: _TabLabel('앱'),
+      builder: (context, _) => LayoutBuilder(
+        builder: (context, constraints) => PageStorage(
+          bucket: _pageStorage,
+          child: Scrollbar(
+            controller: _scroll,
+            thumbVisibility: true,
+            child: ListView(
+              key: PageStorageKey('settings-scroll-${_tab.name}'),
+              controller: _scroll,
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+              padding: EdgeInsets.fromLTRB(
+                math.max(16, (constraints.maxWidth - readablePageWidth) / 2),
+                8,
+                math.max(16, (constraints.maxWidth - readablePageWidth) / 2),
+                32 + MediaQuery.paddingOf(context).bottom,
+              ),
+              children: [
+                LayoutBuilder(
+                  builder: (context, box) {
+                    final colors = Theme.of(context).colorScheme;
+                    final large =
+                        MediaQuery.textScalerOf(context).scale(14) > 18;
+                    final columns =
+                        box.maxWidth < 350 &&
+                            MediaQuery.textScalerOf(context).scale(14) > 25
+                        ? 1
+                        : box.maxWidth < 350 || large
+                        ? 2
+                        : 4;
+                    final width = (box.maxWidth - (columns - 1) * 4) / columns;
+                    return Wrap(
+                      key: const ValueKey('settings-tabs'),
+                      spacing: 4,
+                      runSpacing: 4,
+                      children: [
+                        for (final (tab, label) in [
+                          (SettingsTab.app, '앱'),
+                          (SettingsTab.session, '연결 상태'),
+                          (SettingsTab.kovapilot, 'kovapilot'),
+                          (SettingsTab.install, '설치 안내'),
+                        ])
+                          SizedBox(
+                            width: width,
+                            child: Semantics(
+                              selected: _tab == tab,
+                              child: TextButton(
+                                style: TextButton.styleFrom(
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 12,
+                                  ),
+                                  backgroundColor: _tab == tab
+                                      ? colors.primary.withValues(alpha: 0.12)
+                                      : Colors.transparent,
+                                  foregroundColor: _tab == tab
+                                      ? colors.primary
+                                      : colors.onSurfaceVariant,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                  textStyle: Theme.of(context)
+                                      .textTheme
+                                      .labelLarge!
+                                      .copyWith(
+                                        fontSize: 14,
+                                        fontWeight: _tab == tab
+                                            ? FontWeight.w700
+                                            : FontWeight.w500,
+                                      ),
+                                ),
+                                onPressed: () => _select(tab),
+                                child: Text(label, textAlign: TextAlign.center),
+                              ),
+                            ),
+                          ),
+                      ],
+                    );
+                  },
                 ),
-                ButtonSegment(
-                  value: SettingsTab.session,
-                  icon: Icon(Icons.cable, size: 18),
-                  label: _TabLabel('연결 상태'),
-                ),
-                ButtonSegment(
-                  value: SettingsTab.kovapilot,
-                  icon: Icon(Icons.directions_car_outlined, size: 18),
-                  label: _TabLabel('kovapilot'),
-                ),
+                const SizedBox(height: 6),
+                if (_tab == SettingsTab.install)
+                  const InstallGuidePanel()
+                else if (_tab == SettingsTab.kovapilot) ...[
+                  const SizedBox(height: 10),
+                  ListTileTheme(
+                    data: const ListTileThemeData(
+                      contentPadding: EdgeInsets.symmetric(horizontal: 12),
+                      minLeadingWidth: 20,
+                      horizontalTitleGap: 8,
+                    ),
+                    child: KovapilotVersionEntry(
+                      endpoint: _kova.endpoint ?? _settingsAddress,
+                      sessionFor: _kova.sessionFor,
+                    ),
+                  ),
+                  KovaParamsPanel(
+                    settings: settings,
+                    viewMemory: _memory.kova,
+                    gateway: controller,
+                    controller: _kova,
+                    address: _settingsAddress,
+                    now: widget.now,
+                  ),
+                ] else if (_tab == SettingsTab.session)
+                  _SessionSection(
+                    controller: controller,
+                    settings: settings,
+                    kova: _kova,
+                    onOpenConnect: widget.onOpenConnect,
+                  )
+                else if (settings != null) ...[
+                  _DisplaySection(settings: settings),
+                  _LayerSection(settings: settings),
+                  _DemoSection(settings: settings, controller: controller),
+                  _AutoConnectSection(settings: settings),
+                  if (widget.library != null)
+                    _VehicleModelSection(
+                      settings: settings,
+                      library: widget.library!,
+                      current:
+                          vehicleModel?.value ??
+                          VehicleModelLoadResult.bundledDefault,
+                      picker: modelPicker,
+                    ),
+                  const DiagnosticsEntry(),
+                  if (settings.storageError case final error?)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 10),
+                      child: Text(
+                        error,
+                        style: const TextStyle(
+                          color: Color(0xFFFFC857),
+                          fontSize: 12,
+                        ),
+                      ),
+                    ),
+                ] else
+                  VehicleModelCard(
+                    result:
+                        vehicleModel?.value ??
+                        VehicleModelLoadResult.bundledDefault,
+                  ),
               ],
-              selected: {_tab},
-              onSelectionChanged: (s) => _select(s.first),
             ),
           ),
-          const SizedBox(height: 6),
-          if (_tab == SettingsTab.kovapilot) ...[
-            const SizedBox(height: 10),
-            KovapilotVersionEntry(
-              endpoint: _kova.endpoint ?? _settingsAddress,
-              sessionFor: _kova.sessionFor,
-            ),
-            KovaParamsPanel(
-              controller: _kova,
-              address: _settingsAddress,
-              now: widget.now,
-            ),
-          ] else if (_tab == SettingsTab.session)
-            _SessionSection(
-              controller: controller,
-              settings: settings,
-              kova: _kova,
-            )
-          else if (settings != null) ...[
-            _DisplaySection(settings: settings),
-            _LayerSection(settings: settings),
-            _DemoSection(settings: settings, controller: controller),
-            _AutoConnectSection(settings: settings),
-            if (widget.library != null)
-              _VehicleModelSection(
-                settings: settings,
-                library: widget.library!,
-                current:
-                    vehicleModel?.value ??
-                    VehicleModelLoadResult.bundledDefault,
-                picker: modelPicker,
-              ),
-            const DiagnosticsEntry(),
-            if (settings.storageError case final error?)
-              Padding(
-                padding: const EdgeInsets.only(top: 10),
-                child: Text(
-                  error,
-                  style: const TextStyle(
-                    color: Color(0xFFFFC857),
-                    fontSize: 12,
-                  ),
-                ),
-              ),
-          ] else
-            VehicleModelCard(
-              result:
-                  vehicleModel?.value ?? VehicleModelLoadResult.bundledDefault,
-            ),
-        ],
+        ),
       ),
     );
   }
-}
-
-/// Tab label that shrinks to fit a narrow phone instead of wrapping.
-class _TabLabel extends StatelessWidget {
-  const _TabLabel(this.text);
-
-  final String text;
-
-  @override
-  Widget build(BuildContext context) => FittedBox(
-    fit: BoxFit.scaleDown,
-    child: Text(text, maxLines: 1, softWrap: false),
-  );
 }
 
 const _noComma = '아직 찾은 콤마가 없어요';
@@ -213,11 +300,13 @@ class _SessionSection extends StatelessWidget {
     required this.controller,
     required this.settings,
     required this.kova,
+    this.onOpenConnect,
   });
 
   final GatewayController controller;
   final SettingsController? settings;
   final KovaParamsController kova;
+  final VoidCallback? onOpenConnect;
 
   @override
   Widget build(BuildContext context) {
@@ -238,6 +327,19 @@ class _SessionSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const SizedBox(height: 12),
+        if (onOpenConnect case final open?) ...[
+          Card(
+            child: ListTile(
+              key: const ValueKey('settings-connect-entry'),
+              leading: const Icon(Icons.link_rounded),
+              title: const Text('장치 연결'),
+              subtitle: const Text('콤마 찾기·등록, VPN, 카메라'),
+              trailing: const Icon(Icons.chevron_right_rounded),
+              onTap: open,
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         Card(
           key: const ValueKey('session-card'),
           child: Column(
@@ -366,36 +468,60 @@ class _Choice<T> extends StatelessWidget {
   final List<(T, String)> options;
   final ValueChanged<T> onChanged;
 
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600)),
-        const SizedBox(height: 8),
-        SizedBox(
-          width: double.infinity,
-          child: SegmentedButton<T>(
-            showSelectedIcon: false,
-            segments: [
-              for (final (option, text) in options)
-                ButtonSegment<T>(
-                  value: option,
-                  label: Text(
-                    text,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+  Future<void> _choose(BuildContext context) async {
+    final selected = await showModalBottomSheet<T>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (context) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.sizeOf(context).height * 0.75,
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 4, 24, 16),
+                  child: Text(
+                    label,
+                    style: Theme.of(context).textTheme.titleLarge,
                   ),
                 ),
-            ],
-            selected: {value},
-            onSelectionChanged: (selection) => onChanged(selection.first),
+                for (final (option, text) in options)
+                  ListTile(
+                    title: Text(text),
+                    selected: option == value,
+                    trailing: option == value
+                        ? const Icon(Icons.check_rounded)
+                        : null,
+                    onTap: () => Navigator.of(context).pop(option),
+                  ),
+                const SizedBox(height: 16),
+              ],
+            ),
           ),
         ),
-      ],
-    ),
-  );
+      ),
+    );
+    if (selected != null && selected != value) onChanged(selected);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = options.firstWhere((option) => option.$1 == value).$2;
+    return ListTile(
+      title: Text(label),
+      subtitle: Text(
+        current,
+        style: TextStyle(color: Theme.of(context).colorScheme.primary),
+      ),
+      trailing: const Icon(Icons.chevron_right_rounded),
+      onTap: () => _choose(context),
+    );
+  }
 }
 
 class _DisplaySection extends StatelessWidget {
@@ -409,7 +535,11 @@ class _DisplaySection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('주행 화면'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
+          child: Text('이 휴대폰의 표시 설정입니다. 차량 제어 설정은 바뀌지 않습니다.'),
+        ),
+        const _SectionTitle('화면 및 표시'),
         Card(
           child: Column(
             children: [
@@ -418,8 +548,8 @@ class _DisplaySection extends StatelessWidget {
                 label: '시점',
                 value: value.viewpoint,
                 options: const [
-                  (SceneViewpoint.chase, '뒤'),
-                  (SceneViewpoint.topDown, '위'),
+                  (SceneViewpoint.chase, '후방'),
+                  (SceneViewpoint.topDown, '상단'),
                   (SceneViewpoint.driver, '운전석'),
                 ],
                 onChanged: (v) =>
@@ -497,6 +627,14 @@ class _DisplaySection extends StatelessWidget {
                     ),
                     Text('${(value.brightness * 100).round()}%'),
                   ],
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('setting-keep-settings-screen-on'),
+                title: const Text('설정 화면 자동 꺼짐 방지'),
+                value: value.keepSettingsScreenOn,
+                onChanged: (on) => settings.update(
+                  (s) => s.copyWith(keepSettingsScreenOn: on),
                 ),
               ),
             ],
@@ -729,7 +867,7 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('차량 모델'),
+        const _SectionTitle('화면에 표시할 차량'),
         VehicleModelCard(result: widget.current),
         Card(
           child: Builder(

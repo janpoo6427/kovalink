@@ -46,6 +46,7 @@ Future<KovaParamsController> _pumpHome(
   double t = 85,
 }) async {
   final controller = GatewayController()
+    ..mode = GatewayMode.demo
     ..scene = DemoDriveScenario(route: route).sceneAt(_s(t));
   addTearDown(controller.dispose);
   final gateway = FakeKovaGateway();
@@ -142,13 +143,6 @@ Future<List<String>> _checkDevice(
       await tester.pumpWidget(const SizedBox.shrink());
 
       await _pumpHome(tester, root);
-      await tester.tap(find.byTooltip('장치 연결'));
-      await _settle(tester);
-      checkBackButton(tester, report);
-      await _scrollThrough(tester, report);
-
-      await tester.tap(find.byTooltip('주행 화면으로 돌아가기'));
-      await _settle(tester);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
       checkBackButton(tester, report);
@@ -158,10 +152,24 @@ Future<List<String>> _checkDevice(
       await _settle(tester);
       await _scrollThrough(tester, report);
 
+      // 장치 연결 opens from the 연결 상태 tab.
+      await tester.tap(find.byKey(const ValueKey('settings-connect-entry')));
+      await _settle(tester);
+      checkBackButton(tester, report);
+      await _scrollThrough(tester, report);
+      await tester.tap(find.byTooltip('설정으로 돌아가기'));
+      await _settle(tester);
+
       await tester.tap(
         find.descendant(of: tabs, matching: find.text('kovapilot')),
       );
       await _settle(tester);
+      await tester.ensureVisible(find.byKey(const ValueKey('kova-connect')));
+      await _settle(tester);
+      expect(
+        find.byKey(const ValueKey('kova-connect')).hitTestable(),
+        findsOneWidget,
+      );
       await tester.tap(find.byKey(const ValueKey('kova-connect')));
       await _settle(tester);
       await _scrollThrough(tester, report);
