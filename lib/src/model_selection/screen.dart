@@ -203,8 +203,10 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
               Text(
                 '검사 ${trial['passedSeconds']} / ${trial['requiredSeconds']}초 · ${trial['ignitions']}회 시동',
               ),
-            if (s.apply['failure'] case final Map failure)
+            if (s.apply['failure'] case final Map failure) ...[
+              section('실패 원인', failureDiagnosticText(failure)),
               section('실패 후 동작', failureText(failure, s.apply['verdict'])),
+            ],
             Text('로드 시각: ${modelTime(s.apply['loadedAt'])}'),
             if (s.job case final job?) ...[
               section('다운로드', phaseText(job['phase'])),
@@ -357,4 +359,20 @@ String failureText(Map failure, Object? verdict) {
           final value => '미확인${value is String ? ' ($value)' : ''}',
         };
   return '이번 시동: $thisIgnition / 다음 시동: $nextIgnition';
+}
+
+// Display server evidence only. Ratios never decide the application verdict.
+String failureDiagnosticText(Map failure) {
+  final code = modelErrorCode(failure['code']);
+  final lines = [code == null ? '실패 원인 미확인' : '${reasonText(code)} ($code)'];
+  for (final pair in [
+    ('frameDropPerc', '프레임 손실'),
+    ('slowFramePerc', '50ms 초과 실행'),
+  ]) {
+    if (!failure.containsKey(pair.$1)) continue;
+    final value = failure[pair.$1];
+    final valid = value is num && value.isFinite && value >= 0 && value <= 100;
+    lines.add('${pair.$2}: ${valid ? "${value.toStringAsFixed(3)}%" : "미확인"}');
+  }
+  return lines.join('\n');
 }

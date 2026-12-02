@@ -1,0 +1,18 @@
+{
+  "status": 403,
+  "body": {
+    "error": {
+      "code": "not_authorized",
+      "message": "주인만 바꿀 수 있습니다",
+      "retryable": false
+    }
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "unauth",
+    "expectedRevision": 4,
+    "modelId": "test-model-27179059",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "schedule": true
+  }
+}

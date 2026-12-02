@@ -161,6 +161,11 @@ String modelTime(Object? raw) {
   }
 }
 
+String? modelErrorCode(Object? value) =>
+    value is String && RegExp(r'^[a-z][a-z0-9_]{0,63}$').hasMatch(value)
+    ? value
+    : null;
+
 String reasonText(Object? code) => switch (code) {
   'already_current' => '현재 선택된 모델',
   'already_next' => '이미 적용 예약됨',
@@ -179,6 +184,20 @@ String reasonText(Object? code) => switch (code) {
   'no_network' => '망 연결을 기다림',
   'not_authorized' => '등록한 운전자 권한 필요',
   'revert_not_cancellable' => '실패 복귀 예약은 취소할 수 없음',
+  'not_selectable' => '이 모델을 선택할 수 없습니다',
+  'nothing_scheduled' => '취소할 적용 예약이 없음',
+  'nothing_to_retry' => '재시도할 실패 작업이 없음',
+  'no_active_download' => '진행 중인 다운로드가 없음',
+  'not_retryable' => '이 작업은 재시도할 수 없습니다. 최신 상태를 확인하세요.',
+  'job_not_cancellable' => '중단할 수 없는 다운로드 작업',
+  'unknown_model' => '목록에 없는 모델입니다. 목록을 새로 읽어 주세요.',
+  'unknown_job' => '찾을 수 없는 다운로드 작업입니다. 상태를 새로 읽어 주세요.',
+  'frame_drop' => '첫 주행 검사에서 프레임 손실 또는 느린 실행 감지',
+  'load_failed' => '모델을 불러오지 못함',
+  'load_timeout' => '모델 불러오기 시간 초과',
+  'sha_mismatch' => '로드 모델 확인값 불일치',
+  'file_missing' => '모델 파일이 없음',
+  'egpu_absent' => '시동 때 eGPU를 확인하지 못함',
   'already_applied' => '이미 적용을 시작함',
   'sha256_mismatch' => '파일 확인값 불일치',
   'size_mismatch' => '파일 크기 불일치',

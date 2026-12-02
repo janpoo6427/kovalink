@@ -1,0 +1,45 @@
+{
+  "status": 202,
+  "body": {
+    "jobId": "7ccf4742-f8e5-4066-81e3-3e16af44e488",
+    "job": {
+      "jobId": "7ccf4742-f8e5-4066-81e3-3e16af44e488",
+      "modelId": "test-model-27179059",
+      "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+      "phase": "queued",
+      "pause": null,
+      "progressSeq": 0,
+      "receivedBytes": 0,
+      "totalBytes": 1048580,
+      "bytesPerSecond": 0,
+      "scheduleOnComplete": true,
+      "resumable": false,
+      "retryCount": 0,
+      "startedAt": {
+        "unixMs": 1795166427010,
+        "unixSynced": false,
+        "monotonicMs": 10016010,
+        "bootId": "boot-1"
+      },
+      "updatedAt": {
+        "unixMs": 1795166427010,
+        "unixSynced": false,
+        "monotonicMs": 10016010,
+        "bootId": "boot-1"
+      },
+      "error": null,
+      "progressKnown": true,
+      "progressPercent": 0.0
+    },
+    "revision": 6
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "metered-accepted",
+    "expectedRevision": 5,
+    "modelId": "test-model-27179059",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "schedule": true,
+    "allowMetered": true
+  }
+}

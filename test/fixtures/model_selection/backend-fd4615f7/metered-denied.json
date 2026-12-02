@@ -1,0 +1,20 @@
+{
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "not_selectable",
+      "message": "고를 수 없는 모델입니다",
+      "retryable": false,
+      "reason": "metered_network"
+    }
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "metered-denied",
+    "expectedRevision": 3,
+    "modelId": "test-model-27179059",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "schedule": true,
+    "allowMetered": false
+  }
+}

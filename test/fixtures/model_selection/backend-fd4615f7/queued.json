@@ -1,0 +1,221 @@
+{
+  "status": 200,
+  "body": {
+    "schemaVersion": 1,
+    "revision": 6,
+    "clock": {
+      "dateValid": true,
+      "synced": false,
+      "syncSource": null,
+      "bootId": "boot-1",
+      "monotonicMs": 10016010,
+      "unixMs": 1795166427010
+    },
+    "updatedAt": {
+      "unixMs": 1795166427010,
+      "unixSynced": false,
+      "monotonicMs": 10016010,
+      "bootId": "boot-1"
+    },
+    "catalog": {
+      "source": "repo",
+      "version": "test.1",
+      "commit": "cccccccccccccccccccccccccccccccccccccccc"
+    },
+    "device": {
+      "offroad": true,
+      "parked": true,
+      "networkMetered": true
+    },
+    "hardware": {
+      "egpuPresent": true,
+      "egpuSeen": true
+    },
+    "current": {
+      "modelId": "fairy-tale-e62c2ae9",
+      "displayName": "Fairy Tale Model",
+      "target": "egpu",
+      "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+      "state": "none",
+      "evidence": "unknown",
+      "loaded": null,
+      "hashLink": {
+        "kind": "none",
+        "sourceSha256": null,
+        "buildRecord": null
+      },
+      "fallback": null,
+      "runningSince": null
+    },
+    "next": null,
+    "previous": {
+      "modelId": "fairy-tale-e62c2ae9",
+      "displayName": "Fairy Tale Model",
+      "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc"
+    },
+    "apply": {
+      "expectedSourceSha256": null,
+      "failure": null,
+      "loadedAt": null,
+      "loadedSha256": null,
+      "modelId": null,
+      "reason": null,
+      "state": "none",
+      "trial": null,
+      "verdict": "none"
+    },
+    "job": {
+      "bytesPerSecond": 0,
+      "error": null,
+      "jobId": "7ccf4742-f8e5-4066-81e3-3e16af44e488",
+      "modelId": "test-model-27179059",
+      "pause": null,
+      "phase": "queued",
+      "progressSeq": 0,
+      "receivedBytes": 0,
+      "resumable": false,
+      "retryCount": 0,
+      "scheduleOnComplete": true,
+      "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+      "startedAt": {
+        "bootId": "boot-1",
+        "monotonicMs": 10016010,
+        "unixMs": 1795166427010,
+        "unixSynced": false
+      },
+      "totalBytes": 1048580,
+      "updatedAt": {
+        "bootId": "boot-1",
+        "monotonicMs": 10016010,
+        "unixMs": 1795166427010,
+        "unixSynced": false
+      },
+      "progressKnown": true,
+      "progressPercent": 0.0
+    },
+    "storage": {
+      "freeBytes": 107374182400,
+      "reserveBytes": 5637144576,
+      "requiredBytes": 1048580,
+      "enough": true,
+      "modelsBytes": 0,
+      "maxStoredModels": 3
+    },
+    "actions": {
+      "unschedule": {
+        "allowed": false,
+        "reason": "nothing_scheduled"
+      },
+      "cancel": {
+        "allowed": true,
+        "reason": null
+      },
+      "retry": {
+        "allowed": false,
+        "reason": "nothing_to_retry"
+      }
+    },
+    "models": [
+      {
+        "modelId": "fairy-tale-e62c2ae9",
+        "displayName": "Fairy Tale Model",
+        "version": "v",
+        "checkpoint": null,
+        "target": "egpu",
+        "sizeBytes": 764592225,
+        "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+        "source": {
+          "kind": "builtin",
+          "host": null
+        },
+        "license": {
+          "status": "known",
+          "name": "MIT"
+        },
+        "nav": false,
+        "stored": "builtin",
+        "isCurrent": true,
+        "isNext": false,
+        "isPrevious": true,
+        "selectable": false,
+        "unselectableReasons": [
+          "already_current"
+        ],
+        "request": {
+          "allowed": false,
+          "reason": "already_current",
+          "meteredConsentAllowed": false
+        }
+      },
+      {
+        "modelId": "test-model-27179059",
+        "displayName": "Test Model",
+        "version": "v",
+        "checkpoint": null,
+        "target": "egpu",
+        "sizeBytes": 1048580,
+        "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+        "source": {
+          "kind": "comma-lfs",
+          "host": "127.0.0.1"
+        },
+        "license": {
+          "status": "known",
+          "name": "MIT"
+        },
+        "nav": false,
+        "stored": "none",
+        "isCurrent": false,
+        "isNext": false,
+        "isPrevious": false,
+        "selectable": false,
+        "unselectableReasons": [
+          "job_running",
+          "metered_network"
+        ],
+        "request": {
+          "allowed": false,
+          "reason": "job_running",
+          "meteredConsentAllowed": false
+        }
+      },
+      {
+        "modelId": "n16-nav-52205044",
+        "displayName": "N16 Nav",
+        "version": "v",
+        "checkpoint": null,
+        "target": "egpu",
+        "sizeBytes": 822465506,
+        "sha256": "52205044e136efb64a6a841c9b016cf35b1db81186dd0f941b62eee5ebdcde24",
+        "source": {
+          "kind": "third-party",
+          "host": "upload.shind0.synology.me"
+        },
+        "license": {
+          "status": "unknown",
+          "name": null
+        },
+        "nav": true,
+        "stored": "none",
+        "isCurrent": false,
+        "isNext": false,
+        "isPrevious": false,
+        "selectable": false,
+        "unselectableReasons": [
+          "license_unknown",
+          "runtime_unverified",
+          "nav_inputs_unsupported",
+          "job_running",
+          "metered_network"
+        ],
+        "request": {
+          "allowed": false,
+          "reason": "license_unknown",
+          "meteredConsentAllowed": false
+        }
+      }
+    ]
+  },
+  "path": "/v1/models",
+  "request": null
+}

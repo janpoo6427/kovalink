@@ -1,0 +1,16 @@
+{
+  "status": 200,
+  "body": {
+    "jobId": null,
+    "next": null,
+    "revision": 8
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "stored-no-schedule",
+    "expectedRevision": 8,
+    "modelId": "test-model-27179059",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "schedule": false
+  }
+}

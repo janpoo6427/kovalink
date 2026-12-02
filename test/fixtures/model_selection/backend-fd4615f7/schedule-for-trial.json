@@ -1,0 +1,29 @@
+{
+  "status": 200,
+  "body": {
+    "jobId": null,
+    "next": {
+      "modelId": "test-model-27179059",
+      "displayName": "Test Model",
+      "target": "egpu",
+      "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+      "kind": "switch",
+      "scheduledAt": {
+        "unixMs": 1795166427010,
+        "unixSynced": false,
+        "monotonicMs": 10016010,
+        "bootId": "boot-1"
+      },
+      "appliesAt": "next_ignition"
+    },
+    "revision": 11
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "schedule-for-trial",
+    "expectedRevision": 10,
+    "modelId": "test-model-27179059",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "schedule": true
+  }
+}

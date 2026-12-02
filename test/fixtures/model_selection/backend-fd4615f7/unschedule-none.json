@@ -1,0 +1,15 @@
+{
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "nothing_scheduled",
+      "message": "예약이 없습니다",
+      "retryable": false
+    }
+  },
+  "path": "/v1/models/unschedule",
+  "request": {
+    "requestId": "unschedule-none",
+    "expectedRevision": 0
+  }
+}

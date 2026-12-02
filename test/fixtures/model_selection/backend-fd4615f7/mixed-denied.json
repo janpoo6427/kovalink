@@ -1,0 +1,20 @@
+{
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "not_selectable",
+      "message": "고를 수 없는 모델입니다",
+      "retryable": false,
+      "reason": "license_unknown"
+    }
+  },
+  "path": "/v1/models/request",
+  "request": {
+    "requestId": "mixed-denied",
+    "expectedRevision": 3,
+    "modelId": "n16-nav-52205044",
+    "sha256": "52205044e136efb64a6a841c9b016cf35b1db81186dd0f941b62eee5ebdcde24",
+    "schedule": true,
+    "allowMetered": true
+  }
+}

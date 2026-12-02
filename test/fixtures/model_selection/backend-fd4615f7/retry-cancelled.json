@@ -1,0 +1,16 @@
+{
+  "status": 409,
+  "body": {
+    "error": {
+      "code": "not_retryable",
+      "message": "다시 받을 수 없습니다. 처음부터 받아 주세요",
+      "retryable": false
+    }
+  },
+  "path": "/v1/models/retry",
+  "request": {
+    "requestId": "retry-cancelled",
+    "expectedRevision": 7,
+    "jobId": "7ccf4742-f8e5-4066-81e3-3e16af44e488"
+  }
+}

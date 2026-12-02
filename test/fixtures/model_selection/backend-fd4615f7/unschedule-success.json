@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "body": {
+    "next": null,
+    "revision": 10
+  },
+  "path": "/v1/models/unschedule",
+  "request": {
+    "requestId": "unschedule-success",
+    "expectedRevision": 9
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "status": 404,
+  "body": {
+    "error": {
+      "code": "unknown_job",
+      "message": "모르는 받기 작업입니다",
+      "retryable": false
+    }
+  },
+  "path": "/v1/models/jobs/missing",
+  "request": null
+}
