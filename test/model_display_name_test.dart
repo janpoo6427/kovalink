@@ -384,6 +384,10 @@ void main() {
           )
           .first;
       await t.scrollUntilVisible(find.text('빅모델 출처'), 100, scrollable: scroll);
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('빅모델 출처'));
+      await t.pumpAndSettle();
+      expect(find.text('빅모델 출처').hitTestable(), findsOneWidget);
       await t.tap(find.text('빅모델 출처'));
       await t.pumpAndSettle();
       expect(find.text(info.bigModel.provenance!.detailsText), findsOneWidget);
