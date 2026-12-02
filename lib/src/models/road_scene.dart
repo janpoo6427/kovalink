@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:kovalink/src/models/model_identity.dart';
 
 class ScenePoint {
   const ScenePoint({
@@ -502,6 +503,7 @@ class RoadScene {
     this.laneGuidance = const [],
     this.navigation,
     this.autoLaneChange,
+    this.drivingModel,
     this.roadEdgeStds = const [],
     this.modelFrameId,
     this.displayObjectHeadings = const {},
@@ -533,6 +535,7 @@ class RoadScene {
   /// e.g. the demo). Turn-by-turn is drawn only from a connected app.
   final NavigationLink? navigation;
   final AutoLaneChangeStatus? autoLaneChange;
+  final DrivingModel? drivingModel;
   final double speedMps;
   final double setSpeedMps;
   final double steeringAngleDegrees;
@@ -634,6 +637,7 @@ class RoadScene {
     laneGuidance: laneGuidance,
     navigation: navigation,
     autoLaneChange: autoLaneChange,
+    drivingModel: drivingModel,
     modelFrameId: modelFrameId,
     roadEdgeStds: roadEdgeStds,
     displayObjectHeadings: displayObjectHeadings ?? this.displayObjectHeadings,
@@ -818,6 +822,7 @@ class RoadScene {
           .toList(growable: false),
       navigation: optional('navigation', NavigationLink.fromJson),
       autoLaneChange: optional('autoLaneChange', AutoLaneChangeStatus.fromJson),
+      drivingModel: optional('drivingModel', DrivingModel.fromJson),
     );
   }
 

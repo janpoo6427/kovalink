@@ -1,6 +1,7 @@
 import 'package:kovalink/src/features/road_view/feature_activity.dart';
 import 'package:kovalink/src/features/road_view/vehicle_info_details.dart';
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 
@@ -21,6 +22,7 @@ class ParkVehicleFeatures extends StatelessWidget {
     this.liveFresh = false,
     this.liveUpdates,
     this.currentPanel,
+    this.runtimeScene,
     super.key,
   });
   final KovaParamsDocument? document;
@@ -33,6 +35,9 @@ class ParkVehicleFeatures extends StatelessWidget {
   final bool liveFresh;
   final Listenable? liveUpdates;
   final ParkVehicleFeatures Function()? currentPanel;
+
+  /// Current telemetry only; never populated from the saved support snapshot.
+  final RoadScene? runtimeScene;
 
   @override
   Widget build(BuildContext context) {
@@ -78,6 +83,18 @@ class ParkVehicleFeatures extends StatelessWidget {
                 Text(
                   telemetryUnavailable ? '주행 데이터 수신 중단 · 오프라인 쇼룸' : '콤마 미연결',
                   key: const ValueKey('offline-showroom-status'),
+                  style: TextStyle(color: muted, fontSize: 12),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (connected &&
+                  !demo &&
+                  !telemetryUnavailable &&
+                  runtimeScene?.telemetryFresh == true &&
+                  runtimeScene?.drivingModel?.displayText != null) ...[
+                Text(
+                  runtimeScene!.drivingModel!.displayText!,
+                  key: const ValueKey('live-driving-model'),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
                 const SizedBox(height: 8),
@@ -190,6 +207,8 @@ class ParkVehicleFeatures extends StatelessWidget {
             vehicleSourceText: info?.vehicleSourceLabel ?? '출처 확인 안 됨',
             localModelText: info?.localModel.displayText ?? '확인 안 됨',
             bigModelText: info?.bigModel.displayText ?? '확인 안 됨',
+            localProvenanceText: info?.localModel.provenance?.detailsText,
+            bigProvenanceText: info?.bigModel.provenance?.detailsText,
           ),
           if (!fullyKnown)
             const Text(

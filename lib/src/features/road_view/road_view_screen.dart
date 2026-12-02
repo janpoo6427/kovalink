@@ -458,6 +458,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   }
 
   ParkVehicleFeatures _supportPanel() => ParkVehicleFeatures(
+    runtimeScene: widget.controller.scene,
     liveDocument:
         widget.vehicleSupport?.value == null ||
             widget.vehicleSupport?.value?.identity ==

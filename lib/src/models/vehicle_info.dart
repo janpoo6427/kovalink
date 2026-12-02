@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:kovalink/src/models/model_identity.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 
 enum VehicleModelState {
@@ -27,14 +28,24 @@ String? _text(Object? value, {int limit = 160}) {
 
 @immutable
 class VehicleRunningModel {
-  const VehicleRunningModel({required this.state, this.name});
+  const VehicleRunningModel({
+    required this.state,
+    this.name,
+    this.label = ModelDisplayName.unknown,
+    this.provenance,
+  });
   final VehicleModelState state;
   final String? name;
+  final ModelDisplayName label;
+  final ModelProvenance? provenance;
+  String? get displayName => label.displayName;
+  String get nameStatus => label.nameStatus;
+  String? get _identity => displayName == null ? name : '$displayName · $name';
   String get displayText => switch (state) {
     VehicleModelState.running =>
-      name == null ? '실행 중 · 이름 확인 안 됨' : '$name · 실행 중',
+      name == null ? '실행 중 · 이름 확인 안 됨' : '$_identity · 실행 중',
     VehicleModelState.loaded =>
-      name == null ? '로드됨 · 실행 아님' : '$name · 로드됨 · 실행 아님',
+      name == null ? '로드됨 · 실행 아님' : '$_identity · 로드됨 · 실행 아님',
     VehicleModelState.notRunning => '미실행',
     VehicleModelState.loading => '로딩 중 · 실행 아님',
     VehicleModelState.failed => '실행 실패',
@@ -70,8 +81,18 @@ class VehicleRunningModel {
         (state == VehicleModelState.running && (!fresh || running != slot))) {
       state = VehicleModelState.unknown;
     }
+    final eligible =
+        fresh &&
+        !conflict &&
+        name != null &&
+        (state == VehicleModelState.running ||
+            state == VehicleModelState.loaded);
+    final label = ModelDisplayName.fromJson(raw, eligible: eligible);
+    final provenance = ModelProvenance.fromJson(raw['provenance']);
     return VehicleRunningModel(
       state: state,
+      label: label,
+      provenance: eligible ? provenance : null,
       name:
           state == VehicleModelState.running ||
               state == VehicleModelState.loaded
@@ -81,6 +102,9 @@ class VehicleRunningModel {
   }
 
   Map<String, Object?> toJson() => {
+    // Preserve the legacy cache shape when no new metadata was accepted.
+    if (displayName != null || provenance != null) ...label.toJson(),
+    if (provenance != null) 'provenance': provenance!.toJson(),
     'state': switch (state) {
       VehicleModelState.notRunning => 'not_loaded',
       VehicleModelState.notDetected => 'not_detected',
@@ -130,6 +154,7 @@ class VehicleInfoSnapshot {
     List<VehicleSupportedFeature>? supportedFeatures,
     this.running = 'unknown',
     this.modelV2Fresh = false,
+    this.label = ModelDisplayName.unknown,
     required this.localModel,
     required this.bigModel,
   }) : supportedFeatures = supportedFeatures == null
@@ -151,6 +176,9 @@ class VehicleInfoSnapshot {
       supportedFeatures!.every((f) => f.state != VehicleFeatureState.unknown);
   final String running;
   final bool modelV2Fresh;
+  final ModelDisplayName label;
+  String? get displayName => label.displayName;
+  String get nameStatus => label.nameStatus;
   final VehicleRunningModel localModel;
   final VehicleRunningModel bigModel;
 
@@ -219,7 +247,25 @@ class VehicleInfoSnapshot {
         (bigRunning && running != 'big') ||
         (running == 'local' && !localRunning) ||
         (running == 'big' && !bigRunning);
+    final active = (running == 'local'
+        ? local
+        : running == 'big'
+        ? big
+        : null);
+    final activeLabel = ModelDisplayName.fromJson(
+      active ?? {},
+      eligible: fresh && !conflict && _text(active?['name']) != null,
+    );
+    final reportedLabel = ModelDisplayName.fromJson(
+      map ?? {},
+      eligible: fresh && !conflict && activeLabel.displayName != null,
+    );
+    // Summary cannot override the per-slot evidence or disagree with it.
+    final label = reportedLabel.displayName == activeLabel.displayName
+        ? reportedLabel
+        : ModelDisplayName.unknown;
     return VehicleInfoSnapshot(
+      label: label,
       selectedVehicleName: _text(raw['selectedVehicleName']),
       vehicleSource: switch (raw['vehicleSource']) {
         'auto_fingerprint' => 'auto_fingerprint',
@@ -256,6 +302,7 @@ class VehicleInfoSnapshot {
         vehicleSource: vehicleSource,
         running: running,
         modelV2Fresh: modelV2Fresh,
+        label: label,
         localModel: localModel,
         bigModel: bigModel,
         supportedFeatures: supportedFeatures?.map((f) {
@@ -288,6 +335,7 @@ class VehicleInfoSnapshot {
     'models': {
       'running': running,
       'modelV2Fresh': modelV2Fresh,
+      ...label.toJson(),
       'local': localModel.toJson(),
       'big': bigModel.toJson(),
     },
