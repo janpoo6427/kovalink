@@ -65,12 +65,14 @@ class ModelsController extends ChangeNotifier {
     ModelChoice choice, {
     required bool schedule,
     bool allowMetered = false,
+    bool confirmFailedTrial = false,
   }) async {
     if (!canAct) return;
     final current = snapshot!.models
         .where((m) => m.id == choice.id && m.sha256 == choice.sha256)
         .firstOrNull;
     if (current == null) return;
+    if (current.needsTrialConfirmation && !confirmFailedTrial) return;
     if (allowMetered ? !current.meteredConsentAllowed : !current.allowed) {
       return;
     }

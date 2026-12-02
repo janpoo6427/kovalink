@@ -1,0 +1,351 @@
+{
+ "1_before_egpuSeen_owner": {
+  "hardware": {
+   "egpuPresent": true,
+   "egpuSeen": false
+  },
+  "model": {
+   "modelId": "test-model-27179059",
+   "displayName": "Test Model",
+   "version": "v",
+   "checkpoint": null,
+   "target": "egpu",
+   "sizeBytes": 1048580,
+   "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "source": {
+    "kind": "comma-lfs",
+    "host": "127.0.0.1"
+   },
+   "license": {
+    "status": "known",
+    "name": "MIT"
+   },
+   "nav": false,
+   "stored": "none",
+   "isCurrent": false,
+   "isNext": false,
+   "isPrevious": false,
+   "selectable": false,
+   "unselectableReasons": [
+    "egpu_not_seen",
+    "metered_network"
+   ],
+   "request": {
+    "allowed": false,
+    "reason": "egpu_not_seen",
+    "meteredConsentAllowed": false
+   },
+   "trialHistory": {
+    "failedBefore": false,
+    "failureCount": 0,
+    "failures": []
+   },
+   "warning": null
+  }
+ },
+ "1b_request_before_egpuSeen": {
+  "status": 409,
+  "body": {
+   "error": {
+    "code": "not_selectable",
+    "message": "고를 수 없는 모델입니다",
+    "retryable": false,
+    "reason": "egpu_not_seen"
+   }
+  }
+ },
+ "2a_just_failed_owner": {
+  "apply": {
+   "expectedSourceSha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "failure": {
+    "at": {
+     "bootId": "boot-1",
+     "monotonicMs": 10061020,
+     "unixMs": 1795166472020,
+     "unixSynced": false
+    },
+    "code": "frame_drop",
+    "detail": "첫 주행에서 모델이 느림",
+    "frameDropPerc": 1.929,
+    "nextIgnition": "previous_model",
+    "slowFramePerc": 0.0,
+    "thisIgnition": "same_model_continues"
+   },
+   "loadedAt": {
+    "bootId": "boot-1",
+    "monotonicMs": 10030010,
+    "unixMs": 1795166441010,
+    "unixSynced": false
+   },
+   "loadedSha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "modelId": "test-model-27179059",
+   "reason": "frame_drop",
+   "state": "failed",
+   "trial": null,
+   "verdict": "failed"
+  },
+  "next": {
+   "modelId": "fairy-tale-e62c2ae9",
+   "displayName": "Fairy Tale Model",
+   "target": "egpu",
+   "sha256": "e62c2ae933bd6d3e7a4b3c548a8b6b90ebf9aee7420bb9cbafbd2b2e1e9379bc",
+   "kind": "revert",
+   "scheduledAt": {
+    "bootId": "boot-1",
+    "monotonicMs": 10061020,
+    "unixMs": 1795166472020,
+    "unixSynced": false
+   },
+   "appliesAt": "next_ignition"
+  },
+  "model": {
+   "modelId": "test-model-27179059",
+   "displayName": "Test Model",
+   "version": "v",
+   "checkpoint": null,
+   "target": "egpu",
+   "sizeBytes": 1048580,
+   "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "source": {
+    "kind": "comma-lfs",
+    "host": "127.0.0.1"
+   },
+   "license": {
+    "status": "known",
+    "name": "MIT"
+   },
+   "nav": false,
+   "stored": "verified",
+   "isCurrent": true,
+   "isNext": false,
+   "isPrevious": false,
+   "selectable": false,
+   "unselectableReasons": [
+    "already_current"
+   ],
+   "request": {
+    "allowed": false,
+    "reason": "already_current",
+    "meteredConsentAllowed": false
+   },
+   "trialHistory": {
+    "failedBefore": true,
+    "failureCount": 1,
+    "failures": [
+     {
+      "at": {
+       "bootId": "boot-1",
+       "monotonicMs": 10061020,
+       "unixMs": 1795166472020,
+       "unixSynced": false
+      },
+      "code": "frame_drop",
+      "detail": "첫 주행에서 모델이 느림",
+      "frameDropPerc": 1.929,
+      "maxExecutionMs": 38.0,
+      "passedSeconds": 30,
+      "slowFramePerc": 0.0,
+      "thisIgnition": "same_model_continues"
+     }
+    ]
+   },
+   "warning": {
+    "code": "trial_failed_before",
+    "message": "이 기기에서 첫 주행 검사에 실패했던 모델입니다. 다시 고르면 검사를 처음부터 다시 받고, 또 실패하면 이전 모델로 돌아갑니다."
+   }
+  }
+ },
+ "2b_after_revert_owner": {
+  "apply": {
+   "state": "reverted",
+   "verdict": "reverted"
+  },
+  "model": {
+   "modelId": "test-model-27179059",
+   "displayName": "Test Model",
+   "version": "v",
+   "checkpoint": null,
+   "target": "egpu",
+   "sizeBytes": 1048580,
+   "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "source": {
+    "kind": "comma-lfs",
+    "host": "127.0.0.1"
+   },
+   "license": {
+    "status": "known",
+    "name": "MIT"
+   },
+   "nav": false,
+   "stored": "verified",
+   "isCurrent": false,
+   "isNext": false,
+   "isPrevious": false,
+   "selectable": true,
+   "unselectableReasons": [],
+   "request": {
+    "allowed": true,
+    "reason": null,
+    "meteredConsentAllowed": false
+   },
+   "trialHistory": {
+    "failedBefore": true,
+    "failureCount": 1,
+    "failures": [
+     {
+      "at": {
+       "bootId": "boot-1",
+       "monotonicMs": 10061020,
+       "unixMs": 1795166472020,
+       "unixSynced": false
+      },
+      "code": "frame_drop",
+      "detail": "첫 주행에서 모델이 느림",
+      "frameDropPerc": 1.929,
+      "maxExecutionMs": 38.0,
+      "passedSeconds": 30,
+      "slowFramePerc": 0.0,
+      "thisIgnition": "same_model_continues"
+     }
+    ]
+   },
+   "warning": {
+    "code": "trial_failed_before",
+    "message": "이 기기에서 첫 주행 검사에 실패했던 모델입니다. 다시 고르면 검사를 처음부터 다시 받고, 또 실패하면 이전 모델로 돌아갑니다."
+   }
+  }
+ },
+ "3_reader_not_owner": {
+  "revision_owner": 10,
+  "revision_reader": 10,
+  "actions": {
+   "unschedule": {
+    "allowed": false,
+    "reason": "not_authorized"
+   },
+   "cancel": {
+    "allowed": false,
+    "reason": "not_authorized"
+   },
+   "retry": {
+    "allowed": false,
+    "reason": "not_authorized"
+   }
+  },
+  "model": {
+   "modelId": "test-model-27179059",
+   "displayName": "Test Model",
+   "version": "v",
+   "checkpoint": null,
+   "target": "egpu",
+   "sizeBytes": 1048580,
+   "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "source": {
+    "kind": "comma-lfs",
+    "host": "127.0.0.1"
+   },
+   "license": {
+    "status": "known",
+    "name": "MIT"
+   },
+   "nav": false,
+   "stored": "verified",
+   "isCurrent": false,
+   "isNext": false,
+   "isPrevious": false,
+   "selectable": false,
+   "unselectableReasons": [
+    "not_authorized"
+   ],
+   "request": {
+    "allowed": false,
+    "reason": "not_authorized",
+    "meteredConsentAllowed": false
+   },
+   "trialHistory": {
+    "failedBefore": true,
+    "failureCount": 1,
+    "failures": [
+     {
+      "at": {
+       "bootId": "boot-1",
+       "monotonicMs": 10061020,
+       "unixMs": 1795166472020,
+       "unixSynced": false
+      },
+      "code": "frame_drop",
+      "detail": "첫 주행에서 모델이 느림",
+      "frameDropPerc": 1.929,
+      "maxExecutionMs": 38.0,
+      "passedSeconds": 30,
+      "slowFramePerc": 0.0,
+      "thisIgnition": "same_model_continues"
+     }
+    ]
+   },
+   "warning": {
+    "code": "trial_failed_before",
+    "message": "이 기기에서 첫 주행 검사에 실패했던 모델입니다. 다시 고르면 검사를 처음부터 다시 받고, 또 실패하면 이전 모델로 돌아갑니다."
+   }
+  },
+  "fairy": {
+   "selectable": false,
+   "unselectableReasons": [
+    "not_authorized",
+    "already_current"
+   ],
+   "request": {
+    "allowed": false,
+    "reason": "not_authorized",
+    "meteredConsentAllowed": false
+   }
+  }
+ },
+ "2c_choose_again_owner": {
+  "status": 200,
+  "body": {
+   "jobId": null,
+   "next": {
+    "modelId": "test-model-27179059",
+    "displayName": "Test Model",
+    "target": "egpu",
+    "sha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+    "kind": "switch",
+    "scheduledAt": {
+     "unixMs": 1795166517030,
+     "unixSynced": false,
+     "monotonicMs": 10106030,
+     "bootId": "boot-1"
+    },
+    "appliesAt": "next_ignition"
+   },
+   "revision": 11
+  }
+ },
+ "2d_checked_again_from_start": {
+  "apply": {
+   "expectedSourceSha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "failure": null,
+   "loadedAt": {
+    "bootId": "boot-1",
+    "monotonicMs": 10120030,
+    "unixMs": 1795166531030,
+    "unixSynced": false
+   },
+   "loadedSha256": "27179059975dd520b91fa660e46f2d163b957569f8fe2f916fb8ef2a957f54d8",
+   "modelId": "test-model-27179059",
+   "reason": "trial_running",
+   "state": "trial",
+   "trial": {
+    "countMode": "cumulative",
+    "frameDropPerc": 0.0,
+    "ignitions": 1,
+    "maxExecutionMs": 38.0,
+    "passedSeconds": 0,
+    "requiredSeconds": 600,
+    "slowFramePerc": 0.0
+   },
+   "verdict": "pending_confirm"
+  }
+ }
+}

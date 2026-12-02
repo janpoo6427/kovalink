@@ -33,6 +33,26 @@ class ModelAction {
   late final String? reason;
 }
 
+class ModelTrialHistory {
+  ModelTrialHistory(Object? raw) {
+    final m = raw == null ? <String, dynamic>{} : object(raw);
+    failedBefore = m["failedBefore"] == true;
+    failureCount = m["failureCount"] == null ? 0 : number(m["failureCount"]);
+    final items = m["failures"] ?? const [];
+    if (items is! List) throw const FormatException("Invalid trial history");
+    // Preserve server order; unsynchronized wall-clock times cannot sort it.
+    failures = List.unmodifiable(
+      items.skip(items.length > 5 ? items.length - 5 : 0).map(object),
+    );
+  }
+  late final bool failedBefore;
+  late final int failureCount;
+  late final List<Map<String, dynamic>> failures;
+}
+
+const failedTrialWarning =
+    "이 기기에서 첫 주행 검사에 실패했던 모델입니다. 다시 고르면 검사를 처음부터 다시 받고, 또 실패하면 이전 모델로 돌아갑니다.";
+
 class ModelChoice {
   ModelChoice(Object? raw) : data = object(raw) {
     id = text(data['modelId']) ?? '';
@@ -43,7 +63,8 @@ class ModelChoice {
       throw const FormatException('Invalid model identity');
     }
     name = text(data['displayName']) ?? id;
-    action = ModelAction(data['request']);
+    action = ModelAction(data["request"]);
+    trialHistory = ModelTrialHistory(data["trialHistory"]);
     final reasons = data['unselectableReasons'] ?? const [];
     if (reasons is! List || reasons.any((v) => v is! String)) {
       throw const FormatException('Invalid selection reasons');
@@ -54,6 +75,11 @@ class ModelChoice {
   final Map<String, dynamic> data;
   late final String id, sha256, name;
   late final ModelAction action;
+  late final ModelTrialHistory trialHistory;
+  bool get needsTrialConfirmation =>
+      trialHistory.failedBefore ||
+      (data["warning"] is Map &&
+          data["warning"]["code"] == "trial_failed_before");
   late final List<String> unselectableReasons;
   List<String> get blockedReasons => {
     ...unselectableReasons,
@@ -169,7 +195,8 @@ String? modelErrorCode(Object? value) =>
 String reasonText(Object? code) => switch (code) {
   'already_current' => '현재 선택된 모델',
   'already_next' => '이미 적용 예약됨',
-  'egpu_not_seen' => 'eGPU 사용 이력이 없음',
+  'egpu_not_seen' =>
+    '현재 버전에서 eGPU 모델 실행 확인이 필요합니다. 작은 모델 주행으로는 확인되지 않으며, 확인 후에도 다른 선택 제한은 유지됩니다.',
   'target_not_supported' => '이번 판에서 교체 미지원',
   'runtime_mismatch' || 'runtime_unverified' => '실행 환경 호환성 미확인',
   'warp_mismatch' => '영상 변환 호환성 불일치',

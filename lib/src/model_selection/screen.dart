@@ -50,6 +50,7 @@ class ModelSelectionScreen extends StatefulWidget {
 class _ModelSelectionScreenState extends State<ModelSelectionScreen>
     with WidgetsBindingObserver {
   ModelsController? c;
+  bool choosing = false;
   @override
   void initState() {
     super.initState();
@@ -107,26 +108,44 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
       ) ??
       false;
   Future<void> choose(ModelChoice m, bool schedule) async {
-    if (!await confirm(
-      schedule ? '다음 시동에 ${m.name} 사용' : '${m.name} 받기만',
-      schedule
-          ? '이번 주행 모델은 바뀌지 않습니다. 파일 검증 후 다음 시동에 적용합니다. 실패 시 이전 모델로 복귀할 수 있습니다.'
-          : '받기만 하며 적용 예약은 하지 않습니다. 현재 모델을 유지합니다.',
-    )) {
-      return;
+    if (choosing || c?.canAct != true) return;
+    choosing = true;
+    try {
+      // Ordinary selection, failed-trial, and paid-network consent are separate.
+      if (!await confirm(
+        schedule ? "다음 시동에 ${m.name} 사용" : "${m.name} 받기만",
+        schedule
+            ? "이번 주행 모델은 바뀌지 않습니다. 파일 검증 후 다음 시동에 적용합니다. 실패 시 이전 모델로 복귀할 수 있습니다."
+            : "받기만 하며 적용 예약은 하지 않습니다. 현재 모델을 유지합니다.",
+      )) {
+        return;
+      }
+      if (!mounted) return;
+      final failedTrial = m.needsTrialConfirmation;
+      if (failedTrial &&
+          !await confirm("실패 이력이 있는 모델 다시 선택", failedTrialWarning)) {
+        return;
+      }
+      if (!mounted) return;
+      final metered = m.meteredConsentAllowed;
+      if (metered &&
+          !await confirm(
+            "데이터 요금 망 사용 동의",
+            "모델 다운로드에 데이터 요금이 발생할 수 있습니다. 이 요청에 한해 요금 망 사용을 허락하시겠습니까?",
+          )) {
+        return;
+      }
+      if (!mounted) return;
+      // Recheck latest capabilities and warning before any POST.
+      await c?.request(
+        m,
+        schedule: schedule,
+        allowMetered: metered,
+        confirmFailedTrial: failedTrial,
+      );
+    } finally {
+      choosing = false;
     }
-    if (!mounted) return;
-    final metered = m.meteredConsentAllowed;
-    if (metered &&
-        !await confirm(
-          '데이터 요금 망 사용 동의',
-          '모델 다운로드에 데이터 요금이 발생할 수 있습니다. 이 요청에 한해 요금 망 사용을 허락하시겠습니까?',
-        )) {
-      return;
-    }
-    if (!mounted) return;
-    // Recheck the latest capability in the controller after both dialogs.
-    await c?.request(m, schedule: schedule, allowMetered: metered);
   }
 
   Future<void> act(String action, String label) async {
@@ -264,7 +283,15 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                       Text(
                         '${m.data['target']} · ${m.data['version'] ?? ''} · ${m.data['sizeBytes'] ?? '크기 미확인'} bytes',
                       ),
-                      if (m.data['isCurrent'] == true) const Text('현재 선택'),
+                      if (m.needsTrialConfirmation)
+                        const Text(failedTrialWarning),
+                      if (m.trialHistory.failedBefore ||
+                          m.trialHistory.failureCount > 0)
+                        section(
+                          "첫 주행 검사 실패 이력",
+                          trialHistoryText(m.trialHistory),
+                        ),
+                      if (m.data["isCurrent"] == true) const Text('현재 선택'),
                       if (m.data['isNext'] == true) const Text('다음 시동 예약'),
                       for (final reason in m.blockedReasons)
                         Text(reasonText(reason)),
@@ -375,4 +402,40 @@ String failureDiagnosticText(Map failure) {
     lines.add('${pair.$2}: ${valid ? "${value.toStringAsFixed(3)}%" : "미확인"}');
   }
   return lines.join('\n');
+}
+
+String trialHistoryText(ModelTrialHistory history) {
+  final lines = [
+    "누적 실패 ${history.failureCount}회 · 최근 ${history.failures.length}건 (오래된 순)",
+  ];
+  if (history.failures.isEmpty) lines.add("상세 실패 기록 없음");
+  for (final failure in history.failures) {
+    // Only recognized codes and local prose. Never display backend detail text.
+    final code = switch (failure["code"]) {
+      "frame_drop" ||
+      "load_failed" ||
+      "load_timeout" ||
+      "sha_mismatch" ||
+      "file_missing" ||
+      "egpu_absent" => failure["code"],
+      _ => null,
+    };
+    lines.add(modelTime(failure["at"]));
+    lines.add(failureDiagnosticText({...failure, "code": code}));
+    for (final pair in [
+      ("maxExecutionMs", "최대 실행 시간", "ms"),
+      ("passedSeconds", "검사한 시간", "초"),
+    ]) {
+      if (!failure.containsKey(pair.$1)) continue;
+      final value = failure[pair.$1];
+      final valid = value is num && value.isFinite && value >= 0;
+      lines.add("${pair.$2}: ${valid ? "$value${pair.$3}" : "미확인"}");
+    }
+    lines.add(switch (failure["thisIgnition"]) {
+      "same_model_continues" => "당시 시동: 현재 모델 유지",
+      "small_model" => "당시 시동: 작은 모델 전환",
+      _ => "당시 시동 동작 미확인",
+    });
+  }
+  return lines.join("\n");
 }
