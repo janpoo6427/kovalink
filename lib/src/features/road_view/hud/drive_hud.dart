@@ -6,56 +6,27 @@ import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 
-/// Light glass palette for the driving HUD (reads on bright sky and fog).
+/// Opaque graphite-on-paper cockpit palette, also legible over a camera feed.
 abstract final class HudColors {
-  static const ink = Color(0xFF15191E);
-  static const muted = Color(0xFF5A636D);
-  static const faint = Color(0xFFB4BCC4);
-  static const glass = Color(0xE8FFFFFF);
-  static const cardGlass = Color(0xF2F4F7FA);
-  static const engaged = Color(0xFF1E9E6A);
-  static const engagedTint = Color(0xF2DCF1E7);
-  static const signalGreen = Color(0xFF22B455);
-  static const signalRed = Color(0xFFE5484D);
-  static const signalYellow = Color(0xFFF0A92B);
-  static const blue = Color(0xFF2F6BEA);
-
-  /// Light ring around the speed and its unit, so the dark digits also
-  /// read on a dark road view (night, no camera). On a bright sky it
-  /// melts into the background.
-  static const halo = Color(0xF2FFFFFF);
-
-  /// The unit beside the speed (km/h, mph): darker than [muted] so it
-  /// keeps 4.5:1 on white and on its [halo].
-  static const unit = Color(0xFF5A636D);
-
-  /// Gear capsule: dark, so P R N D read on a bright sky, a white
-  /// building or snow. The light edge keeps its outline on a dark view.
-  static const gearPlate = Color(0xD91A1F25);
-  static const gearPlateEdge = Color(0x40FFFFFF);
+  static const ink = Color(0xFF14202B);
+  static const muted = Color(0xFF62717F);
+  static const faint = Color(0xFFD5DDE2);
+  static const glass = Color(0xFFF4F6F8);
+  static const cardGlass = Color(0xFFF4F6F8);
+  static const engaged = Color(0xFF087E8B);
+  static const engagedTint = Color(0xFFE0F0F1);
+  static const signalGreen = Color(0xFF159453);
+  static const signalRed = Color(0xFFD9303E);
+  static const signalYellow = Color(0xFFE69A10);
+  static const blue = Color(0xFF087E8B);
+  // Compatibility name; text now has an opaque plate instead of a halo.
+  static const halo = glass;
+  static const unit = Color(0xFF536574);
+  static const gearPlate = Color(0xFF14202B);
+  static const gearPlateEdge = Color(0xFF14202B);
   static const gearOn = Color(0xFFFFFFFF);
-  static const gearOff = Color(0xFFB8C0C8);
+  static const gearOff = Color(0xFFB8C6D0);
 }
-
-/// [HudColors.halo] as a thin outline [radius] wide plus a soft glow.
-List<Shadow> _halo(double radius) => [
-  for (final (dx, dy) in const [
-    (1.0, 0.0),
-    (-1.0, 0.0),
-    (0.0, 1.0),
-    (0.0, -1.0),
-    (0.7071, 0.7071),
-    (0.7071, -0.7071),
-    (-0.7071, 0.7071),
-    (-0.7071, -0.7071),
-  ])
-    Shadow(
-      color: HudColors.halo,
-      offset: Offset(dx * radius, dy * radius),
-      blurRadius: radius * 0.6,
-    ),
-  Shadow(color: HudColors.halo.withValues(alpha: 0.55), blurRadius: radius * 3),
-];
 
 /// Text widths measured the way a [Text] here lays out (default text
 /// style, text scale, bold-text setting), for boxes that must keep their
@@ -165,14 +136,12 @@ class DriveHud extends StatelessWidget {
               navigationSize: NavCards.measure(
                 context,
                 scene,
-                maxWidth: lowHeightRail
-                    ? box.maxWidth - 390
-                    : HudLayout.isShort(box.biggest) &&
-                          box.maxWidth >= 800 &&
-                          MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.4
-                    ? box.maxWidth * .40
-                    : box.maxWidth - 2 * HudLayout.margin,
-                landscape: HudLayout.isShort(box.biggest),
+                maxWidth: HudLayout.navigationMaxWidth(
+                  box.biggest,
+                  lowHeightRail: lowHeightRail,
+                ),
+                landscape: box.maxWidth > box.maxHeight,
+                showLanes: projectedEgo != null,
               ),
               // The same for every speed (a 3-digit box).
               speedRowRight: showNumbers
@@ -195,7 +164,23 @@ class DriveHud extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        if (VehicleLaneGuidance.visible(scene) && projectedEgo != null)
+        // Fixed cockpit footprint independent of telemetry changes.
+        Positioned.fromRect(
+          rect: layout.cockpitArea,
+          child: IgnorePointer(
+            child: DecoratedBox(
+              key: const ValueKey('drive-cockpit-plate'),
+              decoration: BoxDecoration(
+                color: HudColors.glass,
+                borderRadius: BorderRadius.circular(16),
+                border: Border.all(color: HudColors.faint),
+              ),
+            ),
+          ),
+        ),
+        if (VehicleLaneGuidance.visible(scene) &&
+            projectedEgo != null &&
+            !NavCards.showsTbt(scene))
           VehicleLaneGuidance(scene: scene, ego: projectedEgo!, layout: layout),
         if (!showNumbers && scene.telemetryFresh && !scene.objectsReported)
           Positioned(
@@ -262,18 +247,23 @@ class DriveHud extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 SetSpeedSign(scene: scene, unit: unit),
-                const SizedBox(width: 12),
+                const SizedBox(width: 8),
                 SpeedLimitSign(limitKph: scene.speedLimitKph, unit: unit),
               ],
             ),
           ),
-        // Measure the whole card at the user's text scale. Prefer the sky,
-        // but reserve real content height rather than a scrolling sliver.
+        // Full measured route details dock at bottom / in the right rail,
+        // never across the upper-middle lead-vehicle region.
         Positioned.fromRect(
           rect: layout.navigationArea,
           child: Align(
             alignment: Alignment.bottomRight,
-            child: NavCards(scene: scene, compact: small, single: layout.short),
+            child: NavCards(
+              scene: scene,
+              compact: small,
+              single: layout.short,
+              showLanes: projectedEgo != null,
+            ),
           ),
         ),
       ],
@@ -332,9 +322,9 @@ class HudLayout {
   /// fixed clearances below (large text). 0: only the fixed clearances.
   final double speedRowRight;
 
-  static const margin = 18.0;
-  static const gap = 12.0;
-  static const speedTop = 14.0;
+  static const margin = 16.0;
+  static const gap = 8.0;
+  static const speedTop = 16.0;
 
   /// Speed number and pills in their small size.
   static const smallSpeedHeight = 112.0;
@@ -379,7 +369,7 @@ class HudLayout {
       : size.width - 2 * margin - (short || !small ? 0 : 152);
   double get speedNumberBottom => speedTop + 64 * (reflow ? 1 : textScale);
   double get limitTop => lowHeightRail ? 86 : speedTop;
-  double get supportTop => lowHeightRail ? 178 : 104;
+  double get supportTop => lowHeightRail ? 178 : 112;
   double get supportWidth => lowHeightRail
       ? 250
       : short && reflow
@@ -402,6 +392,9 @@ class HudLayout {
   /// The blinker row: same place and size with or without a traffic
   /// light.
   Rect get signalRow {
+    if (short && size.width <= 680) {
+      return const Rect.fromLTWH(16, 176, 236, SignalPill.height);
+    }
     if (reflow && short) {
       return Rect.fromLTWH(
         210,
@@ -435,53 +428,70 @@ class HudLayout {
     return Rect.fromLTWH(x, signalTop, width, SignalPill.height);
   }
 
-  /// Full guidance takes precedence over keeping every pixel in the sky.
-  /// Its width and height are measured from the actual text and constraints.
+  /// Shared constraint for measuring, painting and lane reservations.
+  static double navigationMaxWidth(Size size, {bool lowHeightRail = false}) {
+    if (lowHeightRail) return math.max(160, size.width - 390);
+    if (size.width > size.height) {
+      return math.min(400, math.max(280, size.width * .40));
+    }
+    return math.min(560, size.width - 2 * margin);
+  }
+
+  /// Unified instrument surface replaces detached speed and status bubbles.
+  Rect get cockpitArea {
+    if (!showNumbers) return signalRow.inflate(8);
+    if (lowHeightRail) {
+      return Rect.fromLTWH(16, 8, 248, math.min(size.height - 16, 228));
+    }
+    if (short) {
+      return Rect.fromLTWH(
+        16,
+        8,
+        math.max(176, speedRowRight - 8),
+        math.max(
+              size.width <= 680
+                  ? signalRow.bottom + 8
+                  : (reflow ? supportTop + 56 : 136),
+              152,
+            ) -
+            8,
+      );
+    }
+    return Rect.fromLTRB(
+      16,
+      8,
+      size.width - 16,
+      math.max(signalRow.bottom + 8, supportTop + 64),
+    );
+  }
+
+  /// Portrait docks above controls; landscape gets a right-side route rail.
   Rect get navigationArea {
-    final top = lowHeightRail
-        ? 76.0
-        : reflow
-        ? (short ? 104.0 : signalRow.bottom + gap)
-        : math.max(
-            (shortStackedSignals &&
-                    navigationSize != null &&
-                    size.width - margin - navigationSize!.width >=
-                        signalRow.right + gap
-                ? margin
-                : signalRow.bottom + gap),
-            showNumbers
-                ? math.max(
-                        speedTop + 64 + 5 + 18 * textScale,
-                        limitTop + 69 + math.min(20, 14 * textScale),
-                      ) +
-                      gap
-                : margin,
-          );
     final width =
         navigationSize?.width ??
-        math.min(
-          size.width - 2 * margin,
-          short ? 440.0 : NavCards.width * textScale,
-        );
+        navigationMaxWidth(size, lowHeightRail: lowHeightRail);
+    final height = navigationSize?.height ?? 136 * textScale;
     final left = size.width - margin - width;
     final modeLeft = bottomControlsReserved && short
         ? size.width * .34
         : margin;
     final crossesMode = left < modeLeft + 48 && size.width - margin > modeLeft;
+    final externalPortrait =
+        bottomControlsReserved && size.width <= size.height;
+    // The shell moves the portrait mode key above this dock. Keeping its old
+    // bottom reservation would needlessly raise both navigation and road camera.
     final floor =
         size.height -
         bottomInset -
-        (crossesMode ? buttonsClear : bottomClearance);
-    final height =
-        navigationSize?.height ??
-        math.min(160 * textScale, math.max(0, floor - top));
-    final skyBottom = (roadHorizonY ?? size.height * .44) - gap - 20;
-    final bottom = reflow
-        ? top + height
-        : math.min(floor, math.max(top + height, skyBottom));
-    // In an extremely small viewport the content stays readable. Do not clip
-    // or silently scale it: tests/captures expose any unavoidable overlap.
-    return Rect.fromLTWH(left, math.max(top, bottom - height), width, height);
+        (externalPortrait
+            ? 0
+            : crossesMode
+            ? buttonsClear
+            : size.width <= size.height
+            ? bottomClearance
+            : 0) -
+        (externalPortrait ? 12 : gap);
+    return Rect.fromLTWH(left, floor - height, width, height);
   }
 
   /// Right middle of the screen: navigation apps (T map and the like)
@@ -509,7 +519,12 @@ class HudLayout {
     // The scene/camera mode toggle remains inside the scene even when the
     // shell reserves connection/settings outside it. Camera notices must
     // clear that toggle; navigation on the right can use the reclaimed space.
-    final bottom = size.height - bottomInset - buttonsClear;
+    final bottom = math.min(
+      size.height - bottomInset - buttonsClear,
+      navigationSize != null && navigationSize!.height > 0
+          ? navigationArea.top - gap
+          : size.height,
+    );
     final zone = navOverlayZone;
     final belowTop =
         math.max(
@@ -517,6 +532,14 @@ class HudLayout {
           showNumbers && short ? speedTop + smallSpeedHeight : 0.0,
         ) +
         gap;
+    if (short && size.width <= 680) {
+      // The narrow cockpit has its own left signal row. Notices use the
+      // adjacent center strip, not the few pixels left below that row.
+      return (
+        area: _rect(260, 84, zone.left - gap, bottom),
+        alignment: Alignment.center,
+      );
+    }
     if (short) {
       // Under the speed and the signal row, left of the overlay zone.
       return (
@@ -573,10 +596,10 @@ class SpeedCluster extends StatelessWidget {
   final VoidCallback? onSupportPressed;
 
   /// Space between the speed number and the unit / gear column.
-  static const unitGap = 10.0;
+  static const unitGap = 8.0;
 
-  static final _speedHalo = _halo(2.2);
-  static final _unitHalo = _halo(1.5);
+  static const _speedHalo = <Shadow>[];
+  static const _unitHalo = <Shadow>[];
 
   /// The speed digits. Tabular figures give every digit the same width.
   static TextStyle numberStyle({required bool compact}) => TextStyle(
@@ -815,7 +838,7 @@ class SpeedCluster extends StatelessWidget {
                               fontSize: 13,
                               fontWeight: FontWeight.w600,
                               color: scene.engaged
-                                  ? const Color(0xFF137A50)
+                                  ? HudColors.engaged
                                   : HudColors.ink,
                             ),
                           ),
@@ -898,7 +921,7 @@ class GearRow extends StatelessWidget {
       key: const ValueKey('gear-plate'),
       decoration: BoxDecoration(
         color: HudColors.gearPlate,
-        borderRadius: BorderRadius.circular(100),
+        borderRadius: BorderRadius.circular(8),
         border: Border.all(color: HudColors.gearPlateEdge),
       ),
       child: Padding(
@@ -954,7 +977,7 @@ class SignalPill extends StatelessWidget {
         height: math.min(height, box.maxHeight),
         child: Row(
           children: [
-            _BlinkerBubble(
+            _BlinkerTile(
               child: Icon(
                 Icons.arrow_back_rounded,
                 key: const ValueKey('blinker-left'),
@@ -967,7 +990,7 @@ class SignalPill extends StatelessWidget {
               child: showSignal
                   ? _Pill(
                       key: const ValueKey('traffic-light-slot'),
-                      radius: height / 2,
+                      radius: 8,
                       padding: const EdgeInsets.symmetric(horizontal: 12),
                       child: SizedBox.expand(
                         child: FittedBox(
@@ -979,7 +1002,7 @@ class SignalPill extends StatelessWidget {
                   : const SizedBox.shrink(),
             ),
             const SizedBox(width: 6),
-            _BlinkerBubble(
+            _BlinkerTile(
               child: Icon(
                 Icons.arrow_forward_rounded,
                 key: const ValueKey('blinker-right'),
@@ -994,8 +1017,8 @@ class SignalPill extends StatelessWidget {
   }
 }
 
-class _BlinkerBubble extends StatelessWidget {
-  const _BlinkerBubble({required this.child});
+class _BlinkerTile extends StatelessWidget {
+  const _BlinkerTile({required this.child});
 
   final Widget child;
 
@@ -1004,9 +1027,8 @@ class _BlinkerBubble extends StatelessWidget {
     dimension: SignalPill.height,
     child: DecoratedBox(
       decoration: BoxDecoration(
-        color: const Color(0xE61A2520),
-        shape: BoxShape.circle,
-        border: Border.all(color: const Color(0x70FFFFFF)),
+        color: HudColors.ink,
+        borderRadius: BorderRadius.circular(8),
       ),
       child: Center(child: child),
     ),
@@ -1073,9 +1095,6 @@ class TrafficLightGlyph extends StatelessWidget {
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         color: on ?? const Color(0xFF6E757C),
-        boxShadow: on == null
-            ? null
-            : [BoxShadow(color: on.withValues(alpha: 0.6), blurRadius: 6)],
       ),
       child: icon == null
           ? null
@@ -1167,17 +1186,20 @@ class _SpeedSignLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 64,
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: SizedBox(
-        width: HudText.widest(context, SpeedSignTypography.label, const [
-          '제한속도',
-        ]),
-        child: Text(
-          value,
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          style: SpeedSignTypography.label,
+    child: ColoredBox(
+      color: HudColors.glass,
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        child: SizedBox(
+          width: HudText.widest(context, SpeedSignTypography.label, const [
+            '제한속도',
+          ]),
+          child: Text(
+            value,
+            textAlign: TextAlign.center,
+            maxLines: 1,
+            style: SpeedSignTypography.label,
+          ),
         ),
       ),
     ),
@@ -1202,8 +1224,9 @@ class SetSpeedSign extends StatelessWidget {
           alignment: Alignment.center,
           padding: const EdgeInsets.symmetric(horizontal: 5),
           decoration: BoxDecoration(
-            color: const Color(0xF2FFFFFF),
-            borderRadius: BorderRadius.circular(12),
+            color: Colors.white,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: HudColors.faint),
           ),
           child: _SpeedSignNumber(
             scene.telemetryFresh && scene.setSpeedMps > 0
@@ -1211,7 +1234,7 @@ class SetSpeedSign extends StatelessWidget {
                 : '—',
           ),
         ),
-        const SizedBox(height: 5),
+        const SizedBox(height: 8),
         const _SpeedSignLabel('설정'),
       ],
     ),
@@ -1255,8 +1278,8 @@ class _Pill extends StatelessWidget {
     required this.child,
     super.key,
     this.tint = HudColors.glass,
-    this.radius = 12,
-    this.padding = const EdgeInsets.symmetric(horizontal: 13, vertical: 8),
+    this.radius = 8,
+    this.padding = const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
   });
 
   final Widget child;

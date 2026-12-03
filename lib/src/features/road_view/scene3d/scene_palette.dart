@@ -192,6 +192,35 @@ class ScenePalette {
     };
   }
 
+  /// Instrument-like driving canvas. Keep semantic lane colors and day/night
+  /// luminance, without decorative landscape colors competing with telemetry.
+  static ScenePalette driving(SceneTheme theme, RoadType roadType) {
+    final base = resolve(theme, roadType);
+    final dark = theme == SceneTheme.night;
+    return ScenePalette(
+      skyTop: Color(dark ? 0xFF101820 : 0xFFF4F6F8),
+      skyHorizon: Color(dark ? 0xFF17232E : 0xFFE7EDF1),
+      fog: Color(dark ? 0xFF17232E : 0xFFE7EDF1),
+      fogDensity: 0.004,
+      groundNear: Color(dark ? 0xFF17232E : 0xFFE7EDF1),
+      shoulder: Color(dark ? 0xFF22313E : 0xFFD5DFE6),
+      asphaltNear: Color(dark ? 0xFF263744 : 0xFF586B79),
+      asphaltSeam: const Color(0x00000000),
+      laneWhite: Color(dark ? 0xFFB8CCD7 : 0xFFF7FAFC),
+      laneYellow: base.laneYellow,
+      laneBlue: base.laneBlue,
+      roadEdge: Color(dark ? 0xFF466171 : 0xFFB4C6D1),
+      foliage: base.foliage,
+      trunk: base.trunk,
+      building: base.building,
+      otherVehicle: Color(dark ? 0xFFB6C6CF : 0xFFE8EEF2),
+      leadVehicle: const Color(0xFF1896A3),
+      lightDirection: base.lightDirection,
+      shadowAlpha: 0.28,
+      scenery: base.scenery,
+    );
+  }
+
   /// Blend [color] toward the fog color for a point [depth] meters away.
   Color fogged(Color color, double depth) {
     final amount = 1 - math.exp(-fogDensity * math.max(0, depth));

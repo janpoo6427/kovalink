@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/features/road_view/hud/lane_guidance_strip.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
@@ -11,16 +12,18 @@ class NavCards extends StatefulWidget {
     required this.scene,
     required this.compact,
     this.single = false,
+    this.showLanes = false,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
+  final bool showLanes;
 
   /// Retained for callers; only the turn-by-turn card is shown.
   final bool single;
 
-  static const width = 260.0;
+  static const width = 560.0;
 
   /// Use the same layout and text measurement for placement and painting.
   /// Wide/short screens put guidance and route details side by side.
@@ -29,16 +32,22 @@ class NavCards extends StatefulWidget {
     RoadScene scene, {
     required double maxWidth,
     required bool landscape,
+    bool showLanes = false,
   }) {
     if (!showsTbt(scene)) return Size(math.min(width, maxWidth), 0);
-    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
-    final cardWidth = math.min(
-      maxWidth,
-      landscape ? math.max(360.0, 250 * scale) : width * scale,
-    );
+    // Use the complete reserved rail, not a second 320px cap. A 366px
+    // landscape rail can place route details beside the primary maneuver,
+    // keeping the full lane row below the speed-sign captions.
+    final cardWidth = math.min(maxWidth, width);
     return Size(
       cardWidth,
-      _GuidanceLayout(context, scene.tbt!, scene.navigation!, cardWidth).height,
+      _GuidanceLayout(
+            context,
+            scene.tbt!,
+            scene.navigation!,
+            cardWidth,
+          ).height +
+          (showLanes && scene.laneGuidance.isNotEmpty ? 40 : 0),
     );
   }
 
@@ -102,16 +111,46 @@ class _NavCardsState extends State<NavCards> {
             )
           : const SizedBox.shrink();
     }
-    return ConstrainedBox(
-      constraints: BoxConstraints(
-        maxWidth: NavCards.measure(
-          context,
-          scene,
-          maxWidth: MediaQuery.sizeOf(context).width - 36,
-          landscape: HudLayout.isShort(MediaQuery.sizeOf(context)),
-        ).width,
+    // HudLayout already measured this exact rail width. Do not independently
+    // constrain from full-screen MediaQuery (split-view / low-height differ).
+    return LayoutBuilder(
+      builder: (context, box) => SizedBox(
+        width: box.maxWidth.isFinite ? box.maxWidth : NavCards.width,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (widget.showLanes && scene.laneGuidance.isNotEmpty)
+              Container(
+                key: const ValueKey('vehicle-lane-guidance'),
+                height: 40,
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+                decoration: BoxDecoration(
+                  color: HudColors.cardGlass,
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: HudColors.faint),
+                ),
+                child: Row(
+                  children: [
+                    const Text(
+                      '차로 안내',
+                      textScaler: TextScaler.noScaling,
+                      style: TextStyle(fontSize: 12, color: HudColors.unit),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: LaneGuidanceStrip(
+                        lanes: scene.laneGuidance,
+                        dense: true,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
+          ],
+        ),
       ),
-      child: TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
     );
   }
 }
@@ -145,9 +184,9 @@ class TbtCard extends StatelessWidget {
       final layout = _GuidanceLayout(context, tbt, link, box.maxWidth);
       return _Card(
         key: const ValueKey('tbt-card'),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        padding: const EdgeInsets.all(16),
         child: SizedBox(
-          height: layout.height - 4,
+          height: layout.height - 32,
           child: layout.ribbon
               ? layout.ribbonContent()
               : layout.wide
@@ -220,7 +259,7 @@ class _GuidanceLayout {
   bool get ribbon => wide && scale >= 1.4;
   double get scale => MediaQuery.textScalerOf(context).scale(14) / 14;
   bool get wide => width >= 350 && width >= 240 * scale;
-  double get innerWidth => width - 20;
+  double get innerWidth => width - 32;
   double get columnWidth => wide ? (innerWidth - 16) * .45 : innerWidth;
   double get detailWidth => wide ? (innerWidth - 16) * .55 : innerWidth;
   String get instruction {
@@ -269,7 +308,7 @@ class _GuidanceLayout {
     ),
   );
   double get ribbonHeight =>
-      (4 +
+      (32 +
               ribbonMainHeight +
               spacing +
               ribbonDetailHeight +
@@ -326,7 +365,7 @@ class _GuidanceLayout {
       ) +
       spacing +
       textHeight(instruction, instructionStyle, columnWidth);
-  double get spacing => dense ? 2 : 4;
+  double get spacing => dense ? 4 : 8;
   double get detailsHeight =>
       math.max(
         hasNext ? 18 : 0,
@@ -336,7 +375,7 @@ class _GuidanceLayout {
       textHeight(destination, detailStyle, detailWidth);
   double get height => ribbon
       ? ribbonHeight
-      : (4 +
+      : (32 +
                 (wide
                     ? math.max(primaryHeight, detailsHeight)
                     : primaryHeight + spacing + detailsHeight) +
@@ -453,12 +492,9 @@ class _Card extends StatelessWidget {
   Widget build(BuildContext context) => DecoratedBox(
     decoration: BoxDecoration(
       color: HudColors.cardGlass,
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(16),
+      border: Border.all(color: HudColors.faint),
     ),
-    child: Padding(
-      padding:
-          padding ?? const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      child: child,
-    ),
+    child: Padding(padding: padding ?? const EdgeInsets.all(16), child: child),
   );
 }

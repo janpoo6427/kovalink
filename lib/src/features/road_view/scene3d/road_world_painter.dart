@@ -154,7 +154,9 @@ class RoadWorldPainter extends CustomPainter {
       camera:
           director?.camera ??
           SceneCamera.forViewpoint(viewpoint, size, vehicle),
-      palette: ScenePalette.resolve(theme, scene.roadType),
+      palette: lightweight
+          ? ScenePalette.driving(theme, scene.roadType)
+          : ScenePalette.resolve(theme, scene.roadType),
     );
     canvas.save();
     if (director != null) {
@@ -402,6 +404,19 @@ class RoadWorldPainter extends CustomPainter {
   // ---------------------------------------------------------------- sky/ground
 
   void _paintSkyAndGround(_Frame f) {
+    if (lightweight) {
+      // One continuous neutral field: no artificial horizon/terrain boundary.
+      final rect = Offset.zero & f.size;
+      f.canvas.drawRect(
+        rect,
+        Paint()
+          ..shader = ui.Gradient.linear(rect.topCenter, rect.bottomCenter, [
+            f.palette.skyTop,
+            f.palette.groundNear,
+          ]),
+      );
+      return;
+    }
     final horizon = f.camera.horizonY;
     final rect = Offset.zero & f.size;
     if (horizon == null) {
@@ -467,7 +482,7 @@ class RoadWorldPainter extends CustomPainter {
     );
     // Transverse pavement seams every 12 m, scrolling with the odometer.
     final phase = scene.odometerMeters % 12;
-    for (var x = -phase - 12; x < xs.last; x += 12) {
+    for (var x = -phase - 12; !lightweight && x < xs.last; x += 12) {
       if (x < xs.first) continue;
       _quad(
         f,
@@ -592,6 +607,20 @@ class RoadWorldPainter extends CustomPainter {
       warm.withValues(alpha: c.a),
       tone * (0.35 + 0.65 * along),
     )!;
+    if (lightweight) {
+      final core = outline(pathHalfWidth, 0.01);
+      if (core == null) return;
+      final accent = tint(const Color(0xFF1498A4), 1);
+      f.canvas.drawPath(
+        Path()..addPolygon(core, true),
+        Paint()
+          ..shader = ui.Gradient.linear(from.offset, to.offset, [
+            accent.withValues(alpha: 0.60),
+            accent.withValues(alpha: 0.12),
+          ]),
+      );
+      return;
+    }
     // The wide glow starts a little ahead so it never haloes the ego.
     final glow = outline(pathHalfWidth * 1.45, 0.009, from: 3.5);
     if (glow != null) {

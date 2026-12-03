@@ -161,8 +161,8 @@ class VehicleLaneGuidance extends StatelessWidget {
           key: const ValueKey('vehicle-lane-guidance'),
           decoration: BoxDecoration(
             color: HudColors.cardGlass,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: const Color(0xFFD1D7DF)),
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: const Color(0xFFD5DFE6)),
           ),
           child: rect.height == 30
               ? Padding(

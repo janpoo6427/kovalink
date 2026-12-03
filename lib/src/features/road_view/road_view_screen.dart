@@ -12,6 +12,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_webrtc/flutter_webrtc.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
+import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/renderer_diagnostics.dart';
 import 'package:kovalink/src/features/road_view/road_scene_painter.dart';
@@ -28,7 +29,7 @@ import 'package:kovalink/src/services/vehicle_model_repository.dart';
 import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 import 'package:kovalink/src/widgets/liquid_glass.dart';
 import 'package:kovalink/src/widgets/while_shown_builder.dart';
-import 'package:thermion_flutter/thermion_flutter.dart';
+import 'package:thermion_flutter/thermion_flutter.dart' hide Material;
 import 'package:vector_math/vector_math_64.dart' as vector;
 
 import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
@@ -399,12 +400,69 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               lowHeightRail: widget.lowHeightRail,
               textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
             ).noticeArea;
-            final roadFrame = _director.update(
+            var roadFrame = _director.update(
               scene,
               constraints.biggest,
               viewpoint: widget.viewpoint,
               vehicle: _vehicleModel.profile,
             );
+            // The navigation dock owns real space, not an overlay over the ego.
+            final portrait = constraints.maxHeight > constraints.maxWidth;
+            final dockSize = NavCards.measure(
+              context,
+              scene,
+              maxWidth: HudLayout.navigationMaxWidth(
+                constraints.biggest,
+                lowHeightRail: widget.lowHeightRail,
+              ),
+              landscape: true,
+              showLanes:
+                  mode == RoadViewMode.scene &&
+                  !_parkTarget &&
+                  widget.viewpoint == SceneViewpoint.chase &&
+                  !widget.nativeVehicleOverlay,
+            );
+            final dockLayout = HudLayout(
+              constraints.biggest,
+              compact: compact,
+              showNumbers: widget.showHud,
+              bottomInset: MediaQuery.paddingOf(context).bottom,
+              bottomControlsReserved: widget.bottomControlsReserved,
+              navigationSize: dockSize,
+            );
+            if (portrait &&
+                dockSize.height > 0 &&
+                widget.viewpoint == SceneViewpoint.chase &&
+                mode == RoadViewMode.scene) {
+              final ego = VehicleLaneGuidance.projectEgo(
+                roadFrame,
+                constraints.biggest,
+                _vehicleModel.profile,
+              );
+              final camera = roadFrame.camera;
+              if (ego != null && camera is PerspectiveCamera) {
+                // Fit a quieter, smaller vehicle scene into the information
+                // corridor instead of merely translating the large hero view.
+                const fit = 0.80;
+                final fittedBottom =
+                    camera.center.dy + (ego.bottom - camera.center.dy) * fit;
+                final shift = fittedBottom - dockLayout.navigationArea.top + 24;
+                roadFrame = DirectorFrame(
+                  camera: PerspectiveCamera(
+                    eye: camera.eye,
+                    pitchRadians: camera.pitchRadians,
+                    yawRadians: camera.yawRadians,
+                    focalPixels: camera.focalPixels * fit,
+                    center: camera.center.translate(0, -shift),
+                    viewportSize: constraints.biggest,
+                  ),
+                  rollRadians: roadFrame.rollRadians,
+                  path: roadFrame.path,
+                  blindSpots: roadFrame.blindSpots,
+                  leadTone: roadFrame.leadTone,
+                );
+              }
+            }
             final frame = SceneDirector.showroomFrame(
               roadFrame,
               constraints.biggest,
@@ -518,6 +576,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     top: widget.lowHeightRail ? 100 : null,
                     bottom: widget.lowHeightRail
                         ? null
+                        : portrait && dockSize.height > 0
+                        ? constraints.maxHeight -
+                              dockLayout.navigationArea.top +
+                              16
                         : 22 + MediaQuery.paddingOf(context).bottom,
                     child: _ModeButton(
                       mode: mode,
@@ -783,14 +845,15 @@ class _ModeButton extends StatelessWidget {
         RoadViewMode.camera => '카메라에 도로 겹쳐 보기',
         RoadViewMode.overlay => '3D 화면으로 바꾸기',
       },
-      child: LiquidGlass(
-        radius: 22,
-        blur: 16,
-        tint: const Color(0xE6131F2C),
-        padding: EdgeInsets.zero,
+      child: Material(
+        color: const Color(0xFFF4F6F8),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(16),
+          side: const BorderSide(color: Color(0xFFD5DFE6)),
+        ),
         child: IconButton(
           constraints: const BoxConstraints.tightFor(width: 48, height: 48),
-          color: const Color(0xFFF4F6F8),
+          color: const Color(0xFF14202B),
           onPressed: onPressed,
           icon: Icon(switch (mode) {
             RoadViewMode.scene => Icons.view_in_ar_outlined,

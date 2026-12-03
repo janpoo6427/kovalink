@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:vector_math/vector_math_64.dart' as v;
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
+import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
@@ -177,16 +178,14 @@ void main() {
           painter.vehicle.dimensions,
           same(models.value.manifest.dimensions),
         );
-        final guide = t.widget<VehicleLaneGuidance>(
-          find.byType(VehicleLaneGuidance),
-        );
+        final hud = t.widget<DriveHud>(find.byType(DriveHud));
         final expected = VehicleLaneGuidance.projectEgo(
           painter.director!,
           size,
           painter.vehicle,
         )!;
         expect(
-          guide.ego,
+          hud.projectedEgo,
           expected,
           reason:
               'Canvas profile and active camera own the HUD, not unrendered GPU fit',

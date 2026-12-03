@@ -155,11 +155,9 @@ void main() {
             .single;
         expect(painter.lightweight, isTrue);
         expect(painter.director!.showroom, 0);
-        final guide = t.widget<VehicleLaneGuidance>(
-          find.byType(VehicleLaneGuidance),
-        );
+        final hud = t.widget<DriveHud>(find.byType(DriveHud));
         expect(
-          guide.ego,
+          hud.projectedEgo,
           VehicleLaneGuidance.projectEgo(
             painter.director!,
             const Size(412, 915),

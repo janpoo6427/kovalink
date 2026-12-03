@@ -152,7 +152,7 @@ void main() {
     final limit = t.getRect(find.byType(SpeedLimitSign));
     final setSign = t.getRect(find.byType(SetSpeedSign));
     expect(setSign.width, 64);
-    expect(limit.left - setSign.right, 12);
+    expect(limit.left - setSign.right, 8);
     expect(setSign.top, limit.top);
     expect(t.getRect(label).center.dx, setSign.center.dx);
     expect(
@@ -175,50 +175,50 @@ void main() {
     expect(t.takeException(), isNull);
   });
 
-  testWidgets(
-    "both blinkers keep circular dark backdrops in on and off phases",
-    (t) async {
-      addTearDown(t.view.reset);
-      for (final active in [false, true]) {
-        for (final nanos in [1000000000, 1500000000]) {
-          await _pumpDesign(
-            t,
-            RoadScene.fromJson({
-              ...fixture.frame(),
-              "leftBlinker": active,
-              "rightBlinker": active,
-              "monotonicTimeNanos": nanos,
-              "objects": <Object>[],
-            }),
+  testWidgets("both blinkers keep flat dark tiles in on and off phases", (
+    t,
+  ) async {
+    addTearDown(t.view.reset);
+    for (final active in [false, true]) {
+      for (final nanos in [1000000000, 1500000000]) {
+        await _pumpDesign(
+          t,
+          RoadScene.fromJson({
+            ...fixture.frame(),
+            "leftBlinker": active,
+            "rightBlinker": active,
+            "monotonicTimeNanos": nanos,
+            "objects": <Object>[],
+          }),
+        );
+        for (final side in ["left", "right"]) {
+          final arrow = find.byKey(ValueKey("blinker-$side"));
+          final plates = _paintedAncestors(arrow);
+          expect(
+            plates,
+            findsWidgets,
+            reason: "$side arrow requires a backdrop even while inactive",
           );
-          for (final side in ["left", "right"]) {
-            final arrow = find.byKey(ValueKey("blinker-$side"));
-            final plates = _paintedAncestors(arrow);
-            expect(
-              plates,
-              findsWidgets,
-              reason: "$side arrow requires a backdrop even while inactive",
-            );
-            final plate = plates.first;
-            final decoration = _decoration(t, plate);
-            expect(decoration.shape, BoxShape.circle);
-            expect(decoration.color!.a, greaterThanOrEqualTo(.75));
-            expect(decoration.color!.computeLuminance(), lessThan(.12));
-            expect(
-              t.getSize(plate),
-              const Size(SignalPill.height, SignalPill.height),
-            );
-            expect(t.getRect(plate).center, t.getRect(arrow).center);
-            expect(
-              t.widget<Icon>(arrow).color == const Color(0xFF4ADE80),
-              active && nanos == 1000000000,
-            );
-          }
-          expect(t.takeException(), isNull);
+          final plate = plates.first;
+          final decoration = _decoration(t, plate);
+          expect(decoration.shape, BoxShape.rectangle);
+          expect(decoration.borderRadius, BorderRadius.circular(8));
+          expect(decoration.color!.a, greaterThanOrEqualTo(.75));
+          expect(decoration.color!.computeLuminance(), lessThan(.12));
+          expect(
+            t.getSize(plate),
+            const Size(SignalPill.height, SignalPill.height),
+          );
+          expect(t.getRect(plate).center, t.getRect(arrow).center);
+          expect(
+            t.widget<Icon>(arrow).color == const Color(0xFF4ADE80),
+            active && nanos == 1000000000,
+          );
         }
+        expect(t.takeException(), isNull);
       }
-    },
-  );
+    }
+  });
 
   for (final size in [
     const Size(412, 915),
@@ -268,7 +268,7 @@ void main() {
         final gear = t.getRect(find.byType(GearRow));
         final set = t.getRect(find.byType(SetSpeedSign));
         expect(set.width, 64);
-        expect(sign.left - set.right, 12);
+        expect(sign.left - set.right, 8);
         expect(set.top, sign.top);
         expect(set.overlaps(digits), isFalse);
         expect(set.overlaps(gear), isFalse);
@@ -291,7 +291,12 @@ void main() {
         expect(rect.right, closeTo(size.width - HudLayout.margin, .01));
         expect(
           rect.bottom,
-          lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
+          lessThanOrEqualTo(
+            size.height -
+                (size.width > size.height
+                    ? HudLayout.gap
+                    : HudLayout.buttonsClear),
+          ),
         );
         expect(rect.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
         if (scale == 1 && size.width < size.height) {

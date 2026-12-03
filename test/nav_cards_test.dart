@@ -83,6 +83,158 @@ Future<HudLayout> pumpHud(
 }
 
 void main() {
+  testWidgets('landscape lane dock clears complete speed signs and captions', (
+    t,
+  ) async {
+    const size = Size(915, 308);
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final data = RoadScene.fromJson({
+      ...frame(navigation: v2, tbt: turn),
+      'laneGuidance': [
+        {
+          'directions': ['left'],
+          'recommended': true,
+        },
+        {
+          'directions': ['straight'],
+          'recommended': false,
+        },
+      ],
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DriveHud(
+            scene: data,
+            compact: false,
+            bottomControlsReserved: true,
+            projectedEgo: const Rect.fromLTWH(430, 220, 50, 40),
+          ),
+        ),
+      ),
+    );
+    final lane = t.getRect(find.byKey(const ValueKey('vehicle-lane-guidance')));
+    final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
+    for (final sign in [
+      find.byType(SetSpeedSign),
+      find.byType(SpeedLimitSign),
+    ]) {
+      expect(
+        lane.top,
+        greaterThanOrEqualTo(t.getRect(sign).bottom + HudLayout.gap),
+      );
+      expect(route.overlaps(t.getRect(sign)), isFalse);
+    }
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('low-height rail retains full route and lane rows', (t) async {
+    const size = Size(640, 288);
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final data = RoadScene.fromJson({
+      ...frame(navigation: v2, tbt: turn),
+      'laneGuidance': [
+        {
+          'directions': ['left'],
+          'recommended': true,
+        },
+        {
+          'directions': ['straight'],
+          'recommended': false,
+        },
+      ],
+    });
+    await t.pumpWidget(
+      MaterialApp(
+        home: MediaQuery(
+          data: const MediaQueryData(
+            size: size,
+            textScaler: TextScaler.linear(1.5),
+          ),
+          child: Scaffold(
+            body: DriveHud(
+              scene: data,
+              compact: true,
+              lowHeightRail: true,
+              bottomControlsReserved: true,
+              projectedEgo: const Rect.fromLTWH(300, 170, 50, 40),
+            ),
+          ),
+        ),
+      ),
+    );
+    final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
+    final lanes = t.getRect(
+      find.byKey(const ValueKey('vehicle-lane-guidance')),
+    );
+    expect(route.width, 250);
+    expect(lanes.bottom, route.top);
+    expect(lanes.top, greaterThanOrEqualTo(0));
+    expect(route.bottom, lessThanOrEqualTo(288));
+    expect(find.text('목적지까지 12.3 km · 14분'), findsOneWidget);
+    expect(find.text('TMAP 연결 · 0.3초 전 받음'), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
+  testWidgets('route dock measures reported lane row and removes stale arrows', (
+    t,
+  ) async {
+    t.view.physicalSize = const Size(412, 915);
+    t.view.devicePixelRatio = 1;
+    addTearDown(t.view.reset);
+    final scene = RoadScene.fromJson({
+      ...frame(navigation: v2, tbt: turn),
+      'laneGuidance': [
+        {
+          'directions': ['left'],
+          'recommended': true,
+        },
+        {
+          'directions': ['straight'],
+          'recommended': false,
+        },
+      ],
+    });
+    // Use parsed lanes exactly as supplied by telemetry, never current-lane inference.
+    expect(scene.laneGuidance, isNotEmpty);
+    Future<void> pump(RoadScene data, {bool canvas = true}) async {
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DriveHud(
+              scene: data,
+              compact: true,
+              projectedEgo: canvas
+                  ? const Rect.fromLTWH(170, 650, 72, 60)
+                  : null,
+            ),
+          ),
+        ),
+      );
+      await t.pump();
+    }
+
+    await pump(scene);
+    final lanes = find.byKey(const ValueKey('vehicle-lane-guidance'));
+    expect(lanes, findsOneWidget);
+    expect(find.byKey(const ValueKey('guidance-lane-0')), findsOneWidget);
+    final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
+    expect(t.getRect(lanes).bottom, route.top);
+    expect(t.getSize(lanes).height, 40);
+    expect(find.text('TMAP 연결 · 0.3초 전 받음'), findsOneWidget);
+    expect(t.takeException(), isNull);
+    await pump(RoadScene.fromJson(frame(navigation: v2, tbt: turn)));
+    expect(find.byKey(const ValueKey('guidance-lane-0')), findsNothing);
+    await pump(scene, canvas: false);
+    expect(find.byKey(const ValueKey('guidance-lane-0')), findsNothing);
+    expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+
   test('edge lane status is additive and keeps unknown fallback', () {
     for (final side in ['left', 'right']) {
       final status = RoadScene.fromJson(

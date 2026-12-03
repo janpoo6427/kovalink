@@ -31,45 +31,56 @@ class _Routes extends NavigatorObserver {
 }
 
 void main() {
-  test("external actions reclaim navigation only when clear of scene toggle", () {
-    for (final size in [const Size(320, 540), const Size(915, 308)]) {
-      final old = HudLayout(
-        size,
-        compact: size.width < 680,
-        showNumbers: true,
-        textScale: 2,
-      );
-      final external = HudLayout(
-        size,
-        compact: size.width < 680,
-        showNumbers: true,
-        textScale: 2,
-        bottomControlsReserved: true,
-      );
-      if (size.width > size.height) {
-        expect(
-          external.navigationArea.bottom,
-          greaterThan(old.navigationArea.bottom),
+  test(
+    "external actions reclaim navigation only when clear of scene toggle",
+    () {
+      for (final size in [const Size(320, 540), const Size(915, 308)]) {
+        final old = HudLayout(
+          size,
+          compact: size.width < 680,
+          showNumbers: true,
+          textScale: 2,
         );
-      } else {
-        // The right card extends into the toggle column on 320px.
-        // Keeping that strip reserved is required even with an external footer.
-        expect(external.navigationArea.bottom, old.navigationArea.bottom);
+        final external = HudLayout(
+          size,
+          compact: size.width < 680,
+          showNumbers: true,
+          textScale: 2,
+          bottomControlsReserved: true,
+        );
+        if (size.width > size.height) {
+          // A dedicated right rail already clears left actions even without
+          // an external footer; both configurations may reclaim the same floor.
+          expect(
+            external.navigationArea.bottom,
+            greaterThanOrEqualTo(old.navigationArea.bottom),
+          );
+        } else {
+          // The shell now moves its mode key above the portrait route dock.
+          expect(external.navigationArea.bottom, size.height - 12);
+          expect(
+            external.navigationArea.bottom,
+            greaterThan(old.navigationArea.bottom),
+          );
+        }
+        expect(
+          external.noticeArea.area.bottom,
+          lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
+        );
+        final toggle = Rect.fromLTWH(
+          size.width > size.height ? size.width * .34 : 18,
+          size.height - 22 - 48,
+          48,
+          48,
+        );
+        expect(external.noticeArea.area.overlaps(toggle), isFalse);
+        final activeToggle = size.width > size.height
+            ? toggle
+            : Rect.fromLTWH(16, external.navigationArea.top - 16 - 48, 48, 48);
+        expect(external.navigationArea.overlaps(activeToggle), isFalse);
       }
-      expect(
-        external.noticeArea.area.bottom,
-        lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
-      );
-      final toggle = Rect.fromLTWH(
-        size.width > size.height ? size.width * .34 : 18,
-        size.height - 22 - 48,
-        48,
-        48,
-      );
-      expect(external.noticeArea.area.overlaps(toggle), isFalse);
-      expect(external.navigationArea.overlaps(toggle), isFalse);
-    }
-  });
+    },
+  );
   for (final size in [
     const Size(320, 640),
     const Size(412, 915),

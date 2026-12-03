@@ -4,7 +4,6 @@ import 'package:kovalink/src/network/device_discovery.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
-import 'package:kovalink/src/widgets/liquid_glass.dart';
 
 Color autoConnectColor(AutoConnectPhase phase) => switch (phase) {
   AutoConnectPhase.connected => const Color(0xFF58F2C2),
@@ -51,12 +50,14 @@ class AutoConnectStatusChip extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             child: ConstrainedBox(
               constraints: const BoxConstraints(minHeight: 48),
-              child: LiquidGlass(
-                radius: 24,
-                blur: 18,
-                tint: const Color(0x8CFFFFFF),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF4F6F8),
+                  borderRadius: BorderRadius.circular(16),
+                  border: Border.all(color: const Color(0xFFD5DFE6)),
+                ),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
+                  horizontal: 16,
                   vertical: 12,
                 ),
                 child: Row(

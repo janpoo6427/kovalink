@@ -18,7 +18,7 @@ void main() {
       layout.navigationArea.top,
       greaterThanOrEqualTo(layout.signalRow.bottom + HudLayout.gap),
     );
-    expect(layout.navigationArea.right, 302);
+    expect(layout.navigationArea.right, 304);
   });
 
   for (final size in [
@@ -30,79 +30,88 @@ void main() {
   ]) {
     for (final scale in [1.0, 1.5, 2.0]) {
       for (final numbers in [true, false]) {
-        testWidgets('navigation upper-right $size scale $scale HUD $numbers', (
-          t,
-        ) async {
-          await loadReviewFonts();
-          t.view.physicalSize = size;
-          t.view.devicePixelRatio = 1;
-          addTearDown(t.view.reset);
-          final scene = RoadScene.fromJson(
-            fixture.frame(navigation: fixture.v2, tbt: fixture.turn),
-          );
-          Future<void> pump(RoadScene value) async {
-            await t.pumpWidget(
-              MaterialApp(
-                home: MediaQuery(
-                  data: MediaQueryData(
-                    size: size,
-                    textScaler: TextScaler.linear(scale),
-                    padding: const EdgeInsets.only(bottom: 34),
-                  ),
-                  child: Scaffold(
-                    body: DriveHud(
-                      scene: value,
-                      compact: size.width < 680,
-                      showNumbers: numbers,
-                      roadHorizonY: size.height * .44,
+        testWidgets(
+          'navigation bottom dock or right rail $size scale $scale HUD $numbers',
+          (t) async {
+            await loadReviewFonts();
+            t.view.physicalSize = size;
+            t.view.devicePixelRatio = 1;
+            addTearDown(t.view.reset);
+            final scene = RoadScene.fromJson(
+              fixture.frame(navigation: fixture.v2, tbt: fixture.turn),
+            );
+            Future<void> pump(RoadScene value) async {
+              await t.pumpWidget(
+                MaterialApp(
+                  home: MediaQuery(
+                    data: MediaQueryData(
+                      size: size,
+                      textScaler: TextScaler.linear(scale),
+                      padding: const EdgeInsets.only(bottom: 34),
+                    ),
+                    child: Scaffold(
+                      body: DriveHud(
+                        scene: value,
+                        compact: size.width < 680,
+                        showNumbers: numbers,
+                        roadHorizonY: size.height * .44,
+                      ),
                     ),
                   ),
                 ),
+              );
+              await t.pump();
+            }
+
+            await pump(scene);
+            final viewport = find.byKey(const ValueKey('tbt-card'));
+            final rect = t.getRect(viewport);
+            expect(rect.right, closeTo(size.width - HudLayout.margin, .01));
+            expect(rect.top, greaterThanOrEqualTo(0));
+            expect(rect.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
+            if (size.width <= size.height) {
+              expect(rect.top, greaterThan(size.height * .5));
+              expect(
+                rect.width,
+                closeTo(size.width - 2 * HudLayout.margin, .01),
+              );
+            } else {
+              expect(rect.left, greaterThan(size.width * .45));
+            }
+            expect(
+              rect.bottom,
+              lessThanOrEqualTo(
+                size.height -
+                    34 -
+                    (size.width > size.height
+                        ? HudLayout.gap
+                        : HudLayout.buttonsClear),
               ),
             );
-            await t.pump();
-          }
-
-          await pump(scene);
-          final viewport = find.byKey(const ValueKey('tbt-card'));
-          final rect = t.getRect(viewport);
-          final layout = HudLayout(
-            size,
-            compact: size.width < 680,
-            showNumbers: numbers,
-            bottomInset: 34,
-            roadHorizonY: size.height * .44,
-            textScale: scale,
-          );
-          expect(rect.right, closeTo(size.width - HudLayout.margin, .01));
-          expect(
-            rect.top,
-            greaterThanOrEqualTo(layout.signalRow.bottom + HudLayout.gap),
-          );
-          expect(
-            rect.bottom,
-            lessThanOrEqualTo(size.height - 34 - HudLayout.buttonsClear),
-          );
-          expect(
-            find.descendant(of: viewport, matching: find.byType(Scrollable)),
-            findsNothing,
-          );
-          for (final text in ['역삼역 좌회전', 'TMAP 연결 · 0.3초 전 받음']) {
-            final bounds = t.getRect(find.text(text));
-            expect(bounds.top, greaterThanOrEqualTo(rect.top));
-            expect(bounds.bottom, lessThanOrEqualTo(rect.bottom));
-          }
-          expect(t.takeException(), isNull);
-          await pump(RoadScene.fromJson(fixture.frame()));
-          expect(find.byKey(const ValueKey('tbt-unavailable')), findsOneWidget);
-          expect(t.takeException(), isNull);
-          await t.pump(const Duration(milliseconds: 501));
-          expect(find.byKey(const ValueKey('tbt-unavailable')), findsNothing);
-          await pump(scene);
-          expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
-          expect(t.takeException(), isNull);
-          await t.pumpWidget(const SizedBox());
-        });
+            expect(
+              find.descendant(of: viewport, matching: find.byType(Scrollable)),
+              findsNothing,
+            );
+            for (final text in ['역삼역 좌회전', 'TMAP 연결 · 0.3초 전 받음']) {
+              final bounds = t.getRect(find.text(text));
+              expect(bounds.top, greaterThanOrEqualTo(rect.top));
+              expect(bounds.bottom, lessThanOrEqualTo(rect.bottom));
+            }
+            expect(t.takeException(), isNull);
+            await pump(RoadScene.fromJson(fixture.frame()));
+            expect(
+              find.byKey(const ValueKey('tbt-unavailable')),
+              findsOneWidget,
+            );
+            expect(t.takeException(), isNull);
+            await t.pump(const Duration(milliseconds: 501));
+            expect(find.byKey(const ValueKey('tbt-unavailable')), findsNothing);
+            await pump(scene);
+            expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
+            expect(t.takeException(), isNull);
+            await t.pumpWidget(const SizedBox());
+          },
+        );
       }
     }
   }

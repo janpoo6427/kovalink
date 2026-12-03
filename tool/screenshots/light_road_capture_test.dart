@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -54,6 +55,9 @@ void main() {
                     for (var x = 0; x <= 160; x += 8) {"x": x, "y": y, "z": 0},
                   ],
                 },
+            ],
+            'plannedPath': [
+              for (var x = 0; x <= 120; x += 4) {'x': x, 'y': 0, 'z': 0},
             ],
             'objects': [
               {
@@ -116,7 +120,7 @@ void main() {
                     child: Material(
                       color: Colors.white,
                       child: Text(
-                        'LIGHT ROAD · TEST DATA · NOT DEVICE',
+                        'ROAD REDESIGN · TEST DATA · NOT DEVICE',
                         textScaler: TextScaler.noScaling,
                         style: TextStyle(
                           fontSize: 10,
@@ -133,10 +137,19 @@ void main() {
           ),
         );
         await t.pump(const Duration(milliseconds: 100));
+        final nav = find.byType(NavCards);
+        final mode = find.byKey(const ValueKey("road-view-mode-button"));
+        if (nav.evaluate().isNotEmpty && mode.evaluate().isNotEmpty) {
+          expect(
+            t.getRect(nav).overlaps(t.getRect(mode)),
+            isFalse,
+            reason: "view switch must not cover route or lane arrows",
+          );
+        }
         await saveBoundary(
           t,
           key,
-          '${const String.fromEnvironment('LANE_PHASE', defaultValue: 'light-road')}-${size.width.toInt()}-${size.height.toInt()}-$scale',
+          '${const String.fromEnvironment('LANE_PHASE', defaultValue: 'road-redesign')}-${size.width.toInt()}-${size.height.toInt()}-$scale',
         );
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());

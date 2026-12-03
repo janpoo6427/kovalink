@@ -107,12 +107,13 @@ class KovaLinkHome extends StatelessWidget {
                 onTap: openConnect,
               ),
             ),
-            const SizedBox(width: 10),
+            const SizedBox(width: 8),
           ],
           SizedBox(
             width: 48,
             height: 48,
             child: GlassNavButton(
+              flat: true,
               tooltip: '설정',
               icon: Icons.settings_outlined,
               onPressed: () => KovaRoutes.open(
@@ -125,6 +126,7 @@ class KovaLinkHome extends StatelessWidget {
       ),
     );
     return Scaffold(
+      backgroundColor: const Color(0xFFE7EDF1),
       body: SafeArea(
         child: WhileShownBuilder(
           listenable: controller,
