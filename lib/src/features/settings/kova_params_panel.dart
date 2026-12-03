@@ -952,7 +952,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
     }
 
     Widget? trailing;
-    if (control == KovaParamControl.toggle) {
+    if (widget.detail && control == KovaParamControl.toggle) {
       trailing = Switch(
         key: ValueKey('kova-toggle-${s.key}'),
         value: s.isToggleOn(shown),
@@ -980,21 +980,72 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: Text(
-                  s.title.resolve(defaultLocale: _locale),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w700,
-                    fontSize: 15.5,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: Text(
+                    s.title.resolve(defaultLocale: _locale),
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w700,
+                      fontSize: 15.5,
+                    ),
                   ),
                 ),
               ),
-              if (control == KovaParamControl.toggle && trailing != null)
-                trailing,
+              // Reserve action width instead of overlaying the title. At large
+              // text scales the title wraps without shrinking the hit targets.
+              if (widget.settings case final local?)
+                MergeSemantics(
+                  child: Semantics(
+                    toggled: local.value.favoriteSettingKeys.contains(s.key),
+                    child: IconButton(
+                      key: ValueKey('kova-favorite-${s.key}'),
+                      tooltip: local.value.favoriteSettingKeys.contains(s.key)
+                          ? '즐겨찾기 해제'
+                          : '즐겨찾기 추가',
+                      color: _accent,
+                      constraints: const BoxConstraints.tightFor(
+                        width: 48,
+                        height: 48,
+                      ),
+                      onPressed: () => local.setSettingFavorite(
+                        s.key,
+                        !local.value.favoriteSettingKeys.contains(s.key),
+                      ),
+                      icon: Icon(
+                        local.value.favoriteSettingKeys.contains(s.key)
+                            ? Icons.star
+                            : Icons.star_border,
+                        size: 24,
+                      ),
+                    ),
+                  ),
+                ),
+              if (!widget.detail)
+                IconButton(
+                  key: ValueKey('kova-more-${s.key}'),
+                  tooltip: control == KovaParamControl.readOnly
+                      ? '설명 · 적용 조건'
+                      : '상세 · 편집',
+                  color: _accent,
+                  constraints: const BoxConstraints.tightFor(
+                    width: 48,
+                    height: 48,
+                  ),
+                  onPressed: _openDetail,
+                  icon: const Icon(Icons.tune, size: 22),
+                ),
             ],
           ),
-          if (control != KovaParamControl.toggle && trailing != null)
+          // Toggles are editable only inside the detail route. Cards show text.
+          if (widget.detail &&
+              control == KovaParamControl.toggle &&
+              trailing != null)
+            Align(alignment: Alignment.centerRight, child: trailing),
+          if ((!widget.detail || control != KovaParamControl.toggle) &&
+              trailing != null)
             Padding(padding: const EdgeInsets.only(top: 6), child: trailing),
           FeatureActivity(
             id: s.key,
@@ -1014,45 +1065,6 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
               style: const TextStyle(color: _muted, fontSize: 13, height: 1.4),
             ),
           ],
-          if (widget.settings case final local?)
-            Semantics(
-              toggled: local.value.favoriteSettingKeys.contains(s.key),
-              child: TextButton.icon(
-                key: ValueKey("kova-favorite-${s.key}"),
-                onPressed: () => local.setSettingFavorite(
-                  s.key,
-                  !local.value.favoriteSettingKeys.contains(s.key),
-                ),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-                icon: Icon(
-                  local.value.favoriteSettingKeys.contains(s.key)
-                      ? Icons.star
-                      : Icons.star_border,
-                  size: 24,
-                ),
-                label: Text(
-                  local.value.favoriteSettingKeys.contains(s.key)
-                      ? "즐겨찾기 해제"
-                      : "즐겨찾기 추가",
-                ),
-              ),
-            ),
-          if (!widget.detail)
-            Align(
-              alignment: Alignment.centerLeft,
-              child: TextButton.icon(
-                key: ValueKey('kova-more-${s.key}'),
-                onPressed: _openDetail,
-                icon: const Icon(Icons.tune, size: 18),
-                label: Text(
-                  control == KovaParamControl.toggle ||
-                          control == KovaParamControl.readOnly
-                      ? '설명 · 적용 조건'
-                      : '상세 · 편집',
-                ),
-                style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-              ),
-            ),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: _badges()),
           if (controller.status == KovaLinkStatus.connected &&

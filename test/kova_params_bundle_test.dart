@@ -229,7 +229,9 @@ void main() {
         find.byKey(const ValueKey("kova-bundle-open-cruise.curve_slowdowns")),
       );
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey("kova-toggle-$curve")), findsOneWidget);
+      expect(find.byKey(const ValueKey("kova-toggle-$curve")), findsNothing);
+      await tester.tap(find.byKey(const ValueKey("kova-more-$turn")));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("kova-toggle-$turn")));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey("kova-confirm-change")));

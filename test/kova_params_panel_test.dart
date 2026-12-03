@@ -152,7 +152,7 @@ void main() {
     expect(find.text('openpilot 종방향 제어 · 다음 시동부터 적용'), findsOneWidget);
     expect(find.textContaining('충족된 조건'), findsNothing);
     expect(
-      find.byKey(const ValueKey('kova-toggle-steering.always_on')),
+      find.byKey(const ValueKey('kova-more-steering.always_on')),
       findsOneWidget,
     );
   });
@@ -175,7 +175,7 @@ void main() {
     expect(find.text('항시 조향'), findsOneWidget);
     expect(find.text('숨긴 시험 항목'), findsNothing);
     expect(
-      find.byKey(const ValueKey('kova-toggle-steering.always_on')),
+      find.byKey(const ValueKey('kova-more-steering.always_on')),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('kova-more-e2e.level')), findsOneWidget);
@@ -222,6 +222,7 @@ void main() {
   testWidgets('control risk asks first; cancel sends nothing', (tester) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'steering.always_on');
     await tester.tap(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
@@ -238,6 +239,7 @@ void main() {
   ) async {
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'steering.always_on');
     gateway.hold = Completer<void>();
     await tester.tap(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
@@ -298,6 +300,7 @@ void main() {
       };
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'steering.always_on');
     final toggle = find.byKey(const ValueKey('kova-toggle-steering.always_on'));
     expect(tester.widget<Switch>(toggle).value, isFalse);
     for (final value in [1, 0]) {
@@ -352,6 +355,7 @@ void main() {
     gateway.parked = false;
     await kova.connect('http://127.0.0.1:18082');
     await _pumpPanel(tester, kova);
+    await _openDetail(tester, 'cruise.openpilot_longitudinal');
     final toggle = find.byKey(
       const ValueKey('kova-toggle-cruise.openpilot_longitudinal'),
     );
@@ -373,10 +377,13 @@ void main() {
     await kova.connect('http://192.168.0.10:8082');
     await _pumpPanel(tester, kova);
     expect(find.textContaining('이 연결에는 설정을 바꿀 권한이 없어요'), findsOneWidget);
+    await _openDetail(tester, 'steering.always_on');
     final toggle = tester.widget<Switch>(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
     expect(toggle.onChanged, isNull);
+    await tester.pageBack();
+    await tester.pumpAndSettle();
     await _openDetail(tester, 'e2e.level');
     final slider = tester.widget<Slider>(
       find.byKey(const ValueKey('kova-slider-e2e.level')),
@@ -391,6 +398,7 @@ void main() {
     expect(choice.onPressed, isNull);
     await tester.pageBack();
     await tester.pumpAndSettle();
+    await _openDetail(tester, 'steering.always_on');
     await tester.tap(
       find.byKey(const ValueKey('kova-toggle-steering.always_on')),
     );
@@ -506,6 +514,7 @@ void main() {
       gateway.offroad = false;
       await kova.connect('http://127.0.0.1:18082');
       await _pumpPanel(tester, kova);
+      await _openDetail(tester, 'cruise.curve_slowdown');
 
       expect(find.text('종방향 제어 적용 대기'), findsOneWidget);
       expect(find.text('저장됨 · P 정차 시 적용'), findsNothing);
