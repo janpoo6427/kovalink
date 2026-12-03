@@ -266,6 +266,20 @@ void main() {
         final sign = t.getRect(find.byType(SpeedLimitSign));
         final digits = t.getRect(find.byKey(const ValueKey("speed-number")));
         final gear = t.getRect(find.byType(GearRow));
+        final set = t.getRect(find.byType(SetSpeedSign));
+        expect(set.width, 64);
+        expect(sign.left - set.right, 12);
+        expect(set.top, sign.top);
+        expect(set.overlaps(digits), isFalse);
+        expect(set.overlaps(gear), isFalse);
+        expect(set.overlaps(t.getRect(support)), isFalse);
+        if (scale == 1 && size.width < size.height) {
+          expect(set.top, HudLayout.speedTop);
+          expect(set.top, digits.top);
+          // The fixed sign pair must not reduce current speed to tiny type.
+          expect(digits.height, greaterThanOrEqualTo(36));
+          expect(gear.right, lessThanOrEqualTo(set.left - HudLayout.gap));
+        }
         expect(sign.width, 64);
         expect(sign.right, closeTo(size.width - HudLayout.margin, .01));
         expect(sign.overlaps(digits), isFalse);
@@ -280,6 +294,11 @@ void main() {
           lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
         );
         expect(rect.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
+        if (scale == 1 && size.width < size.height) {
+          final instruction = t.getRect(find.text('역삼역 좌회전'));
+          expect(instruction.top, greaterThanOrEqualTo(rect.top));
+          expect(instruction.bottom, lessThanOrEqualTo(rect.bottom));
+        }
         final scroll = t.state<ScrollableState>(
           find.descendant(of: viewport, matching: find.byType(Scrollable)),
         );

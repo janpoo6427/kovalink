@@ -235,6 +235,7 @@ class DriveHud extends StatelessWidget {
                 scene: scene,
                 compact: small,
                 single: layout.short,
+                tight: layout.navigationArea.height < 100,
               ),
             ),
           ),
@@ -325,10 +326,7 @@ class HudLayout {
   // At large text on a narrow phone, the speed/unit/gear row uses the
   // full width and the limit moves onto the status row, never over digits.
   bool get stackedLimit =>
-      showNumbers &&
-      small &&
-      size.width < 520 &&
-      (size.width < 440 || textScale >= 1.4);
+      showNumbers && small && size.width < 520 && textScale >= 1.4;
   double get speedAvailableWidth =>
       size.width - 2 * margin - (stackedLimit || short || !small ? 0 : 152);
   double get speedNumberBottom => speedTop + 64 * textScale;
@@ -343,7 +341,7 @@ class HudLayout {
       : (compact && showNumbers
             ? math.max(
                 146,
-                speedNumberBottom +
+                (stackedLimit ? speedNumberBottom : speedTop + 46 * textScale) +
                     12 +
                     (stackedLimit ? math.max(84, 69 + 28 * textScale) : 48) +
                     gap,
@@ -380,8 +378,9 @@ class HudLayout {
 
   /// App-owned navigation, right aligned in the gap above the road.
   /// A top-down view has no horizon; use a stable upper-middle boundary.
-  /// If sky space is too short, keep the turn/distance and main instruction
-  /// readable by extending into the upper road, never the bottom controls.
+  /// Ordinary portrait guidance stays in the sky: the viewport scrolls
+  /// rather than forcing a full card over the road. Large accessibility
+  /// text may need upper-road room, but never overlaps HUD or footer.
   Rect get navigationArea {
     final top = math.max(
       signalRow.bottom + gap,
@@ -393,12 +392,23 @@ class HudLayout {
                 gap
           : margin,
     );
-    final floor = size.height - bottomInset - bottomClearance;
+    final left = math.max(margin, size.width - margin - NavCards.width);
+    // The scene-mode button is inside this viewport even when the shell
+    // owns the footer. Reserve its vertical strip only if the card crosses
+    // its horizontal bounds (narrow portrait / landscape).
+    final modeLeft = bottomControlsReserved && short
+        ? size.width * .34
+        : margin;
+    final crossesMode = left < modeLeft + 48 && size.width - margin > modeLeft;
+    final clearance = crossesMode ? buttonsClear : bottomClearance;
+    final floor = size.height - bottomInset - clearance;
     final horizon = roadHorizonY ?? size.height * .44;
-    final bottom = math.min(
-      floor,
-      math.max(top + 152 * textScale, horizon - gap - 20),
-    );
+    final skyBottom = horizon - gap - 20;
+    // Do not reserve a whole card below the HUD: on a short portrait that
+    // pushes the card over the road even when its content can scroll.
+    // Keep a maneuver row available if large text / landscape leaves no sky.
+    final minimumHeight = textScale >= 1.4 || short ? 152 * textScale : 44.0;
+    final bottom = math.min(floor, math.max(top + minimumHeight, skyBottom));
     return Rect.fromLTRB(
       math.max(margin, size.width - margin - NavCards.width),
       math.min(top, bottom),
@@ -539,6 +549,50 @@ class SpeedCluster extends StatelessWidget {
         GearRow.width(context),
       );
 
+  // Narrow phones keep the unit at 15px and gears at their natural size
+  // below the digits instead of scaling the entire wide cluster down.
+  Widget _narrowNumberRow(BuildContext context, int speed) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          SizedBox(
+            key: const ValueKey('speed-number'),
+            width: HudText.widest(
+              context,
+              numberStyle(compact: true).copyWith(fontSize: 46),
+              _threeDigits,
+            ),
+            child: Text(
+              scene.telemetryFresh ? '$speed' : '—',
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              softWrap: false,
+              style: numberStyle(compact: true).copyWith(
+                fontSize: 46,
+                color: scene.telemetryFresh ? HudColors.ink : HudColors.unit,
+                shadows: scene.telemetryFresh ? _speedHalo : const [],
+                fontWeight: scene.telemetryFresh
+                    ? FontWeight.w600
+                    : FontWeight.w400,
+              ),
+            ),
+          ),
+          const SizedBox(width: 4),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text(unit.label, style: unitStyle),
+          ),
+        ],
+      ),
+      const SizedBox(height: 3),
+      GearRow(gear: scene.gear),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
     final speed = unit.roundedFromMps(scene.speedMps);
@@ -558,44 +612,46 @@ class SpeedCluster extends StatelessWidget {
             builder: (context, constraints) => FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  // Right-aligned like a speedometer: the ones digit stays put
-                  // and the number keeps hugging its unit, as before.
-                  SizedBox(
-                    key: const ValueKey('speed-number'),
-                    width: numberWidth(context, compact: compact),
-                    child: Text(
-                      scene.telemetryFresh ? '$speed' : '—',
-                      textAlign: TextAlign.right,
-                      maxLines: 1,
-                      softWrap: false,
-                      overflow: TextOverflow.visible,
-                      style: scene.telemetryFresh
-                          ? numberStyle(compact: compact)
-                          : numberStyle(compact: compact).copyWith(
-                              color: HudColors.unit,
-                              shadows: const [],
-                              fontWeight: FontWeight.w400,
-                            ),
-                    ),
-                  ),
-                  const SizedBox(width: unitGap),
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 6),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              child: compact && constraints.maxWidth < 170
+                  ? _narrowNumberRow(context, speed)
+                  : Row(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.end,
                       children: [
-                        Text(unit.label, style: unitStyle),
-                        const SizedBox(height: 5),
-                        GearRow(gear: scene.gear),
+                        // Right-aligned like a speedometer: the ones digit stays put
+                        // and the number keeps hugging its unit, as before.
+                        SizedBox(
+                          key: const ValueKey('speed-number'),
+                          width: numberWidth(context, compact: compact),
+                          child: Text(
+                            scene.telemetryFresh ? '$speed' : '—',
+                            textAlign: TextAlign.right,
+                            maxLines: 1,
+                            softWrap: false,
+                            overflow: TextOverflow.visible,
+                            style: scene.telemetryFresh
+                                ? numberStyle(compact: compact)
+                                : numberStyle(compact: compact).copyWith(
+                                    color: HudColors.unit,
+                                    shadows: const [],
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                          ),
+                        ),
+                        const SizedBox(width: unitGap),
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(unit.label, style: unitStyle),
+                              const SizedBox(height: 5),
+                              GearRow(gear: scene.gear),
+                            ],
+                          ),
+                        ),
                       ],
                     ),
-                  ),
-                ],
-              ),
             ),
           ),
           const SizedBox(height: 12),

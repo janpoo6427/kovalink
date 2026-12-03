@@ -31,41 +31,45 @@ class _Routes extends NavigatorObserver {
 }
 
 void main() {
-  test(
-    "external actions reclaim navigation only; notice clears scene toggle",
-    () {
-      for (final size in [const Size(320, 540), const Size(915, 308)]) {
-        final old = HudLayout(
-          size,
-          compact: size.width < 680,
-          showNumbers: true,
-          textScale: 2,
-        );
-        final external = HudLayout(
-          size,
-          compact: size.width < 680,
-          showNumbers: true,
-          textScale: 2,
-          bottomControlsReserved: true,
-        );
+  test("external actions reclaim navigation only when clear of scene toggle", () {
+    for (final size in [const Size(320, 540), const Size(915, 308)]) {
+      final old = HudLayout(
+        size,
+        compact: size.width < 680,
+        showNumbers: true,
+        textScale: 2,
+      );
+      final external = HudLayout(
+        size,
+        compact: size.width < 680,
+        showNumbers: true,
+        textScale: 2,
+        bottomControlsReserved: true,
+      );
+      if (size.width > size.height) {
         expect(
           external.navigationArea.bottom,
           greaterThan(old.navigationArea.bottom),
         );
-        expect(
-          external.noticeArea.area.bottom,
-          lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
-        );
-        final toggle = Rect.fromLTWH(
-          size.width > size.height ? size.width * .34 : 18,
-          size.height - 22 - 48,
-          48,
-          48,
-        );
-        expect(external.noticeArea.area.overlaps(toggle), isFalse);
+      } else {
+        // The right card extends into the toggle column on 320px.
+        // Keeping that strip reserved is required even with an external footer.
+        expect(external.navigationArea.bottom, old.navigationArea.bottom);
       }
-    },
-  );
+      expect(
+        external.noticeArea.area.bottom,
+        lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
+      );
+      final toggle = Rect.fromLTWH(
+        size.width > size.height ? size.width * .34 : 18,
+        size.height - 22 - 48,
+        48,
+        48,
+      );
+      expect(external.noticeArea.area.overlaps(toggle), isFalse);
+      expect(external.navigationArea.overlaps(toggle), isFalse);
+    }
+  });
   for (final size in [
     const Size(320, 640),
     const Size(412, 915),

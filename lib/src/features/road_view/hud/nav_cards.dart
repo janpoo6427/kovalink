@@ -10,11 +10,13 @@ class NavCards extends StatefulWidget {
     required this.scene,
     required this.compact,
     this.single = false,
+    this.tight = false,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
+  final bool tight;
 
   /// Retained for callers; only the turn-by-turn card is shown.
   final bool single;
@@ -83,7 +85,12 @@ class _NavCardsState extends State<NavCards> {
     }
     return ConstrainedBox(
       constraints: const BoxConstraints(maxWidth: NavCards.width),
-      child: TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
+      child: TbtCard(
+        tbt: tbt,
+        link: scene.navigation!,
+        compact: compact,
+        tight: widget.tight,
+      ),
     );
   }
 }
@@ -104,12 +111,14 @@ class TbtCard extends StatelessWidget {
     required this.tbt,
     required this.link,
     this.compact = false,
+    this.tight = false,
     super.key,
   });
 
   final TbtInstruction tbt;
   final NavigationLink link;
   final bool compact;
+  final bool tight;
 
   @override
   Widget build(BuildContext context) {
@@ -118,34 +127,72 @@ class TbtCard extends StatelessWidget {
     final remaining = tbt.remainingDistanceMeters;
     return _Card(
       key: const ValueKey('tbt-card'),
+      padding: tight
+          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 4)
+          : null,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            children: [
-              Icon(
-                maneuverIcon(tbt.maneuver),
-                size: compact ? 30 : 36,
-                color: HudColors.blue,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
+          if (tight)
+            Row(
+              children: [
+                Icon(
+                  maneuverIcon(tbt.maneuver),
+                  size: 24,
+                  color: HudColors.blue,
+                ),
+                const SizedBox(width: 8),
+                Text(
                   formatDistance(tbt.distanceMeters),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
-                    fontSize: 24,
+                    fontSize: 20,
                     fontWeight: FontWeight.w900,
-                    color: HudColors.ink,
                   ),
                 ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 4),
-          _Line(text != null && text.isNotEmpty ? text : '—', bold: true),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    text != null && text.isNotEmpty ? text : '—',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            )
+          else ...[
+            Row(
+              children: [
+                Icon(
+                  maneuverIcon(tbt.maneuver),
+                  size: compact ? 30 : 36,
+                  color: HudColors.blue,
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    formatDistance(tbt.distanceMeters),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 24,
+                      fontWeight: FontWeight.w900,
+                      color: HudColors.ink,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            _Line(text != null && text.isNotEmpty ? text : '—', bold: true),
+          ],
+          // Keep the next section below the short viewport rather than
+          // painting a half-line directly under the primary maneuver.
+          if (tight) const SizedBox(height: 20),
           if (next == null || tbt.nextDistanceMeters == null)
             const _Line('다음 —'),
           if (next != null && tbt.nextDistanceMeters != null)
@@ -233,9 +280,10 @@ class _Line extends StatelessWidget {
 }
 
 class _Card extends StatelessWidget {
-  const _Card({required this.child, super.key});
+  const _Card({required this.child, this.padding, super.key});
 
   final Widget child;
+  final EdgeInsets? padding;
 
   @override
   Widget build(BuildContext context) => DecoratedBox(
@@ -244,7 +292,8 @@ class _Card extends StatelessWidget {
       borderRadius: BorderRadius.circular(12),
     ),
     child: Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      padding:
+          padding ?? const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: child,
     ),
   );

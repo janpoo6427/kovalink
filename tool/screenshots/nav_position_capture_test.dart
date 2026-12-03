@@ -77,7 +77,41 @@ void main() {
         debugPrint(
           'NAV_RECT $size scale=$scale card=$card settings=${t.getRect(find.byTooltip('설정'))}',
         );
-        if (const bool.fromEnvironment('VERIFY_NAV_POSITION')) {
+        {
+          final speed = t.getRect(find.byKey(const ValueKey('speed-number')));
+          final set = t.getRect(find.byType(SetSpeedSign));
+          final limit = t.getRect(find.byType(SpeedLimitSign));
+          final gear = t.getRect(find.byType(GearRow));
+          expect(set.width, 64);
+          expect(limit.width, 64);
+          expect(limit.left - set.right, 12);
+          expect(set.top, limit.top);
+          expect(set.overlaps(speed), isFalse);
+          expect(set.overlaps(gear), isFalse);
+          expect(card.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
+          if (scale == 1 && size.width < size.height) {
+            expect(set.top, closeTo(speed.top, .01));
+            // Full home fixture measured before the fix: both portrait
+            // cards ended at y=431; signs were at y=114 instead of y=38.
+            expect(set.top, 38);
+            expect(card.bottom, lessThan(431));
+            final hud = t.widget<DriveHud>(find.byType(DriveHud));
+            final hudRect = t.getRect(find.byType(DriveHud));
+            expect(
+              card.bottom,
+              lessThanOrEqualTo(hudRect.top + hud.roadHorizonY! - 12),
+            );
+            expect(speed.height, greaterThanOrEqualTo(36));
+            final instruction = t.getRect(find.text('역삼역 좌회전'));
+            expect(instruction.top, greaterThanOrEqualTo(card.top));
+            expect(instruction.bottom, lessThanOrEqualTo(card.bottom));
+          }
+          expect(
+            card.overlaps(
+              t.getRect(find.byKey(const ValueKey('road-view-mode-button'))),
+            ),
+            isFalse,
+          );
           expect(card.overlaps(t.getRect(find.byTooltip('설정'))), isFalse);
           expect(
             card.overlaps(t.getRect(find.byType(AutoConnectStatusChip))),
@@ -85,7 +119,7 @@ void main() {
           );
           expect(card.right, closeTo(size.width - HudLayout.margin, 0.1));
           expect(card.top, greaterThanOrEqualTo(24));
-          expect(card.bottom, lessThan(size.height - 100));
+          expect(card.bottom, lessThan(size.height - 80));
         }
         await saveBoundary(
           t,
