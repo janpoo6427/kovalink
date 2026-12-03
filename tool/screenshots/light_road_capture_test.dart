@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'dart:io';
+import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
+import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
@@ -21,7 +24,7 @@ void main() {
     const Size(1200, 900),
     const Size(640, 336),
   ]) {
-    for (final scale in [1.0]) {
+    for (final scale in [1.0, 1.5, 2.0]) {
       testWidgets('navigation ${size.width} ${size.height} scale $scale', (
         t,
       ) async {
@@ -146,6 +149,34 @@ void main() {
             reason: "view switch must not cover route or lane arrows",
           );
         }
+        final hud = t.widget<DriveHud>(find.byType(DriveHud));
+        final hudOrigin = t.getTopLeft(find.byType(DriveHud));
+        final ego = hud.projectedEgo!.shift(hudOrigin);
+        final cockpit = t.getRect(
+          find.byKey(const ValueKey("drive-cockpit-plate")),
+        );
+        expect(
+          ego.overlaps(cockpit),
+          isFalse,
+          reason: "ego clears instruments",
+        );
+        expect(
+          ego.overlaps(t.getRect(nav)),
+          isFalse,
+          reason: "ego clears route",
+        );
+        final paint = t
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .firstWhere((w) => w.painter is RoadWorldPainter);
+        final camera = (paint.painter! as RoadWorldPainter).director!.camera;
+        // Same reported adjacent vehicle center as the synthetic scene.
+        final adjacent =
+            camera.project(const V3(10, -3.6, .8))!.offset + hudOrigin;
+        expect(
+          t.getRect(nav).contains(adjacent),
+          isFalse,
+          reason: "adjacent vehicle center clears guidance rail",
+        );
         await saveBoundary(
           t,
           key,

@@ -415,7 +415,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 constraints.biggest,
                 lowHeightRail: widget.lowHeightRail,
               ),
-              landscape: true,
+              landscape: !portrait,
               showLanes:
                   mode == RoadViewMode.scene &&
                   !_parkTarget &&
@@ -429,9 +429,21 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               bottomInset: MediaQuery.paddingOf(context).bottom,
               bottomControlsReserved: widget.bottomControlsReserved,
               navigationSize: dockSize,
+              lowHeightRail: widget.lowHeightRail,
+              textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+              speedRowRight: widget.showHud
+                  ? HudLayout.margin +
+                        SpeedCluster.rowWidth(
+                          context,
+                          compact:
+                              compact || HudLayout.isShort(constraints.biggest),
+                          unit: widget.speedUnit,
+                        )
+                  : 0,
             );
-            if (portrait &&
-                dockSize.height > 0 &&
+            if (dockSize.height > 0 &&
+                !_parkTarget &&
+                !widget.nativeVehicleOverlay &&
                 widget.viewpoint == SceneViewpoint.chase &&
                 mode == RoadViewMode.scene) {
               final ego = VehicleLaneGuidance.projectEgo(
@@ -443,17 +455,40 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               if (ego != null && camera is PerspectiveCamera) {
                 // Fit a quieter, smaller vehicle scene into the information
                 // corridor instead of merely translating the large hero view.
-                const fit = 0.80;
+                final left = HudLayout.isShort(constraints.biggest)
+                    ? dockLayout.cockpitArea.right + 16
+                    : constraints.maxWidth * .30;
+                final right = dockLayout.navigationArea.left - 20;
+                final corridor = math.max(96.0, right - left);
+                final availableHeight = math.max(
+                  32.0,
+                  dockLayout.navigationArea.top -
+                      24 -
+                      dockLayout.cockpitArea.bottom -
+                      16,
+                );
+                final visibleDepth = math.max(
+                  1.0,
+                  ego.bottom - camera.horizonY,
+                );
+                final fit = portrait
+                    ? (availableHeight / visibleDepth).clamp(.12, .80)
+                    : (corridor / (constraints.maxWidth * .45)).clamp(.45, .85);
+                final centerX = portrait
+                    ? camera.center.dx
+                    : (left + right) / 2;
                 final fittedBottom =
                     camera.center.dy + (ego.bottom - camera.center.dy) * fit;
-                final shift = fittedBottom - dockLayout.navigationArea.top + 24;
+                final shift = portrait
+                    ? fittedBottom - dockLayout.navigationArea.top + 24
+                    : fittedBottom - constraints.maxHeight + 24;
                 roadFrame = DirectorFrame(
                   camera: PerspectiveCamera(
                     eye: camera.eye,
                     pitchRadians: camera.pitchRadians,
                     yawRadians: camera.yawRadians,
                     focalPixels: camera.focalPixels * fit,
-                    center: camera.center.translate(0, -shift),
+                    center: Offset(centerX, camera.center.dy - shift),
                     viewportSize: constraints.biggest,
                   ),
                   rollRadians: roadFrame.rollRadians,
@@ -567,12 +602,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 if (!_parkTarget && _showroom.value == 0)
                   Positioned(
                     key: const ValueKey('road-view-mode-button'),
-                    left: widget.lowHeightRail
-                        ? 180
-                        : widget.bottomControlsReserved &&
-                              constraints.maxWidth > constraints.maxHeight
-                        ? constraints.maxWidth * .34
-                        : 18,
+                    left: widget.lowHeightRail ? 180 : 18,
                     top: widget.lowHeightRail ? 100 : null,
                     bottom: widget.lowHeightRail
                         ? null

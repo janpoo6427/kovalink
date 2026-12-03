@@ -211,6 +211,7 @@ class DriveHud extends StatelessWidget {
               statusWidth: null,
               splitStatus: layout.reflow,
               numberScaleCap: layout.reflow ? 1.0 : null,
+              showObjectsNotice: !layout.portraitSignalStack,
             ),
           ),
         if (showNumbers && layout.reflow)
@@ -228,8 +229,22 @@ class DriveHud extends StatelessWidget {
                   compact: true,
                   onSupportPressed: onSupportPressed,
                   statusOnly: true,
+                  showObjectsNotice: !layout.portraitSignalStack,
                 )._status(context),
               ),
+            ),
+          ),
+        if (layout.portraitSignalStack &&
+            scene.telemetryFresh &&
+            !scene.objectsReported)
+          Positioned(
+            left: HudLayout.margin,
+            top: layout.signalRow.bottom + HudLayout.gap,
+            width: layout.size.width - 2 * HudLayout.margin,
+            child: const Text(
+              "주변 차량 정보 확인 중",
+              key: ValueKey("objects-unavailable"),
+              style: TextStyle(fontSize: 12, color: HudColors.unit),
             ),
           ),
         Positioned.fromRect(
@@ -381,19 +396,36 @@ class HudLayout {
       !reflow &&
       size.width - 176 - math.max(shortSpeedClear, speedRowRight + gap) <
           minSignalWidth;
+  bool get portraitSignalStack => showNumbers && compact && !short;
+
+  // Signals follow the 48px support target, not a phantom extra status row.
+  // Missing-object text has its own lane below signals, so it never overlaps
+  // the indicators and reporting changes do not move any instruments.
+  // The narrow number row stacks gears below digits and needs extra height.
   double get signalTop => reflow
-      ? (short ? 16 : 152)
+      ? (short ? 16 : supportTop + 48 + gap)
       : short
       ? (shortStackedSignals ? math.max(140, 64 * textScale + 24) : 16)
       : (compact && showNumbers
-            ? math.max(146, speedTop + 46 * textScale + 72)
+            ? math.max(
+                speedAvailableWidth < 170 ? 80 * textScale + 74 : 136,
+                speedTop + 46 * textScale + 72,
+              )
             : 16);
 
   /// The blinker row: same place and size with or without a traffic
   /// light.
   Rect get signalRow {
     if (short && size.width <= 680) {
-      return const Rect.fromLTWH(16, 176, 236, SignalPill.height);
+      // Left rail already uses rows for speed, signs and support. Keep the
+      // signals on the free top strip rather than across the support target.
+      // Use the same strip when stopped (the shell then disables lowHeightRail).
+      return Rect.fromLTWH(
+        280,
+        16,
+        math.min(300, size.width - 296),
+        SignalPill.height,
+      );
     }
     if (reflow && short) {
       return Rect.fromLTWH(
@@ -450,7 +482,7 @@ class HudLayout {
         math.max(176, speedRowRight - 8),
         math.max(
               size.width <= 680
-                  ? signalRow.bottom + 8
+                  ? supportTop + 56
                   : (reflow ? supportTop + 56 : 136),
               152,
             ) -
@@ -461,7 +493,12 @@ class HudLayout {
       16,
       8,
       size.width - 16,
-      math.max(signalRow.bottom + 8, supportTop + 64),
+      math.max(
+        signalRow.bottom + gap,
+        // Wide layouts have no separate status row. Do not reserve a phantom
+        // supportTop + 64 block below the actual number/status cluster.
+        small ? supportTop + 64 : speedTop + 76 * textScale + 12 + 48 + gap,
+      ),
     );
   }
 
@@ -583,6 +620,7 @@ class SpeedCluster extends StatelessWidget {
     this.splitStatus = false,
     this.statusOnly = false,
     this.numberScaleCap,
+    this.showObjectsNotice = true,
     super.key,
   });
 
@@ -590,6 +628,9 @@ class SpeedCluster extends StatelessWidget {
   final bool splitStatus;
   final bool statusOnly;
   final double? numberScaleCap;
+
+  /// False only when DriveHud paints the same notice below portrait signals.
+  final bool showObjectsNotice;
   final RoadScene scene;
   final SpeedUnit unit;
   final bool compact;
@@ -853,7 +894,9 @@ class SpeedCluster extends StatelessWidget {
         ],
       ),
     ),
-    if (scene.telemetryFresh && !scene.objectsReported) ...[
+    if (showObjectsNotice &&
+        scene.telemetryFresh &&
+        !scene.objectsReported) ...[
       const SizedBox(height: 8),
       SizedBox(
         width: statusWidth,

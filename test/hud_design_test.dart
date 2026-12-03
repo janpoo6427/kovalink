@@ -53,6 +53,150 @@ Future<void> _pumpDesign(
 }
 
 void main() {
+  testWidgets("cockpit hugs instruments without consuming the road corridor", (
+    t,
+  ) async {
+    await t.runAsync(loadReviewFonts);
+    addTearDown(t.view.reset);
+    for (final size in [
+      const Size(320, 640),
+      const Size(412, 915),
+      const Size(1200, 852),
+    ]) {
+      await _pumpDesign(
+        t,
+        RoadScene.fromJson({...fixture.frame(), "objects": <Object>[]}),
+        size: size,
+      );
+      final plate = t.getRect(
+        find.byKey(const ValueKey("drive-cockpit-plate")),
+      );
+      final support = t.getRect(
+        find.byKey(const ValueKey("drive-vehicle-support-chip")),
+      );
+      final signal = t.getRect(find.byType(SignalPill));
+      if (size.width < size.height) {
+        expect(signal.top - support.bottom, inInclusiveRange(1, 16));
+        expect(plate.bottom - signal.bottom, 8);
+      } else {
+        expect(plate.bottom - support.bottom, inInclusiveRange(1, 16));
+      }
+      expect(t.takeException(), isNull);
+    }
+  });
+
+  testWidgets(
+    "portrait signals clear support target and missing-object warning",
+    (t) async {
+      await t.runAsync(loadReviewFonts);
+      addTearDown(t.view.reset);
+      for (final size in [const Size(320, 640), const Size(412, 915)]) {
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        for (final scale in [1.0, 1.3, 1.5, 2.0]) {
+          Rect? stableSignal;
+          for (final reported in [false, true]) {
+            final scene = RoadScene.fromJson({
+              ...fixture.frame(),
+              "engaged": true,
+              if (reported) "objects": <Object>[],
+            });
+            await t.pumpWidget(
+              MaterialApp(
+                home: MediaQuery(
+                  data: MediaQueryData(
+                    size: size,
+                    textScaler: TextScaler.linear(scale),
+                  ),
+                  child: Scaffold(body: DriveHud(scene: scene, compact: true)),
+                ),
+              ),
+            );
+            await t.pump();
+            final signal = t.getRect(find.byType(SignalPill));
+            final support = t.getRect(
+              find.byKey(const ValueKey("drive-vehicle-support-chip")),
+            );
+            expect(support.height, greaterThanOrEqualTo(48));
+            expect(
+              signal.overlaps(support),
+              isFalse,
+              reason: "$size $scale support $support signal $signal",
+            );
+            if (!reported) {
+              final warning = t.getRect(
+                find.byKey(const ValueKey("objects-unavailable")),
+              );
+              expect(
+                signal.overlaps(warning),
+                isFalse,
+                reason: "$size $scale warning $warning signal $signal",
+              );
+            }
+            if (stableSignal != null) expect(signal, stableSignal);
+            stableSignal = signal;
+            expect(t.takeException(), isNull);
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets("low-height rail keeps signals clear of support and signs", (
+    t,
+  ) async {
+    await t.runAsync(loadReviewFonts);
+    addTearDown(t.view.reset);
+    const size = Size(640, 336);
+    t.view.physicalSize = size;
+    t.view.devicePixelRatio = 1;
+    for (final scale in [1.0, 1.3, 1.5]) {
+      for (final reported in [false, true]) {
+        final scene = RoadScene.fromJson({
+          ...fixture.frame(),
+          "engaged": true,
+          if (reported) "objects": <Object>[],
+        });
+        await t.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: MediaQueryData(
+                size: size,
+                textScaler: TextScaler.linear(scale),
+              ),
+              child: Scaffold(
+                body: DriveHud(
+                  scene: scene,
+                  compact: true,
+                  lowHeightRail: true,
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pump();
+        final signal = t.getRect(find.byType(SignalPill));
+        for (final target in [
+          find.byKey(const ValueKey("drive-vehicle-support-chip")),
+          find.byType(SetSpeedSign),
+          find.byType(SpeedLimitSign),
+          find.byKey(const ValueKey("speed-number")),
+          if (!reported) find.byKey(const ValueKey("objects-unavailable")),
+        ]) {
+          expect(
+            signal.overlaps(t.getRect(target)),
+            isFalse,
+            reason: "$scale $target",
+          );
+        }
+        expect(signal.left, greaterThanOrEqualTo(0));
+        expect(signal.right, lessThanOrEqualTo(size.width - HudLayout.margin));
+        expect(signal.height, SignalPill.height);
+        expect(t.takeException(), isNull);
+      }
+    }
+  });
+
   testWidgets("assist visual shrinks independently of its 48px touch target", (
     t,
   ) async {

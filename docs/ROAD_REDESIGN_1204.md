@@ -30,3 +30,29 @@ and existing telemetry/control behavior remain outside this visual rewrite.
 Final server verification: 1166 passed, 45 skipped, 0 failed; flutter analyze
 clean. Logs: /home/ec2-user/kova/reports/checker-road-redesign-full-final.log,
 checker-road-redesign-analyze-final.log. Five capture sizes also passed.
+
+## Follow-up layout polish
+
+- Compact instrument whitespace trimmed; signal row and 48px support targets
+  no longer collide. Missing-object notice preserved in its own portrait row.
+- Short landscape signals relocated above the scene, retaining identical
+  stopped/driving positions. Mode key moved off the normal landscape road.
+- Chase camera uses measured route/instrument bounds: portrait fits the visible
+  horizon-to-ego band, landscape centers the scene between instruments and rail.
+  Actual camera still supplies HUD bounds. No vehicle coordinates/data changed.
+- Capture coverage expanded to 5 sizes x 3 text scales (1, 1.5, 2). Assertions
+  check ego vs cockpit/nav, adjacent fixture vehicle center vs route rail, and
+  mode button vs route. This is not proof of all vehicle-envelope visibility.
+- Final portrait/normal-landscape capture review found no car/badge/card overlap
+  in the fixture. Compact640 still has route cards covering near road surface;
+  a closer adjacent vehicle could be obscured. 320px portrait at 2x text has a
+  very small scene: preserved text and no overlap do not imply road readability.
+  These remain explicit design limitations, not a device-ready guarantee.
+- No release, device connection, FPS claim, or crash-resolution claim.
+
+Follow-up verification: full suite 1169 passed, 45 skipped; final camera branch
+focused suite 25 passed, 15 capture combinations passed; final analyze clean.
+Logs: checker-road-polish-full.log, checker-road-polish-focused.log,
+checker-road-polish-capture.log, checker-road-polish-analyze-final.log in
+/home/ec2-user/kova/reports/. Full suite preceded the final short-landscape
+left-bound refinement; focused suite and capture matrix cover that refinement.
