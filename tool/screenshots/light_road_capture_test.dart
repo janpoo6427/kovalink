@@ -1,0 +1,146 @@
+import 'dart:convert';
+import 'dart:io';
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kovalink/src/app/kovalink_home.dart';
+import 'package:kovalink/src/features/road_view/render_quality.dart';
+import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/services/auto_connect_controller.dart';
+import 'package:kovalink/src/services/gateway_controller.dart';
+import 'package:kovalink/src/settings/app_settings.dart';
+import '../../test/nav_cards_test.dart' as fixture;
+import '../../test/support/fake_auto_connect.dart';
+import 'shot_support.dart';
+
+void main() {
+  for (final size in [
+    const Size(412, 915),
+    const Size(915, 412),
+    const Size(320, 640),
+    const Size(1200, 900),
+    const Size(640, 336),
+  ]) {
+    for (final scale in [1.0]) {
+      testWidgets('navigation ${size.width} ${size.height} scale $scale', (
+        t,
+      ) async {
+        await loadReviewFonts();
+        t.view.physicalSize = size;
+        t.view.devicePixelRatio = 1;
+        addTearDown(t.view.reset);
+        final controller = GatewayController()
+          ..mode = GatewayMode.live
+          ..lastTelemetryAt = DateTime.now()
+          ..scene = RoadScene.fromJson({
+            ...fixture.frame(
+              navigation: fixture.v2,
+              tbt: {
+                ...fixture.turn,
+                'maneuver': 'turnRight',
+                'mainText': '역삼역 우회전',
+              },
+            ),
+            'laneGuidance':
+                (jsonDecode(
+                      File(
+                        'test/fixtures/lane_guidance_frames.json',
+                      ).readAsStringSync(),
+                    )
+                    as Map<String, dynamic>)['picture']['laneGuidance'],
+            "laneLines": [
+              for (final y in [5.4, 1.8, -1.8, -5.4])
+                {
+                  "points": [
+                    for (var x = 0; x <= 160; x += 8) {"x": x, "y": y, "z": 0},
+                  ],
+                },
+            ],
+            'objects': [
+              {
+                "id": 1,
+                "kind": "vehicle",
+                "distanceMeters": 14,
+                "leftMeters": 0,
+                "relativeSpeedMps": -1,
+                "isLead": true,
+              },
+              {
+                "id": 2,
+                "kind": "vehicle",
+                "distanceMeters": 10,
+                "leftMeters": -3.6,
+                "relativeSpeedMps": 1,
+              },
+            ],
+            'engaged': true,
+            'setSpeedMps': 16.67,
+            'speedLimitKph': 120,
+            'gear': 'drive',
+          });
+        final auto = AutoConnectController(
+          target: FakeTarget(),
+          probe: FakeProbe(),
+          listNetworks: () async => [],
+        );
+        final settings = SettingsController(
+          store: MemorySettingsStore(),
+          initial: const AppSettings(renderQuality: RenderQuality.auto),
+        );
+        addTearDown(controller.dispose);
+        addTearDown(auto.dispose);
+        addTearDown(settings.dispose);
+        final key = GlobalKey();
+        await t.pumpWidget(
+          MaterialApp(
+            debugShowCheckedModeBanner: false,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: TextScaler.linear(scale),
+                padding: const EdgeInsets.only(top: 24, bottom: 24),
+              ),
+              child: child!,
+            ),
+            home: RepaintBoundary(
+              key: key,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  KovaLinkHome(
+                    controller: controller,
+                    settings: settings,
+                    autoConnect: auto,
+                  ),
+                  const Positioned(
+                    top: 2,
+                    left: 4,
+                    child: Material(
+                      color: Colors.white,
+                      child: Text(
+                        'LIGHT ROAD · TEST DATA · NOT DEVICE',
+                        textScaler: TextScaler.noScaling,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: Colors.deepPurple,
+                          backgroundColor: Colors.white,
+                          decoration: TextDecoration.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await t.pump(const Duration(milliseconds: 100));
+        await saveBoundary(
+          t,
+          key,
+          '${const String.fromEnvironment('LANE_PHASE', defaultValue: 'light-road')}-${size.width.toInt()}-${size.height.toInt()}-$scale',
+        );
+        expect(t.takeException(), isNull);
+        await t.pumpWidget(const SizedBox());
+      });
+    }
+  }
+}

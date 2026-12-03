@@ -118,7 +118,7 @@ void main() {
     expect(VehicleLaneGuidance.placement(Rect.zero, layout, 4, 1), isNull);
   });
   testWidgets(
-    'GPU request uses same camera; camera/overlay/showroom hide badge',
+    'Canvas HUD uses actual road camera; camera/overlay/showroom hide badge',
     (t) async {
       t.view.physicalSize = const Size(412, 915);
       t.view.devicePixelRatio = 1;
@@ -146,7 +146,29 @@ void main() {
           ),
         ),
       );
-      expect(find.byKey(const ValueKey('fake-gpu')), findsOneWidget);
+      void expectCanvasGuidance() {
+        expect(find.byKey(const ValueKey('fake-gpu')), findsNothing);
+        final painter = t
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<RoadWorldPainter>()
+            .single;
+        expect(painter.lightweight, isTrue);
+        expect(painter.director!.showroom, 0);
+        final guide = t.widget<VehicleLaneGuidance>(
+          find.byType(VehicleLaneGuidance),
+        );
+        expect(
+          guide.ego,
+          VehicleLaneGuidance.projectEgo(
+            painter.director!,
+            const Size(412, 915),
+            painter.vehicle,
+          ),
+        );
+      }
+
+      expectCanvasGuidance();
       expect(
         find.byKey(const ValueKey('vehicle-lane-guidance')),
         findsOneWidget,
@@ -163,10 +185,12 @@ void main() {
         find.byKey(const ValueKey('vehicle-lane-guidance')),
         findsOneWidget,
       );
+      expectCanvasGuidance();
       controller.scene = data('park');
       controller.notifyListeners();
       await t.pump();
       expect(find.byKey(const ValueKey('vehicle-lane-guidance')), findsNothing);
+      expect(find.byKey(const ValueKey('fake-gpu')), findsOneWidget);
       controller.scene = data('drive');
       controller.notifyListeners();
       await t.pump();
@@ -174,6 +198,7 @@ void main() {
         find.byKey(const ValueKey('vehicle-lane-guidance')),
         findsOneWidget,
       );
+      expectCanvasGuidance();
       controller.scene = RoadScene.fromJson({
         ...fixture.frames['picture'] as Map<String, dynamic>,
         'gear': 'drive',

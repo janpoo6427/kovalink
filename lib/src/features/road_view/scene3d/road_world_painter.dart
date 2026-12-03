@@ -61,6 +61,7 @@ class RoadWorldPainter extends CustomPainter {
     this.onVehicleDrawn,
     this.director,
     this.options = const SoftwareRenderOptions(),
+    this.lightweight = false,
   });
 
   /// Camera work from [SceneDirector] (speed camera, roll, path styling,
@@ -69,6 +70,36 @@ class RoadWorldPainter extends CustomPainter {
 
   /// Software quality features (all on by default).
   final SoftwareRenderOptions options;
+
+  /// Bounded drive view: no scenery or high-detail near mesh.
+  /// Showroom keeps the original renderer and selected model.
+  final bool lightweight;
+  static const lightObjectLimit = 16;
+
+  static List<TrackedObject> lightObjects(RoadScene scene) {
+    final lead = scene.renderedLeadObject;
+    final objects = scene.renderedObjects
+        .where(
+          (o) =>
+              o.distanceMeters.isFinite &&
+              o.leftMeters.isFinite &&
+              o.distanceMeters > -40 &&
+              o.distanceMeters <= 180,
+        )
+        .toList();
+    int priority(TrackedObject o) => identical(o, lead)
+        ? 0
+        : o.blindSpot
+        ? 1
+        : 2;
+    objects.sort((a, b) {
+      final p = priority(a).compareTo(priority(b));
+      return p != 0
+          ? p
+          : a.distanceMeters.abs().compareTo(b.distanceMeters.abs());
+    });
+    return objects.take(lightObjectLimit).toList(growable: false);
+  }
 
   /// Test/benchmark hook: called for every vehicle mesh drawn (object is
   /// null for the ego) with its triangle counts and screen bounds.
@@ -140,6 +171,7 @@ class RoadWorldPainter extends CustomPainter {
     final xs = _samples();
     final look = SceneLook.resolve(theme, scene.roadType);
     final nightLights =
+        !lightweight &&
         options.nightLights &&
         look.headlights &&
         viewpoint != SceneViewpoint.topDown;
@@ -167,7 +199,9 @@ class RoadWorldPainter extends CustomPainter {
       }
 
       final drawables = <_Drawable>[];
-      if (layers.scenery) _collectScenery(frame, road, drawables);
+      if (layers.scenery && !lightweight) {
+        _collectScenery(frame, road, drawables);
+      }
       if (layers.objects) _collectObjects(frame, drawables);
       drawables.sort((a, b) => b.depth.compareTo(a.depth));
       for (final drawable in drawables) {
@@ -818,7 +852,8 @@ class RoadWorldPainter extends CustomPainter {
 
   void _collectObjects(_Frame f, List<_Drawable> out) {
     final lead = scene.renderedLeadObject;
-    for (final object in scene.renderedObjects) {
+    for (final object
+        in lightweight ? lightObjects(scene) : scene.renderedObjects) {
       if (object.distanceMeters <= -40 || object.distanceMeters > 180) continue;
       // Ego-lane cars well behind the ego would fill the chase camera's
       // near field; side-lane cars behind are drawn while on screen and the
@@ -990,12 +1025,14 @@ class RoadWorldPainter extends CustomPainter {
       canvas: f.canvas,
       camera: f.camera,
       palette: f.palette,
-      mesh: set.forScreenLength(pixels),
+      mesh: lightweight
+          ? (object == null ? set.lod1 : set.lod2)
+          : set.forScreenLength(pixels),
       pose: pose,
       paintArgb: paintArgb,
       lamps: lamps,
       shadowStrength: shadowStrength,
-      options: options,
+      options: lightweight ? SoftwareRenderOptions.off : options,
     );
     onVehicleDrawn?.call(object, pose, stats);
     return stats;
@@ -1283,6 +1320,8 @@ class RoadWorldPainter extends CustomPainter {
   @override
   bool shouldRepaint(covariant RoadWorldPainter oldDelegate) =>
       oldDelegate.scene != scene ||
+      oldDelegate.lightweight != lightweight ||
+      oldDelegate.options != options ||
       oldDelegate.vehicle != vehicle ||
       oldDelegate.viewpoint != viewpoint ||
       oldDelegate.theme != theme ||

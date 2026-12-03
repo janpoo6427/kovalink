@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -7,6 +8,8 @@ import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
+import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/gpu_scene/glb_bounds.dart';
 import 'package:kovalink/src/gpu_scene/gpu_road_renderer.dart';
@@ -126,9 +129,10 @@ void main() {
     },
   );
   testWidgets(
-    'imported bounds flow through real surface; stable no update loop; model change invalidates',
+    'Canvas fit follows rendered profile immediately; telemetry is stable; model change replaces bounds',
     (t) async {
-      t.view.physicalSize = const Size(412, 915);
+      const size = Size(412, 915);
+      t.view.physicalSize = size;
       t.view.devicePixelRatio = 1;
       addTearDown(t.view.reset);
       final controller = GatewayController()
@@ -158,17 +162,60 @@ void main() {
           ),
         ),
       );
-      await t.runAsync(() async {
-        await Future<void>.delayed(const Duration(milliseconds: 100));
-      });
-      await t.pump();
-      await t.pump(const Duration(milliseconds: 500));
-      await t.pump();
-      expect(
-        find.byKey(const ValueKey('vehicle-lane-guidance')),
-        findsOneWidget,
-      );
-      // Completed 60ms updates remain useful with fresh telemetry every 50ms.
+
+      Rect expectCanvasFit() {
+        expect(find.byType(GpuRoadSurface), findsNothing);
+        expect(host.callbacks, isNull);
+        expect(sink.updates, 0);
+        final painter = t
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.painter)
+            .whereType<RoadWorldPainter>()
+            .single;
+        expect(painter.lightweight, isTrue);
+        expect(
+          painter.vehicle.dimensions,
+          same(models.value.manifest.dimensions),
+        );
+        final guide = t.widget<VehicleLaneGuidance>(
+          find.byType(VehicleLaneGuidance),
+        );
+        final expected = VehicleLaneGuidance.projectEgo(
+          painter.director!,
+          size,
+          painter.vehicle,
+        )!;
+        expect(
+          guide.ego,
+          expected,
+          reason:
+              'Canvas profile and active camera own the HUD, not unrendered GPU fit',
+        );
+        // Check actual software mesh output remains inside the HUD envelope.
+        final recorder = ui.PictureRecorder();
+        Rect? painted;
+        RoadWorldPainter(
+          scene: painter.scene,
+          vehicle: painter.vehicle,
+          viewpoint: painter.viewpoint,
+          theme: painter.theme,
+          layers: painter.layers,
+          egoMesh: painter.egoMesh,
+          director: painter.director,
+          lightweight: painter.lightweight,
+          onVehicleDrawn: (object, pose, stats) {
+            if (object == null) painted = stats.bounds;
+          },
+        ).paint(Canvas(recorder), size);
+        recorder.endRecording().dispose();
+        expect(painted, isNotNull);
+        expect(expected.inflate(1).contains(painted!.topLeft), isTrue);
+        expect(expected.inflate(1).contains(painted!.bottomRight), isTrue);
+        return expected;
+      }
+
+      expectCanvasFit();
+      // Frequent telemetry must keep correct fit without ever booting the GPU.
       sink.delay = const Duration(milliseconds: 60);
       sink.fit = const VehicleDimensions(
         length: 4.5,
@@ -176,51 +223,31 @@ void main() {
         height: 1.35,
         wheelbase: 2.75,
       );
-      controller.notifyListeners();
-      await t.pump();
       for (var i = 0; i < 8; i++) {
         await t.pump(const Duration(milliseconds: 50));
         controller.notifyListeners();
         await t.pump();
+        expectCanvasFit();
       }
-      final surface = t.widget<GpuRoadSurface>(find.byType(GpuRoadSurface));
-      final guide = t.widget<VehicleLaneGuidance>(
-        find.byType(VehicleLaneGuidance),
-      );
-      final expected = VehicleLaneGuidance.projectEgo(
-        surface.request.director,
-        const Size(412, 915),
-        surface.request.vehicle,
-        fittedDimensions: sink.fit,
-      )!;
-      expect(
-        guide.ego,
-        expected,
-        reason: 'fit must arrive despite frame replacement',
-      );
-      sink.delay = Duration.zero;
-      await t.pump(const Duration(milliseconds: 100));
-      await t.pump();
-      await t.pump();
-      final count = sink.updates;
       await t.pump();
       await t.pump();
       expect(
-        sink.updates,
-        count,
-        reason: 'read-only metadata must not create a rebuild loop',
+        t.binding.hasScheduledFrame,
+        isFalse,
+        reason: 'read-only fit must not create a rebuild loop',
       );
+      final previous = expectCanvasFit();
       sink.fit = null;
       models.value = model(
         'import-b',
         const VehicleDimensions(length: 5, width: 2, height: 1.8, wheelbase: 3),
       );
       await t.pump();
-      await t.pump();
+      final changed = expectCanvasFit();
       expect(
-        find.byKey(const ValueKey('vehicle-lane-guidance')),
-        findsNothing,
-        reason: 'never anchor a new model using old fitted metadata',
+        changed,
+        isNot(previous),
+        reason: 'new model must not reuse old fitted bounds',
       );
       sink.fit = const VehicleDimensions(
         length: 5,
@@ -230,11 +257,114 @@ void main() {
       );
       controller.notifyListeners();
       await t.pump();
+      expectCanvasFit();
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+    },
+  );
+
+  testWidgets(
+    'real GPU surface still publishes delayed fit and rejects replaced-model metadata',
+    (t) async {
+      final sink = FitSink()..fit = VehicleDimensions.reference;
+      final host = FitHost(sink);
+      final selected = ValueNotifier(
+        model('import-a', VehicleDimensions.reference),
+      );
+      addTearDown(selected.dispose);
+      final received = <VehicleDimensions?>[];
+      await t.pumpWidget(
+        MaterialApp(
+          home: ValueListenableBuilder<VehicleModelLoadResult>(
+            valueListenable: selected,
+            builder: (_, value, _) => GpuRoadSurface(
+              host: host,
+              request: GpuSurfaceRequest(
+                scene: fixture.scene('picture'),
+                director: DirectorFrame(
+                  camera: SceneCamera.forViewpoint(
+                    SceneViewpoint.chase,
+                    const Size(412, 915),
+                    value.profile,
+                  ),
+                ),
+                theme: SceneTheme.clear,
+                layers: const SceneLayers(),
+                vehicle: value.profile,
+                viewpoint: SceneViewpoint.chase,
+                egoGlbPath: value.glbAssetPath,
+              ),
+              onEgoBounds: (_, fit) => received.add(fit),
+              onFallback: (failure) =>
+                  fail('unexpected GPU fallback: $failure'),
+            ),
+          ),
+        ),
+      );
+      await t.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      });
+      await t.pump();
+      expect(received, isNotEmpty);
+      expect(received.last, same(sink.fit));
+      sink.delay = const Duration(milliseconds: 60);
+      sink.fit = const VehicleDimensions(
+        length: 4.5,
+        width: 1.9,
+        height: 1.35,
+        wheelbase: 2.75,
+      );
+      final before = received.length;
+      for (var i = 0; i < 8; i++) {
+        selected.value = model('import-a', VehicleDimensions.reference);
+        await t.pump();
+        await t.pump(const Duration(milliseconds: 50));
+      }
+      expect(received.length, greaterThan(before));
+      expect(
+        received.last,
+        same(sink.fit),
+        reason: 'fit survives faster telemetry replacement',
+      );
+      await t.pump(const Duration(milliseconds: 100));
+      final count = sink.updates;
+      await t.pump();
       await t.pump();
       expect(
-        find.byKey(const ValueKey('vehicle-lane-guidance')),
-        findsOneWidget,
+        sink.updates,
+        count,
+        reason: 'metadata does not create an update loop',
       );
+      // Start an old-model frame, then replace the model before it completes.
+      selected.value = model('import-a', VehicleDimensions.reference);
+      await t.pump();
+      selected.value = model(
+        'import-b',
+        const VehicleDimensions(length: 5, width: 2, height: 1.8, wheelbase: 3),
+      );
+      await t.pump();
+      final beforeReplacement = received.length;
+      sink.fit = null;
+      await t.pump(const Duration(milliseconds: 60));
+      expect(
+        received.length,
+        beforeReplacement,
+        reason:
+            'completion for old dimensions must never publish for a new model',
+      );
+      await t.pump(const Duration(milliseconds: 60));
+      expect(received.length, beforeReplacement + 1);
+      expect(received.last, isNull);
+      sink.delay = Duration.zero;
+      sink.fit = const VehicleDimensions(
+        length: 5,
+        width: 2,
+        height: 1.3,
+        wheelbase: 3,
+      );
+      selected.value = model('import-b', selected.value.manifest.dimensions);
+      await t.pump();
+      expect(received.last, same(sink.fit));
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },

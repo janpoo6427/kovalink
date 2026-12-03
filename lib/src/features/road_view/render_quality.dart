@@ -1,16 +1,18 @@
 /// 설정 → 화질. One finished choice per mode, no candidate variants.
 enum RenderQuality {
-  /// Default: GPU (Filament PBR) where the device supports it, falling back
+  /// Showroom default: GPU (Filament PBR) where supported, falling back
   /// to the software renderer if the GPU view cannot start or is too slow.
   auto,
 
-  /// Always the GPU renderer when the platform has it.
+  /// Showroom GPU renderer when the platform has it.
   high,
 
   /// Software renderer (low-end phones, battery saving, tests).
   saver,
 }
 
+/// This policy is for the showroom. Driving uses bounded Canvas at every
+/// quality, independent of native 3D availability.
 class RenderQualityPolicy {
   const RenderQualityPolicy._();
 

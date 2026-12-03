@@ -4,6 +4,7 @@ import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
+import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 
@@ -13,6 +14,24 @@ RoadScene scene(String gear, {double speed = 0}) => RoadScene.fromJson({
   'gear': gear,
   'speedMps': speed,
 });
+
+RoadWorldPainter canvas(WidgetTester tester) => tester
+    .widgetList<CustomPaint>(find.byType(CustomPaint))
+    .map((widget) => widget.painter)
+    .whereType<RoadWorldPainter>()
+    .single;
+
+void expectCanvas(
+  WidgetTester tester,
+  GatewayController gateway, {
+  double showroom = 0,
+}) {
+  expect(find.byKey(const ValueKey('test-showroom-gpu')), findsNothing);
+  final painter = canvas(tester);
+  expect(painter.lightweight, isTrue);
+  expect(painter.scene, same(gateway.scene));
+  expect(painter.director!.showroom, showroom);
+}
 
 void main() {
   group('Park showroom eligibility', () {
@@ -75,20 +94,22 @@ void main() {
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
-              return const SizedBox();
+              return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       ),
     );
+    expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
     expect(frame!.director.showroom, 1);
     gateway.scene = scene('drive');
     gateway.notifyListeners();
     await tester.pump();
-    expect(frame!.director.showroom, 0);
+    expectCanvas(tester, gateway);
     gateway.scene = scene('park');
     gateway.notifyListeners();
     await tester.pump();
+    expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
     expect(frame!.director.showroom, 1);
     await tester.pumpWidget(const SizedBox());
   });
@@ -105,11 +126,12 @@ void main() {
           controller: gateway,
           gpuSurfaceBuilder: (_, request) {
             frame = request;
-            return const SizedBox();
+            return const SizedBox(key: ValueKey('test-showroom-gpu'));
           },
         ),
       ),
     );
+    expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
     expect(frame!.director.showroom, 1); // connected, no gear yet
     for (final entry in [
       ('park', 0.0),
@@ -125,17 +147,19 @@ void main() {
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
-      expect(
-        frame!.director.showroom,
-        entry.$1 == 'drive' ? 0 : 1,
-        reason: '$entry',
-      );
+      if (entry.$1 == 'drive') {
+        expectCanvas(tester, gateway);
+      } else {
+        expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
+        expect(frame!.director.showroom, 1, reason: '$entry');
+      }
     }
     gateway.telemetryStale = true;
     gateway.scene = scene('drive'); // stale D must not select road
     gateway.notifyListeners();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
     expect(frame!.director.showroom, 1);
     gateway.telemetryStale = false;
     gateway.lastTelemetryAt = DateTime.now();
@@ -143,6 +167,7 @@ void main() {
     gateway.notifyListeners();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 1200));
+    expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
     expect(frame!.director.showroom, 1);
     await tester.pumpWidget(const SizedBox());
   });
@@ -161,11 +186,12 @@ void main() {
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
-              return const SizedBox();
+              return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       );
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       expect(
         find.byKey(const ValueKey('park-vehicle-features')),
@@ -175,7 +201,10 @@ void main() {
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 600));
-      final middle = frame!.director.showroom;
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsNothing);
+      expect(canvas(tester).lightweight, isTrue);
+      expect(canvas(tester).scene, same(gateway.scene));
+      final middle = canvas(tester).director!.showroom;
       expect(middle, greaterThan(0));
       expect(middle, lessThan(1));
       gateway.scene = scene('park');
@@ -183,12 +212,13 @@ void main() {
       await tester.pump();
       expect(frame!.director.showroom, closeTo(middle, .001));
       await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       gateway.scene = scene('drive');
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
-      expect(frame!.director.showroom, 0);
+      expectCanvas(tester, gateway);
       expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
@@ -212,24 +242,28 @@ void main() {
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
-              return const SizedBox();
+              return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       );
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       await tester.pump(const Duration(milliseconds: 150));
       await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       gateway.lastTelemetryAt = DateTime.now();
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       gateway.mode = GatewayMode.error;
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       expect(
         find.byKey(const ValueKey('offline-showroom-status')),
@@ -259,18 +293,19 @@ void main() {
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
-              return const SizedBox();
+              return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       );
-      expect(frame!.director.showroom, 0);
+      expectCanvas(tester, gateway);
       gateway.telemetryStale = true;
       gateway.scene = RoadScene.unavailable;
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
       expect(gateway.mode, GatewayMode.live);
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       expect(frame!.scene, same(RoadScene.idle));
       expect(find.text('주행 데이터 수신 중단 · 오프라인 쇼룸'), findsOneWidget);
@@ -280,8 +315,8 @@ void main() {
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
-      expect(frame!.director.showroom, 0);
-      expect(frame!.scene.gear, VehicleGear.drive);
+      expectCanvas(tester, gateway);
+      expect(canvas(tester).scene.gear, VehicleGear.drive);
       expect(
         find.byKey(const ValueKey('offline-showroom-status')),
         findsNothing,
@@ -306,11 +341,12 @@ void main() {
             viewpoint: view,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
-              return const SizedBox();
+              return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       );
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
     }
     await tester.pumpWidget(const SizedBox());

@@ -140,6 +140,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     if (!mounted) return;
     final target = _eligiblePark;
     if (target != _parkTarget) {
+      // A showroom GPU surface is newly mounted after each drive.
+      _gpuVerified = false;
       if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
       // Continue from the current camera, even during a quick P-D-P change.
@@ -281,14 +283,18 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     }
   }
 
-  bool get _useGpu => RenderQualityPolicy.useGpu(
-    widget.renderQuality,
-    gpuAvailable:
-        !_gpuFailed &&
-        (widget.gpuSurfaceBuilder != null ||
-            widget.gpuViewHost != null ||
-            GpuRoadSurface.supported),
-  );
+  bool get _lightRoad => !_parkTarget;
+
+  bool get _useGpu =>
+      !_lightRoad &&
+      RenderQualityPolicy.useGpu(
+        widget.renderQuality,
+        gpuAvailable:
+            !_gpuFailed &&
+            (widget.gpuSurfaceBuilder != null ||
+                widget.gpuViewHost != null ||
+                GpuRoadSurface.supported),
+      );
 
   static bool _defaultRetry(GpuFailure failure, int attempt) {
     if (!failure.retryable || attempt > 0) return false;
@@ -592,6 +598,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         layers: widget.layers,
         labelFontFamily: DefaultTextStyle.of(context).style.fontFamily,
         egoMesh: vehicleModel.mesh,
+        lightweight: _lightRoad,
         director: frame,
       ),
     ),
@@ -606,7 +613,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;
       final look = SceneLook.resolve(widget.theme, scene.roadType);
-      final rain = look.rain && frame.showroom == 0
+      final rain = !_lightRoad && look.rain && frame.showroom == 0
           ? IgnorePointer(
               child: CustomPaint(
                 painter: RainOverlayPainter(
@@ -675,7 +682,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         children: [
           _softwareWorld(scene, frame, vehicleModel),
           ?rain,
-          if (frame.showroom == 0 &&
+          if (!_lightRoad &&
+              frame.showroom == 0 &&
               widget.nativeVehicleOverlay &&
               widget.viewpoint == SceneViewpoint.chase &&
               _supportsNativeVehicle &&

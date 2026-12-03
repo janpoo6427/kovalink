@@ -1,5 +1,5 @@
 // A full-screen page over the drive screen: the hidden drive screen stops
-// its telemetry rebuilds and the 3D view rests, so the page on top scrolls
+// its telemetry rebuilds; Canvas and showroom GPU rest, so the page scrolls
 // smoothly. Back on the drive screen the newest scene shows at once.
 import 'dart:async';
 import 'dart:typed_data';
@@ -10,6 +10,7 @@ import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/renderer_diagnostics.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/gpu_scene/gpu_road_renderer.dart';
+import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 
@@ -118,8 +119,30 @@ void main() {
   late _Host host;
   final nav = GlobalKey<NavigatorState>();
 
-  Future<void> pumpDrive(WidgetTester tester) async {
-    controller = GatewayController()..startDemo();
+  Timer? showroomFrames;
+  Future<void> pumpDrive(WidgetTester tester, {bool showroom = true}) async {
+    controller = GatewayController();
+    if (showroom) {
+      // GPU lifecycle remains required on its retained surface: showroom.
+      controller.mode = GatewayMode.demo;
+      var tick = 0;
+      void next() {
+        controller.scene = RoadScene.fromJson({
+          'gear': 'park',
+          'speedMps': 0,
+          'monotonicTimeNanos': ++tick * 50000000,
+        });
+        controller.notifyListeners();
+      }
+
+      next();
+      showroomFrames = Timer.periodic(
+        const Duration(milliseconds: 50),
+        (_) => next(),
+      );
+    } else {
+      controller.startDemo();
+    }
     host = _Host();
     await tester.pumpWidget(
       MaterialApp(
@@ -134,47 +157,54 @@ void main() {
   }
 
   Future<void> done(WidgetTester tester) async {
+    showroomFrames?.cancel();
+    showroomFrames = null;
     controller.stopDemo();
     await tester.pumpWidget(const SizedBox.shrink());
     controller.dispose();
   }
 
-  testWidgets('a page on top stops the 3D updates and the render loop; back '
-      'shows the newest scene', (tester) async {
-    await pumpDrive(tester);
-    await _run(tester, const Duration(seconds: 2));
-    expect(_underlay, findsNothing, reason: '3D view confirmed');
-    final sink = host.sinks.single;
+  testWidgets(
+    'a page on top stops showroom 3D updates and the render loop; back '
+    'shows the newest scene',
+    (tester) async {
+      await pumpDrive(tester);
+      await _run(tester, const Duration(seconds: 2));
+      expect(_underlay, findsNothing, reason: '3D view confirmed');
+      final sink = host.sinks.single;
 
-    final shown = sink.updates;
-    await _run(tester, const Duration(seconds: 1));
-    expect(sink.updates - shown, greaterThanOrEqualTo(15));
+      final shown = sink.updates;
+      await _run(tester, const Duration(seconds: 1));
+      expect(sink.updates - shown, greaterThanOrEqualTo(15));
 
-    unawaited(nav.currentState!.push(_page()));
-    await _run(tester, const Duration(milliseconds: 800));
-    expect(find.byType(RoadViewScreen), findsNothing, reason: 'covered');
-    expect(host.drawing, [false]);
+      unawaited(nav.currentState!.push(_page()));
+      await _run(tester, const Duration(milliseconds: 800));
+      expect(find.byType(RoadViewScreen), findsNothing, reason: 'covered');
+      expect(host.drawing, [false]);
 
-    final covered = sink.updates;
-    await _run(tester, const Duration(seconds: 2));
-    expect(sink.updates, covered, reason: 'no 3D work behind the page');
+      final covered = sink.updates;
+      await _run(tester, const Duration(seconds: 2));
+      expect(sink.updates, covered, reason: 'no 3D work behind the page');
 
-    nav.currentState!.pop();
-    await tester.pump();
-    expect(host.drawing, [false, true]);
-    expect(sink.updates, greaterThan(covered));
-    expect(
-      sink.last!.monotonicTimeNanos,
-      controller.scene.monotonicTimeNanos,
-      reason: 'the first frame back is the newest scene',
-    );
-    await _run(tester, const Duration(seconds: 1));
-    expect(sink.updates - covered, greaterThanOrEqualTo(15));
-    expect(_underlay, findsNothing, reason: 'still on the 3D view');
-    await done(tester);
-  });
+      nav.currentState!.pop();
+      await tester.pump();
+      expect(host.drawing, [false, true]);
+      expect(sink.updates, greaterThan(covered));
+      expect(
+        sink.last!.monotonicTimeNanos,
+        controller.scene.monotonicTimeNanos,
+        reason: 'the first frame back is the newest scene',
+      );
+      await _run(tester, const Duration(seconds: 1));
+      expect(sink.updates - covered, greaterThanOrEqualTo(15));
+      expect(_underlay, findsNothing, reason: 'still on the 3D view');
+      await done(tester);
+    },
+  );
 
-  testWidgets('a dialog leaves the road moving behind it', (tester) async {
+  testWidgets('a dialog leaves the GPU showroom updating behind it', (
+    tester,
+  ) async {
     await pumpDrive(tester);
     await _run(tester, const Duration(seconds: 2));
     final sink = host.sinks.single;
@@ -194,7 +224,7 @@ void main() {
     await done(tester);
   });
 
-  testWidgets('a page opened before the 3D view is confirmed: the start check '
+  testWidgets('a page opened before showroom 3D is confirmed: the start check '
       'still finishes, then the 3D view rests', (tester) async {
     await pumpDrive(tester);
     await tester.pump();
@@ -215,7 +245,7 @@ void main() {
     await done(tester);
   });
 
-  testWidgets('the drive screen goes away while covered: the render loop '
+  testWidgets('the GPU showroom goes away while covered: the render loop '
       'draws again', (tester) async {
     await pumpDrive(tester);
     await _run(tester, const Duration(seconds: 2));
@@ -225,4 +255,101 @@ void main() {
     await done(tester);
     expect(host.drawing, [false, true]);
   });
+  RoadWorldPainter canvas(WidgetTester tester) => tester
+      .widgetList<CustomPaint>(find.byType(CustomPaint, skipOffstage: false))
+      .map((widget) => widget.painter)
+      .whereType<RoadWorldPainter>()
+      .single;
+
+  Future<int> canvasUpdates(WidgetTester tester, int frames) async {
+    var updates = 0;
+    var previous = canvas(tester);
+    for (var i = 0; i < frames; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+      final current = canvas(tester);
+      if (!identical(previous, current)) updates++;
+      previous = current;
+    }
+    return updates;
+  }
+
+  testWidgets('covered Canvas rests and first frame back is newest', (
+    tester,
+  ) async {
+    await pumpDrive(tester, showroom: false);
+    await _run(tester, const Duration(seconds: 2));
+    expect(canvas(tester).lightweight, isTrue);
+    expect(host.sinks, isEmpty, reason: 'driving never starts GPU');
+    expect(await canvasUpdates(tester, 20), greaterThanOrEqualTo(15));
+    unawaited(nav.currentState!.push(_page()));
+    await _run(tester, const Duration(milliseconds: 800));
+    expect(find.byType(RoadViewScreen), findsNothing);
+    final covered = canvas(tester);
+    expect(
+      await canvasUpdates(tester, 40),
+      0,
+      reason: 'no hidden Canvas rebuild work',
+    );
+    expect(canvas(tester), same(covered));
+    expect(
+      controller.scene.monotonicTimeNanos,
+      greaterThan(covered.scene.monotonicTimeNanos),
+      reason: 'telemetry continues while the route rests',
+    );
+    nav.currentState!.pop();
+    await tester.pump();
+    expect(canvas(tester), isNot(same(covered)));
+    expect(
+      canvas(tester).scene,
+      same(controller.scene),
+      reason: 'first returning Canvas receives newest scene, not backlog',
+    );
+    expect(canvas(tester).lightweight, isTrue);
+    expect(await canvasUpdates(tester, 20), greaterThanOrEqualTo(15));
+    expect(host.sinks, isEmpty);
+    expect(host.drawing, isEmpty);
+    await done(tester);
+  });
+
+  testWidgets('dialog keeps actual Canvas road updating', (tester) async {
+    await pumpDrive(tester, showroom: false);
+    await _run(tester, const Duration(seconds: 2));
+    unawaited(
+      showDialog<void>(
+        context: nav.currentContext!,
+        builder: (_) => const AlertDialog(content: Text('확인')),
+      ),
+    );
+    await _run(tester, const Duration(milliseconds: 500));
+    expect(await canvasUpdates(tester, 20), greaterThanOrEqualTo(15));
+    expect(canvas(tester).scene, same(controller.scene));
+    expect(canvas(tester).lightweight, isTrue);
+    expect(host.sinks, isEmpty);
+    expect(host.drawing, isEmpty);
+    nav.currentState!.pop();
+    await _run(tester, const Duration(milliseconds: 500));
+    await done(tester);
+  });
+
+  testWidgets(
+    'Canvas covered immediately resumes newest and disposes cleanly',
+    (tester) async {
+      await pumpDrive(tester, showroom: false);
+      unawaited(nav.currentState!.push(_page()));
+      await _run(tester, const Duration(seconds: 3));
+      final covered = canvas(tester);
+      expect(await canvasUpdates(tester, 20), 0);
+      expect(canvas(tester), same(covered));
+      nav.currentState!.pop();
+      await tester.pump();
+      expect(canvas(tester).scene, same(controller.scene));
+      expect(host.sinks, isEmpty);
+      await _run(tester, const Duration(milliseconds: 500));
+      unawaited(nav.currentState!.push(_page()));
+      await _run(tester, const Duration(milliseconds: 800));
+      await done(tester);
+      expect(host.drawing, isEmpty);
+      expect(tester.takeException(), isNull);
+    },
+  );
 }
