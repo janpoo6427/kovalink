@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
@@ -121,8 +122,13 @@ class DriveHud extends StatelessWidget {
     this.onSupportPressed,
     this.bottomControlsReserved = false,
     this.lowHeightRail = false,
+    this.projectedEgo,
     super.key,
   });
+
+  /// Same scene camera/model envelope as the visible renderer; absent outside
+  /// model-based driving mode. Never an inferred current navigation lane.
+  final Rect? projectedEgo;
 
   final bool lowHeightRail;
   final RoadScene scene;
@@ -189,6 +195,8 @@ class DriveHud extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
+        if (VehicleLaneGuidance.visible(scene) && projectedEgo != null)
+          VehicleLaneGuidance(scene: scene, ego: projectedEgo!, layout: layout),
         if (!showNumbers && scene.telemetryFresh && !scene.objectsReported)
           Positioned(
             left: HudLayout.margin,

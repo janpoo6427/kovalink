@@ -1,6 +1,8 @@
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'dart:async';
+import 'package:kovalink/src/models/vehicle_model_manifest.dart';
+import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'dart:math' as math;
@@ -185,6 +187,51 @@ class _RoadViewScreenState extends State<RoadViewScreen>
 
   /// A GPU frame was confirmed on screen; the software underlay can go.
   bool _gpuVerified = false;
+  GpuSurfaceRequest? _boundsRequest;
+  VehicleDimensions? _gpuEgoDimensions;
+
+  void _onEgoBounds(GpuSurfaceRequest request, VehicleDimensions? dimensions) {
+    if (!mounted) return;
+    final old = _gpuEgoDimensions;
+    if (_boundsRequest?.egoGlbPath == request.egoGlbPath &&
+        identical(
+          _boundsRequest?.vehicle.dimensions,
+          request.vehicle.dimensions,
+        ) &&
+        old?.length == dimensions?.length &&
+        old?.width == dimensions?.width &&
+        old?.height == dimensions?.height) {
+      return;
+    }
+    setState(() {
+      _boundsRequest = request;
+      _gpuEgoDimensions = dimensions;
+    });
+  }
+
+  Rect? _projectGuidance(DirectorFrame frame, Size size) {
+    final model = _vehicleModel;
+    final cpu = VehicleLaneGuidance.projectEgo(frame, size, model.profile);
+    if (!_useGpu || model.manifest.id == 'kovalink-basic') return cpu;
+    if (_boundsRequest?.egoGlbPath != model.glbAssetPath ||
+        !identical(
+          _boundsRequest?.vehicle.dimensions,
+          model.profile.dimensions,
+        ) ||
+        _gpuEgoDimensions == null) {
+      return null;
+    }
+    final gpu = VehicleLaneGuidance.projectEgo(
+      frame,
+      size,
+      model.profile,
+      fittedDimensions: _gpuEgoDimensions,
+    );
+    return !_gpuVerified && cpu != null && gpu != null
+        ? gpu.expandToInclude(cpu)
+        : gpu;
+  }
+
   GpuFailure? _gpuFailure;
 
   final _diag = RendererDiagnostics.instance;
@@ -389,6 +436,14 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     opacity: (1 - _showroom.value * 2).clamp(0.0, 1.0),
                     child: DriveHud(
                       scene: scene,
+                      projectedEgo:
+                          mode == RoadViewMode.scene &&
+                              !_parkTarget &&
+                              _showroom.value == 0 &&
+                              widget.viewpoint == SceneViewpoint.chase &&
+                              !widget.nativeVehicleOverlay
+                          ? _projectGuidance(frame, constraints.biggest)
+                          : null,
                       compact: compact,
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
@@ -596,6 +651,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   onFallback: _onGpuFailure,
                   onVerified: _onGpuVerified,
                   onUnverified: _onGpuUnverified,
+                  onEgoBounds: _onEgoBounds,
                 ),
             if (widget.layers.objects && !underlay && frame.showroom == 0)
               IgnorePointer(

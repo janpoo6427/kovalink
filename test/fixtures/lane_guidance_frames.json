@@ -1,0 +1,197 @@
+{
+ "picture": {
+  "schemaVersion": 2,
+  "monotonicTimeNanos": 1000000001,
+  "speedMps": 10.0,
+  "gear": "drive",
+  "leftBlinker": false,
+  "rightBlinker": false,
+  "brakeActive": false,
+  "steeringAngleDegrees": 4.0,
+  "setSpeedMps": 20.0,
+  "navigation": {
+   "source": "carrotV2",
+   "appVersion": "11.2.3.3740",
+   "lastReceivedAgeMs": 0,
+   "guidanceActive": false,
+   "offRoute": false
+  },
+  "tbt": {
+   "maneuver": "turnRight",
+   "turnType": 13,
+   "distanceMeters": 400.0,
+   "roadName": null,
+   "mainText": null,
+   "nearDirection": null
+  },
+  "laneGuidance": [
+   {
+    "directions": [
+     "left"
+    ],
+    "recommended": false
+   },
+   {
+    "directions": [
+     "straight"
+    ],
+    "recommended": false
+   },
+   {
+    "directions": [
+     "straight",
+     "right"
+    ],
+    "recommended": true
+   },
+   {
+    "directions": [
+     "right"
+    ],
+    "recommended": true
+   }
+  ],
+  "autoLaneChange": {
+   "setting": "on",
+   "mode": "auto",
+   "laneChange": "unknown",
+   "direction": "none",
+   "auto": "unknown",
+   "blindSpotFresh": null,
+   "blindSpotLeft": false,
+   "blindSpotRight": false
+  }
+ },
+ "arrows": {
+  "schemaVersion": 2,
+  "monotonicTimeNanos": 1000000001,
+  "speedMps": 10.0,
+  "gear": "drive",
+  "leftBlinker": false,
+  "rightBlinker": false,
+  "brakeActive": false,
+  "steeringAngleDegrees": 4.0,
+  "setSpeedMps": 20.0,
+  "navigation": {
+   "source": "carrotV2",
+   "appVersion": "11.2.3.3740",
+   "lastReceivedAgeMs": 0,
+   "guidanceActive": false,
+   "offRoute": false
+  },
+  "tbt": {
+   "maneuver": "turnRight",
+   "turnType": 13,
+   "distanceMeters": 400.0,
+   "roadName": null,
+   "mainText": null,
+   "nearDirection": null
+  },
+  "laneGuidance": [
+   {
+    "directions": [
+     "uTurn"
+    ],
+    "recommended": false
+   },
+   {
+    "directions": [
+     "left"
+    ],
+    "recommended": true
+   },
+   {
+    "directions": [
+     "right"
+    ],
+    "recommended": false
+   },
+   {
+    "directions": [],
+    "recommended": true
+   }
+  ],
+  "autoLaneChange": {
+   "setting": "on",
+   "mode": "auto",
+   "laneChange": "unknown",
+   "direction": "none",
+   "auto": "unknown",
+   "blindSpotFresh": null,
+   "blindSpotLeft": false,
+   "blindSpotRight": false
+  }
+ },
+ "hidden": {
+  "schemaVersion": 2,
+  "monotonicTimeNanos": 1000000001,
+  "speedMps": 10.0,
+  "gear": "drive",
+  "leftBlinker": false,
+  "rightBlinker": false,
+  "brakeActive": false,
+  "steeringAngleDegrees": 4.0,
+  "setSpeedMps": 20.0,
+  "navigation": {
+   "source": "carrotV2",
+   "appVersion": "11.2.3.3740",
+   "lastReceivedAgeMs": 0,
+   "guidanceActive": false,
+   "offRoute": false
+  },
+  "tbt": {
+   "maneuver": "turnRight",
+   "turnType": 13,
+   "distanceMeters": 400.0,
+   "roadName": null,
+   "mainText": null,
+   "nearDirection": null
+  },
+  "autoLaneChange": {
+   "setting": "on",
+   "mode": "auto",
+   "laneChange": "unknown",
+   "direction": "none",
+   "auto": "unknown",
+   "blindSpotFresh": null,
+   "blindSpotLeft": false,
+   "blindSpotRight": false
+  }
+ },
+ "no_picture": {
+  "schemaVersion": 2,
+  "monotonicTimeNanos": 1000000001,
+  "speedMps": 10.0,
+  "gear": "drive",
+  "leftBlinker": false,
+  "rightBlinker": false,
+  "brakeActive": false,
+  "steeringAngleDegrees": 4.0,
+  "setSpeedMps": 20.0,
+  "navigation": {
+   "source": "carrotV2",
+   "appVersion": "11.2.3.3740",
+   "lastReceivedAgeMs": 0,
+   "guidanceActive": false,
+   "offRoute": false
+  },
+  "tbt": {
+   "maneuver": "turnRight",
+   "turnType": 13,
+   "distanceMeters": 400.0,
+   "roadName": null,
+   "mainText": null,
+   "nearDirection": null
+  },
+  "autoLaneChange": {
+   "setting": "on",
+   "mode": "auto",
+   "laneChange": "unknown",
+   "direction": "none",
+   "auto": "unknown",
+   "blindSpotFresh": null,
+   "blindSpotLeft": false,
+   "blindSpotRight": false
+  }
+ }
+}

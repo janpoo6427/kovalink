@@ -1,5 +1,6 @@
 import "persistent_road_geometry.dart";
 import 'dart:async';
+import 'package:kovalink/src/models/vehicle_model_manifest.dart';
 import 'dart:math' as math;
 
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
@@ -350,6 +351,29 @@ class GpuRoadRenderer {
   _Slot? _ego;
   String? _egoKey;
   GlbBounds? _egoFit;
+
+  /// Display-only bounds. Reads the very same cached fit used by _place;
+  /// never reloads assets, changes transforms, or feeds telemetry.
+  VehicleDimensions? fittedEgoDimensions(VehicleDimensions dimensions) {
+    if (_ego?.layout != null) return dimensions;
+    final box = _egoFit;
+    if (box == null) return null;
+    return dimensionsForFit(box, dimensions);
+  }
+
+  static VehicleDimensions dimensionsForFit(
+    GlbBounds box,
+    VehicleDimensions dimensions,
+  ) {
+    final k = dimensions.length / math.max(1e-6, box.size.z);
+    return VehicleDimensions(
+      length: box.size.z * k,
+      width: box.size.x * k,
+      height: box.size.y * k,
+      wheelbase: dimensions.wheelbase,
+    );
+  }
+
   bool _postSet = false;
 
   static const _maxLampLights = 6;

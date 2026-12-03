@@ -947,11 +947,14 @@ class LaneGuide {
   factory LaneGuide.fromJson(Map<String, dynamic> json) => LaneGuide(
     directions: (json['directions'] as List<dynamic>? ?? const [])
         .whereType<String>()
+        // Unknown directions are not straight-ahead instructions. Keep the
+        // lane (and its recommendation) while omitting unsupported arrows.
+        .where(
+          (name) => LaneDirection.values.any((value) => value.name == name),
+        )
         .map(
-          (name) => LaneDirection.values.firstWhere(
-            (value) => value.name == name,
-            orElse: () => LaneDirection.straight,
-          ),
+          (name) =>
+              LaneDirection.values.firstWhere((value) => value.name == name),
         )
         .toList(growable: false),
     recommended: json['recommended'] as bool? ?? false,

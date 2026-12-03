@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:kovalink/src/models/vehicle_model_manifest.dart';
 import 'dart:io';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
@@ -58,6 +59,11 @@ typedef GpuSurfaceBuilder =
 abstract class GpuFrameSink {
   Future<void> update(GpuFrameInput input);
   Future<void> dispose();
+}
+
+/// Optional read-only metadata; existing/fake sinks need not implement it.
+abstract class GpuEgoBoundsSource {
+  VehicleDimensions? fittedEgoDimensions(VehicleDimensions dimensions);
 }
 
 /// Stage reports from a [GpuViewHost] to [GpuRoadSurface].
@@ -188,9 +194,13 @@ class ThermionGpuViewHost extends GpuViewHost {
   }
 }
 
-class _RendererSink implements GpuFrameSink {
+class _RendererSink implements GpuFrameSink, GpuEgoBoundsSource {
   _RendererSink(this.renderer);
   final GpuRoadRenderer renderer;
+
+  @override
+  VehicleDimensions? fittedEgoDimensions(VehicleDimensions dimensions) =>
+      renderer.fittedEgoDimensions(dimensions);
 
   @override
   Future<void> update(GpuFrameInput input) => renderer.update(input);
@@ -332,6 +342,7 @@ class GpuRoadSurface extends StatefulWidget {
     this.onFallback,
     this.onVerified,
     this.onUnverified,
+    this.onEgoBounds,
     this.host = const ThermionGpuViewHost(),
     this.startTimeout = defaultStartTimeout,
     this.probe,
@@ -343,6 +354,8 @@ class GpuRoadSurface extends StatefulWidget {
   });
 
   final GpuSurfaceRequest request;
+  final void Function(GpuSurfaceRequest request, VehicleDimensions? dimensions)?
+  onEgoBounds;
 
   /// Called once if the GPU view cannot start, shows nothing, or stays too
   /// slow (average update above [slowFrameMs] over [slowWindow] frames).
@@ -735,6 +748,28 @@ class _GpuRoadSurfaceState extends State<GpuRoadSurface>
             egoExcludeNodes: request.egoExcludeNodes,
           ),
         );
+        // A completed frame may lag telemetry; fit belongs to the model.
+        if (mounted &&
+            widget.request.egoGlbPath == request.egoGlbPath &&
+            widget.request.egoBodyNode == request.egoBodyNode &&
+            setEquals(
+              widget.request.egoExcludeNodes,
+              request.egoExcludeNodes,
+            ) &&
+            identical(
+              widget.request.vehicle.dimensions,
+              request.vehicle.dimensions,
+            )) {
+          final source = _sink;
+          widget.onEgoBounds?.call(
+            request,
+            source is GpuEgoBoundsSource
+                ? (source as GpuEgoBoundsSource).fittedEgoDimensions(
+                    request.vehicle.dimensions,
+                  )
+                : null,
+          );
+        }
         if (!_firstUpdate) {
           _firstUpdate = true;
           _diag.event(
