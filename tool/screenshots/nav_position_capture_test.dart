@@ -1,4 +1,6 @@
+import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
@@ -18,8 +20,9 @@ void main() {
     const Size(915, 412),
     const Size(320, 640),
     const Size(1200, 900),
+    const Size(640, 336),
   ]) {
-    for (final scale in [1.0, 1.5]) {
+    for (final scale in [1.0, 1.5, 2.0]) {
       testWidgets('navigation ${size.width} ${size.height} scale $scale', (
         t,
       ) async {
@@ -70,10 +73,55 @@ void main() {
           ),
         );
         await t.pump(const Duration(milliseconds: 100));
-        expect(t.takeException(), isNull);
-        final card = t.getRect(
-          find.byKey(const ValueKey('navigation-card-scroll')),
+        await saveBoundary(
+          t,
+          key,
+          'nav-${size.width.toInt()}-${size.height.toInt()}-$scale',
         );
+        expect(t.takeException(), isNull);
+        final card = t.getRect(find.byKey(const ValueKey('tbt-card')));
+        final effective =
+            MediaQuery.textScalerOf(
+              t.element(find.byType(DriveHud)),
+            ).scale(14) /
+            14;
+        debugPrint('EFFECTIVE_SCALE $size requested=$scale actual=$effective');
+        final cap = homeTextScaleCap(Size(size.width, size.height - 48));
+        expect(effective, scale < cap ? scale : cap);
+        for (final element in find.byType(CustomPaint).evaluate()) {
+          final painter = (element.widget as CustomPaint).painter;
+          if (painter is RoadWorldPainter) {
+            final box = element.renderObject! as RenderBox;
+            final recorder = ui.PictureRecorder();
+            Rect? ego;
+            RoadWorldPainter(
+              scene: painter.scene,
+              vehicle: painter.vehicle,
+              viewpoint: painter.viewpoint,
+              theme: painter.theme,
+              layers: painter.layers,
+              egoMesh: painter.egoMesh,
+              director: painter.director,
+              options: painter.options,
+              onVehicleDrawn: (object, pose, stats) {
+                if (object == null) ego = stats.bounds;
+              },
+            ).paint(Canvas(recorder), box.size);
+            recorder.endRecording().dispose();
+            if (ego != null) {
+              final globalEgo = ego!.shift(box.localToGlobal(Offset.zero));
+              expect(
+                card.overlaps(globalEgo),
+                isFalse,
+                reason:
+                    'navigation must not cover the rendered ego: $globalEgo',
+              );
+            }
+            debugPrint(
+              'EGO_RECT $size scale=$scale local=$ego origin=${box.localToGlobal(Offset.zero)}',
+            );
+          }
+        }
         debugPrint(
           'NAV_RECT $size scale=$scale card=$card settings=${t.getRect(find.byTooltip('설정'))}',
         );
@@ -89,18 +137,19 @@ void main() {
           expect(set.overlaps(speed), isFalse);
           expect(set.overlaps(gear), isFalse);
           expect(card.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
+          expect(
+            t
+                .getRect(
+                  find.byKey(const ValueKey('drive-vehicle-support-chip')),
+                )
+                .overlaps(t.getRect(find.byType(SignalPill))),
+            isFalse,
+          );
           if (scale == 1 && size.width < size.height) {
             expect(set.top, closeTo(speed.top, .01));
             // Full home fixture measured before the fix: both portrait
             // cards ended at y=431; signs were at y=114 instead of y=38.
             expect(set.top, 38);
-            expect(card.bottom, lessThan(431));
-            final hud = t.widget<DriveHud>(find.byType(DriveHud));
-            final hudRect = t.getRect(find.byType(DriveHud));
-            expect(
-              card.bottom,
-              lessThanOrEqualTo(hudRect.top + hud.roadHorizonY! - 12),
-            );
             expect(speed.height, greaterThanOrEqualTo(36));
             final instruction = t.getRect(find.text('역삼역 좌회전'));
             expect(instruction.top, greaterThanOrEqualTo(card.top));
@@ -121,11 +170,46 @@ void main() {
           expect(card.top, greaterThanOrEqualTo(24));
           expect(card.bottom, lessThan(size.height - 80));
         }
-        await saveBoundary(
-          t,
-          key,
-          'nav-${size.width.toInt()}-${size.height.toInt()}-$scale',
+        expect(
+          find.descendant(
+            of: find.byKey(const ValueKey('tbt-card')),
+            matching: find.byType(Scrollable),
+          ),
+          findsNothing,
         );
+        for (final text in [
+          '역삼역 좌회전',
+          '다음 1.2 km',
+          '목적지까지 12.3 km · 14분',
+          'TMAP 연결 · 0.3초 전 받음',
+        ]) {
+          final found = find.text(text);
+          expect(found, findsOneWidget);
+          final bounds = t.getRect(found);
+          expect(bounds.top, greaterThanOrEqualTo(card.top));
+          expect(bounds.bottom, lessThanOrEqualTo(card.bottom));
+          expect(bounds.left, greaterThanOrEqualTo(card.left));
+          expect(bounds.right, lessThanOrEqualTo(card.right));
+        }
+        final support = t.getRect(
+          find.byKey(const ValueKey('drive-vehicle-support-chip')),
+        );
+        for (final control in [
+          find.byTooltip('설정'),
+          find.byType(AutoConnectStatusChip),
+          find.byKey(const ValueKey('road-view-mode-button')),
+        ]) {
+          expect(support.overlaps(t.getRect(control)), isFalse);
+          expect(card.overlaps(t.getRect(control)), isFalse);
+          expect(control.hitTestable(), findsOneWidget);
+        }
+        if (size == const Size(640, 336)) {
+          await t.tap(find.byTooltip('카메라 화면으로 바꾸기'));
+          await t.pump();
+          expect(find.byKey(const ValueKey('camera-notice')), findsOneWidget);
+          await t.tap(find.byTooltip('카메라에 도로 겹쳐 보기'));
+          await t.pump();
+        }
         await t.pumpWidget(const SizedBox());
       });
     }

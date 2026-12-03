@@ -132,8 +132,7 @@ void main() {
     expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
     expect(find.text('300 m'), findsOneWidget);
     expect(find.text('역삼역 좌회전'), findsOneWidget);
-    expect(find.text('다음'), findsOneWidget);
-    expect(find.text('1.2 km'), findsOneWidget);
+    expect(find.text('다음 1.2 km'), findsOneWidget);
     expect(find.text('목적지까지 12.3 km · 14분'), findsOneWidget);
     expect(find.text('TMAP 연결 · 0.3초 전 받음'), findsOneWidget);
     expect(find.byIcon(Icons.turn_left_rounded), findsOneWidget);
@@ -223,9 +222,7 @@ void main() {
       final cards = [
         for (final key in const ['tbt-card', 'lane-change-card'])
           if (find.byKey(ValueKey(key)).evaluate().isNotEmpty)
-            tester.getRect(
-              find.byKey(const ValueKey('navigation-card-scroll')),
-            ),
+            tester.getRect(find.byKey(const ValueKey('tbt-card'))),
       ];
       expect(cards, isNotEmpty, reason: '$size');
       for (final rect in cards) {

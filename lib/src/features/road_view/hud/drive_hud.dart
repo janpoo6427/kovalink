@@ -120,9 +120,11 @@ class DriveHud extends StatelessWidget {
     this.roadHorizonY,
     this.onSupportPressed,
     this.bottomControlsReserved = false,
+    this.lowHeightRail = false,
     super.key,
   });
 
+  final bool lowHeightRail;
   final RoadScene scene;
   final bool compact;
   final double? roadHorizonY;
@@ -147,12 +149,25 @@ class DriveHud extends StatelessWidget {
           return _buildStack(
             HudLayout(
               box.biggest,
+              lowHeightRail: lowHeightRail,
               compact: compact,
               showNumbers: showNumbers,
               bottomInset: bottomInset,
               bottomControlsReserved: bottomControlsReserved,
               roadHorizonY: roadHorizonY,
               textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+              navigationSize: NavCards.measure(
+                context,
+                scene,
+                maxWidth: lowHeightRail
+                    ? box.maxWidth - 390
+                    : HudLayout.isShort(box.biggest) &&
+                          box.maxWidth >= 800 &&
+                          MediaQuery.textScalerOf(context).scale(14) / 14 >= 1.4
+                    ? box.maxWidth * .40
+                    : box.maxWidth - 2 * HudLayout.margin,
+                landscape: HudLayout.isShort(box.biggest),
+              ),
               // The same for every speed (a 3-digit box).
               speedRowRight: showNumbers
                   ? HudLayout.margin +
@@ -193,16 +208,35 @@ class DriveHud extends StatelessWidget {
         if (showNumbers)
           Positioned(
             left: HudLayout.margin,
-            top: HudLayout.speedTop,
+            top: layout.speedTopPosition,
             width: layout.speedAvailableWidth,
             child: SpeedCluster(
               scene: scene,
               unit: unit,
               compact: small,
               onSupportPressed: onSupportPressed,
-              statusWidth: layout.stackedLimit
-                  ? layout.speedAvailableWidth - 152
-                  : null,
+              statusWidth: null,
+              splitStatus: layout.reflow,
+              numberScaleCap: layout.reflow ? 1.0 : null,
+            ),
+          ),
+        if (showNumbers && layout.reflow)
+          Positioned(
+            left: HudLayout.margin,
+            top: layout.supportTop,
+            width: layout.supportWidth,
+            child: Builder(
+              builder: (context) => Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: SpeedCluster(
+                  scene: scene,
+                  unit: unit,
+                  compact: true,
+                  onSupportPressed: onSupportPressed,
+                  statusOnly: true,
+                )._status(context),
+              ),
             ),
           ),
         Positioned.fromRect(
@@ -211,7 +245,9 @@ class DriveHud extends StatelessWidget {
         ),
         if (showNumbers)
           Positioned(
-            right: HudLayout.margin,
+            right: layout.lowHeightRail
+                ? layout.size.width - 158
+                : HudLayout.margin,
             top: layout.limitTop,
             child: Row(
               key: const ValueKey('drive-speed-pair'),
@@ -223,21 +259,13 @@ class DriveHud extends StatelessWidget {
               ],
             ),
           ),
-        // Anchor the card above the road, not on the home action row.
-        // Short screens / large text scroll inside the available sky space;
-        // never shrink text or move the card back over the bottom controls.
+        // Measure the whole card at the user's text scale. Prefer the sky,
+        // but reserve real content height rather than a scrolling sliver.
         Positioned.fromRect(
           rect: layout.navigationArea,
           child: Align(
             alignment: Alignment.bottomRight,
-            child: _NavigationViewport(
-              child: NavCards(
-                scene: scene,
-                compact: small,
-                single: layout.short,
-                tight: layout.navigationArea.height < 100,
-              ),
-            ),
+            child: NavCards(scene: scene, compact: small, single: layout.short),
           ),
         ),
       ],
@@ -262,15 +290,19 @@ class HudLayout {
     this.speedRowRight = 0,
     this.roadHorizonY,
     this.textScale = 1,
+    this.navigationSize,
+    this.lowHeightRail = false,
   }) : short = isShort(size);
 
   /// Landscape phone shape (see [short]).
   static bool isShort(Size size) =>
       size.height < 520 && size.width > size.height;
 
+  final bool lowHeightRail;
   final Size size;
   final double? roadHorizonY;
   final double textScale;
+  final Size? navigationSize;
 
   /// Narrow road view (phones, small tablets in portrait).
   final bool compact;
@@ -325,32 +357,51 @@ class HudLayout {
 
   // At large text on a narrow phone, the speed/unit/gear row uses the
   // full width and the limit moves onto the status row, never over digits.
-  bool get stackedLimit =>
-      showNumbers && small && size.width < 520 && textScale >= 1.4;
-  double get speedAvailableWidth =>
-      size.width - 2 * margin - (stackedLimit || short || !small ? 0 : 152);
-  double get speedNumberBottom => speedTop + 64 * textScale;
-  double get limitTop => stackedLimit ? speedNumberBottom + 12 : speedTop;
+  // Reserve guidance independently from the vehicle scene. On narrow large
+  // text and short viewports, split the speed/status stack rather than adding
+  // another central row. No warning text or navigation text is discarded.
+  bool get reflow =>
+      showNumbers &&
+      ((small && size.width < 520 && textScale >= 1.4) ||
+          (short && (textScale >= 1.4 || size.width <= 680)));
+  bool get stackedLimit => false;
+  double get speedTopPosition => speedTop;
+  double get speedAvailableWidth => reflow
+      ? (short ? 180 : size.width - 2 * margin - 152)
+      : size.width - 2 * margin - (short || !small ? 0 : 152);
+  double get speedNumberBottom => speedTop + 64 * (reflow ? 1 : textScale);
+  double get limitTop => lowHeightRail ? 86 : speedTop;
+  double get supportTop => lowHeightRail ? 178 : 104;
+  double get supportWidth => lowHeightRail
+      ? 250
+      : short && reflow
+      ? 240
+      : size.width - 2 * margin;
   bool get shortStackedSignals =>
       short &&
       showNumbers &&
+      !reflow &&
       size.width - 176 - math.max(shortSpeedClear, speedRowRight + gap) <
           minSignalWidth;
-  double get signalTop => short
+  double get signalTop => reflow
+      ? (short ? 16 : 152)
+      : short
       ? (shortStackedSignals ? math.max(140, 64 * textScale + 24) : 16)
       : (compact && showNumbers
-            ? math.max(
-                146,
-                (stackedLimit ? speedNumberBottom : speedTop + 46 * textScale) +
-                    12 +
-                    (stackedLimit ? math.max(84, 69 + 28 * textScale) : 48) +
-                    gap,
-              )
+            ? math.max(146, speedTop + 46 * textScale + 72)
             : 16);
 
   /// The blinker row: same place and size with or without a traffic
   /// light.
   Rect get signalRow {
+    if (reflow && short) {
+      return Rect.fromLTWH(
+        210,
+        16,
+        math.min(204, size.width - 386),
+        SignalPill.height,
+      );
+    }
     final speedClear = speedRowRight + gap;
     final left = short && showNumbers && !shortStackedSignals
         ? math.max(shortSpeedClear, speedClear)
@@ -376,45 +427,53 @@ class HudLayout {
     return Rect.fromLTWH(x, signalTop, width, SignalPill.height);
   }
 
-  /// App-owned navigation, right aligned in the gap above the road.
-  /// A top-down view has no horizon; use a stable upper-middle boundary.
-  /// Ordinary portrait guidance stays in the sky: the viewport scrolls
-  /// rather than forcing a full card over the road. Large accessibility
-  /// text may need upper-road room, but never overlaps HUD or footer.
+  /// Full guidance takes precedence over keeping every pixel in the sky.
+  /// Its width and height are measured from the actual text and constraints.
   Rect get navigationArea {
-    final top = math.max(
-      signalRow.bottom + gap,
-      showNumbers
-          ? math.max(
-                  speedTop + 64 + 5 + 18 * textScale,
-                  limitTop + 69 + 28 * textScale,
-                ) +
-                gap
-          : margin,
-    );
-    final left = math.max(margin, size.width - margin - NavCards.width);
-    // The scene-mode button is inside this viewport even when the shell
-    // owns the footer. Reserve its vertical strip only if the card crosses
-    // its horizontal bounds (narrow portrait / landscape).
+    final top = lowHeightRail
+        ? 76.0
+        : reflow
+        ? (short ? 104.0 : signalRow.bottom + gap)
+        : math.max(
+            (shortStackedSignals &&
+                    navigationSize != null &&
+                    size.width - margin - navigationSize!.width >=
+                        signalRow.right + gap
+                ? margin
+                : signalRow.bottom + gap),
+            showNumbers
+                ? math.max(
+                        speedTop + 64 + 5 + 18 * textScale,
+                        limitTop + 69 + math.min(20, 14 * textScale),
+                      ) +
+                      gap
+                : margin,
+          );
+    final width =
+        navigationSize?.width ??
+        math.min(
+          size.width - 2 * margin,
+          short ? 440.0 : NavCards.width * textScale,
+        );
+    final left = size.width - margin - width;
     final modeLeft = bottomControlsReserved && short
         ? size.width * .34
         : margin;
     final crossesMode = left < modeLeft + 48 && size.width - margin > modeLeft;
-    final clearance = crossesMode ? buttonsClear : bottomClearance;
-    final floor = size.height - bottomInset - clearance;
-    final horizon = roadHorizonY ?? size.height * .44;
-    final skyBottom = horizon - gap - 20;
-    // Do not reserve a whole card below the HUD: on a short portrait that
-    // pushes the card over the road even when its content can scroll.
-    // Keep a maneuver row available if large text / landscape leaves no sky.
-    final minimumHeight = textScale >= 1.4 || short ? 152 * textScale : 44.0;
-    final bottom = math.min(floor, math.max(top + minimumHeight, skyBottom));
-    return Rect.fromLTRB(
-      math.max(margin, size.width - margin - NavCards.width),
-      math.min(top, bottom),
-      size.width - margin,
-      bottom,
-    );
+    final floor =
+        size.height -
+        bottomInset -
+        (crossesMode ? buttonsClear : bottomClearance);
+    final height =
+        navigationSize?.height ??
+        math.min(160 * textScale, math.max(0, floor - top));
+    final skyBottom = (roadHorizonY ?? size.height * .44) - gap - 20;
+    final bottom = reflow
+        ? top + height
+        : math.min(floor, math.max(top + height, skyBottom));
+    // In an extremely small viewport the content stays readable. Do not clip
+    // or silently scale it: tests/captures expose any unavoidable overlap.
+    return Rect.fromLTWH(left, math.max(top, bottom - height), width, height);
   }
 
   /// Right middle of the screen: navigation apps (T map and the like)
@@ -431,6 +490,14 @@ class HudLayout {
   /// calibration): clear of the speed, the signal row, the limit sign, the
   /// bottom buttons and [navOverlayZone], plus where in it the notice sits.
   NoticeArea get noticeArea {
+    if (lowHeightRail) {
+      // Camera/calibration notices have their own central strip, between
+      // left signs/actions and right guidance, below the relocated mode key.
+      return (
+        area: Rect.fromLTRB(270, 84, size.width - 278, size.height - 8),
+        alignment: Alignment.center,
+      );
+    }
     // The scene/camera mode toggle remains inside the scene even when the
     // shell reserves connection/settings outside it. Camera notices must
     // clear that toggle; navigation on the right can use the reclaimed space.
@@ -482,10 +549,16 @@ class SpeedCluster extends StatelessWidget {
     required this.compact,
     this.onSupportPressed,
     this.statusWidth,
+    this.splitStatus = false,
+    this.statusOnly = false,
+    this.numberScaleCap,
     super.key,
   });
 
   final double? statusWidth;
+  final bool splitStatus;
+  final bool statusOnly;
+  final double? numberScaleCap;
   final RoadScene scene;
   final SpeedUnit unit;
   final bool compact;
@@ -596,6 +669,13 @@ class SpeedCluster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final speed = unit.roundedFromMps(scene.speedMps);
+    if (statusOnly) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: _status(context),
+      );
+    }
     return Semantics(
       label:
           '${scene.telemetryFresh ? '현재 속도 $speed ${unit.label}' : '주행 정보 수신 지연, 속도 확인 불가'}, 기어 ${switch (scene.gear) {
@@ -608,137 +688,152 @@ class SpeedCluster extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          LayoutBuilder(
-            builder: (context, constraints) => FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: compact && constraints.maxWidth < 170
-                  ? _narrowNumberRow(context, speed)
-                  : Row(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        // Right-aligned like a speedometer: the ones digit stays put
-                        // and the number keeps hugging its unit, as before.
-                        SizedBox(
-                          key: const ValueKey('speed-number'),
-                          width: numberWidth(context, compact: compact),
-                          child: Text(
-                            scene.telemetryFresh ? '$speed' : '—',
-                            textAlign: TextAlign.right,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.visible,
-                            style: scene.telemetryFresh
-                                ? numberStyle(compact: compact)
-                                : numberStyle(compact: compact).copyWith(
-                                    color: HudColors.unit,
-                                    shadows: const [],
-                                    fontWeight: FontWeight.w400,
-                                  ),
-                          ),
-                        ),
-                        const SizedBox(width: unitGap),
-                        Padding(
-                          padding: const EdgeInsets.only(bottom: 6),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(unit.label, style: unitStyle),
-                              const SizedBox(height: 5),
-                              GearRow(gear: scene.gear),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
+          MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: numberScaleCap == null
+                  ? MediaQuery.textScalerOf(context)
+                  : MediaQuery.textScalerOf(
+                      context,
+                    ).clamp(maxScaleFactor: numberScaleCap!),
             ),
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            width: statusWidth,
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                Semantics(
-                  button: onSupportPressed != null,
-                  label: '차량 지원 기능 보기',
-                  child: GestureDetector(
-                    key: const ValueKey('drive-vehicle-support-chip'),
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onSupportPressed,
-                    child: ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
-                      child: Center(
-                        widthFactor: 1,
-                        heightFactor: 1,
-                        child: _Pill(
-                          key: const ValueKey('drive-support-visual'),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 4,
-                          ),
-                          tint: scene.engaged
-                              ? HudColors.engagedTint
-                              : HudColors.glass,
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(
-                                Icons.adjust_rounded,
-                                size: 17,
-                                color: scene.engaged
-                                    ? HudColors.engaged
-                                    : HudColors.muted,
+            child: Builder(
+              builder: (context) => LayoutBuilder(
+                builder: (context, constraints) => FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: compact && constraints.maxWidth < 170
+                      ? _narrowNumberRow(context, speed)
+                      : Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            // Right-aligned like a speedometer: the ones digit stays put
+                            // and the number keeps hugging its unit, as before.
+                            SizedBox(
+                              key: const ValueKey('speed-number'),
+                              width: numberWidth(context, compact: compact),
+                              child: Text(
+                                scene.telemetryFresh ? '$speed' : '—',
+                                textAlign: TextAlign.right,
+                                maxLines: 1,
+                                softWrap: false,
+                                overflow: TextOverflow.visible,
+                                style: scene.telemetryFresh
+                                    ? numberStyle(compact: compact)
+                                    : numberStyle(compact: compact).copyWith(
+                                        color: HudColors.unit,
+                                        shadows: const [],
+                                        fontWeight: FontWeight.w400,
+                                      ),
                               ),
-                              const SizedBox(width: 7),
-                              Flexible(
-                                child: Text(
-                                  !scene.telemetryFresh
-                                      ? '주행 정보 수신 지연'
-                                      : !scene.engagementKnown
-                                      ? '조향 상태 확인 중'
-                                      : scene.engaged
-                                      ? '조향 보조 작동 중'
-                                      : scene.preparing
-                                      ? '콤마 준비 중'
-                                      : '조향 보조 대기',
-                                  style: TextStyle(
-                                    fontSize: 13,
-                                    fontWeight: FontWeight.w600,
-                                    color: scene.engaged
-                                        ? const Color(0xFF137A50)
-                                        : HudColors.ink,
-                                  ),
-                                ),
+                            ),
+                            const SizedBox(width: unitGap),
+                            Padding(
+                              padding: const EdgeInsets.only(bottom: 6),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(unit.label, style: unitStyle),
+                                  const SizedBox(height: 5),
+                                  GearRow(gear: scene.gear),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                          ],
                         ),
-                      ),
-                    ),
-                  ),
                 ),
-              ],
-            ),
-          ),
-          if (scene.telemetryFresh && !scene.objectsReported) ...[
-            const SizedBox(height: 8),
-            SizedBox(
-              width: statusWidth,
-              child: const Text(
-                '주변 차량 정보 확인 중',
-                key: ValueKey('objects-unavailable'),
-                style: TextStyle(fontSize: 12, color: HudColors.unit),
               ),
             ),
-          ],
+          ),
+          if (!splitStatus) ..._status(context),
         ],
       ),
     );
   }
+
+  List<Widget> _status(BuildContext context) => [
+    if (!statusOnly) const SizedBox(height: 12),
+    SizedBox(
+      width: statusWidth,
+      child: Wrap(
+        spacing: 8,
+        runSpacing: 4,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        children: [
+          Semantics(
+            button: onSupportPressed != null,
+            label: '차량 지원 기능 보기',
+            child: GestureDetector(
+              key: const ValueKey('drive-vehicle-support-chip'),
+              behavior: HitTestBehavior.opaque,
+              onTap: onSupportPressed,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 48),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: _Pill(
+                    key: const ValueKey('drive-support-visual'),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 4,
+                    ),
+                    tint: scene.engaged
+                        ? HudColors.engagedTint
+                        : HudColors.glass,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.adjust_rounded,
+                          size: 17,
+                          color: scene.engaged
+                              ? HudColors.engaged
+                              : HudColors.muted,
+                        ),
+                        const SizedBox(width: 7),
+                        Flexible(
+                          child: Text(
+                            !scene.telemetryFresh
+                                ? '주행 정보 수신 지연'
+                                : !scene.engagementKnown
+                                ? '조향 상태 확인 중'
+                                : scene.engaged
+                                ? '조향 보조 작동 중'
+                                : scene.preparing
+                                ? '콤마 준비 중'
+                                : '조향 보조 대기',
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: scene.engaged
+                                  ? const Color(0xFF137A50)
+                                  : HudColors.ink,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+    if (scene.telemetryFresh && !scene.objectsReported) ...[
+      const SizedBox(height: 8),
+      SizedBox(
+        width: statusWidth,
+        child: const Text(
+          '주변 차량 정보 확인 중',
+          key: ValueKey('objects-unavailable'),
+          style: TextStyle(fontSize: 12, color: HudColors.unit),
+        ),
+      ),
+    ],
+  ];
 }
 
 /// P R N D on a dark capsule, the current gear white and larger, so it
@@ -1010,6 +1105,77 @@ class TrafficLightGlyph extends StatelessWidget {
   }
 }
 
+abstract final class SpeedSignTypography {
+  static const number = TextStyle(
+    fontSize: 24,
+    fontWeight: FontWeight.w800,
+    color: HudColors.ink,
+    height: 1.1,
+    fontFeatures: [FontFeature.tabularFigures()],
+  );
+  static const label = TextStyle(
+    fontSize: 11,
+    fontWeight: FontWeight.w700,
+    color: HudColors.ink,
+    height: 1.2,
+  );
+}
+
+class _SpeedSignNumber extends StatelessWidget {
+  const _SpeedSignNumber(this.value);
+  final String value;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 46,
+    height: 42,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: HudText.widest(context, SpeedSignTypography.number, const [
+          '000',
+          '111',
+          '222',
+          '333',
+          '444',
+          '555',
+          '666',
+          '777',
+          '888',
+          '999',
+        ]),
+        child: Text(
+          value,
+          textAlign: TextAlign.center,
+          style: SpeedSignTypography.number,
+        ),
+      ),
+    ),
+  );
+}
+
+class _SpeedSignLabel extends StatelessWidget {
+  const _SpeedSignLabel(this.value);
+  final String value;
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 64,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: SizedBox(
+        width: HudText.widest(context, SpeedSignTypography.label, const [
+          '제한속도',
+        ]),
+        child: Text(
+          value,
+          textAlign: TextAlign.center,
+          maxLines: 1,
+          style: SpeedSignTypography.label,
+        ),
+      ),
+    ),
+  );
+}
+
 /// Same 64px column and label baseline as the adjacent speed limit.
 class SetSpeedSign extends StatelessWidget {
   const SetSpeedSign({required this.scene, required this.unit, super.key});
@@ -1031,30 +1197,14 @@ class SetSpeedSign extends StatelessWidget {
             color: const Color(0xF2FFFFFF),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              scene.telemetryFresh && scene.setSpeedMps > 0
-                  ? '${unit.roundedFromMps(scene.setSpeedMps)}'
-                  : '—',
-              style: const TextStyle(
-                fontSize: 24,
-                fontWeight: FontWeight.w800,
-                color: HudColors.ink,
-              ),
-            ),
+          child: _SpeedSignNumber(
+            scene.telemetryFresh && scene.setSpeedMps > 0
+                ? '${unit.roundedFromMps(scene.setSpeedMps)}'
+                : '—',
           ),
         ),
         const SizedBox(height: 5),
-        const Text(
-          '설정',
-          textAlign: TextAlign.center,
-          style: TextStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w700,
-            color: HudColors.ink,
-          ),
-        ),
+        const _SpeedSignLabel('설정'),
       ],
     ),
   );
@@ -1082,36 +1232,10 @@ class SpeedLimitSign extends StatelessWidget {
               shape: BoxShape.circle,
               border: Border.all(color: const Color(0xFFE0313A), width: 6.5),
             ),
-            child: SizedBox(
-              width: 38,
-              height: 42,
-              child: FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value?.toString() ?? '–',
-                  style: const TextStyle(
-                    color: Color(0xFF15181C),
-                    fontSize: 22,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-              ),
-            ),
+            child: _SpeedSignNumber(value?.toString() ?? '–'),
           ),
           const SizedBox(height: 5),
-          const SizedBox(
-            width: 64,
-            child: Text(
-              '제한속도',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                color: HudColors.muted,
-                height: 1.2,
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
+          const _SpeedSignLabel('제한속도'),
         ],
       ),
     );
@@ -1139,36 +1263,5 @@ class _Pill extends StatelessWidget {
       borderRadius: BorderRadius.circular(radius),
     ),
     child: Padding(padding: padding, child: child),
-  );
-}
-
-/// Makes overflow discoverable without reducing the user-selected text size.
-class _NavigationViewport extends StatefulWidget {
-  const _NavigationViewport({required this.child});
-  final Widget child;
-  @override
-  State<_NavigationViewport> createState() => _NavigationViewportState();
-}
-
-class _NavigationViewportState extends State<_NavigationViewport> {
-  final _scroll = ScrollController();
-  @override
-  void dispose() {
-    _scroll.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => RawScrollbar(
-    controller: _scroll,
-    thumbColor: HudColors.unit,
-    thickness: 4,
-    radius: const Radius.circular(2),
-    thumbVisibility: true,
-    child: SingleChildScrollView(
-      key: const ValueKey("navigation-card-scroll"),
-      controller: _scroll,
-      child: widget.child,
-    ),
   );
 }

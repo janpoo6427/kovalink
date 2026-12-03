@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
@@ -10,18 +11,36 @@ class NavCards extends StatefulWidget {
     required this.scene,
     required this.compact,
     this.single = false,
-    this.tight = false,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
-  final bool tight;
 
   /// Retained for callers; only the turn-by-turn card is shown.
   final bool single;
 
   static const width = 260.0;
+
+  /// Use the same layout and text measurement for placement and painting.
+  /// Wide/short screens put guidance and route details side by side.
+  static Size measure(
+    BuildContext context,
+    RoadScene scene, {
+    required double maxWidth,
+    required bool landscape,
+  }) {
+    if (!showsTbt(scene)) return Size(math.min(width, maxWidth), 0);
+    final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+    final cardWidth = math.min(
+      maxWidth,
+      landscape ? math.max(360.0, 250 * scale) : width * scale,
+    );
+    return Size(
+      cardWidth,
+      _GuidanceLayout(context, scene.tbt!, scene.navigation!, cardWidth).height,
+    );
+  }
 
   /// The turn-by-turn card is shown (a v2 app with a guide point).
   static bool showsTbt(RoadScene scene) =>
@@ -84,13 +103,15 @@ class _NavCardsState extends State<NavCards> {
           : const SizedBox.shrink();
     }
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: NavCards.width),
-      child: TbtCard(
-        tbt: tbt,
-        link: scene.navigation!,
-        compact: compact,
-        tight: widget.tight,
+      constraints: BoxConstraints(
+        maxWidth: NavCards.measure(
+          context,
+          scene,
+          maxWidth: MediaQuery.sizeOf(context).width - 36,
+          landscape: HudLayout.isShort(MediaQuery.sizeOf(context)),
+        ).width,
       ),
+      child: TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
     );
   }
 }
@@ -111,113 +132,257 @@ class TbtCard extends StatelessWidget {
     required this.tbt,
     required this.link,
     this.compact = false,
-    this.tight = false,
     super.key,
   });
 
   final TbtInstruction tbt;
   final NavigationLink link;
   final bool compact;
-  final bool tight;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final layout = _GuidanceLayout(context, tbt, link, box.maxWidth);
+      return _Card(
+        key: const ValueKey('tbt-card'),
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: SizedBox(
+          height: layout.height - 4,
+          child: layout.ribbon
+              ? layout.ribbonContent()
+              : layout.wide
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(flex: 9, child: layout.primary()),
+                        const SizedBox(width: 16),
+                        Expanded(flex: 11, child: layout.details()),
+                      ],
+                    ),
+                    SizedBox(height: layout.spacing),
+                    layout.line(layout.status, layout.statusStyle),
+                  ],
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    layout.primary(),
+                    SizedBox(height: layout.spacing),
+                    layout.details(),
+                    SizedBox(height: layout.spacing),
+                    layout.line(layout.status, layout.statusStyle),
+                  ],
+                ),
+        ),
+      );
+    },
+  );
+}
+
+/// Wrap all supplied guidance without ellipsis, clipping, scrolling or a
+/// FittedBox. Measured heights include the actual accessibility text scaler.
+class _GuidanceLayout {
+  _GuidanceLayout(this.context, this.tbt, this.link, this.width);
+  final BuildContext context;
+  final TbtInstruction tbt;
+  final NavigationLink link;
+  final double width;
+  TextStyle get distanceStyle => TextStyle(
+    fontSize: dense ? 16 : 24,
+    height: dense ? 1.0 : 1.15,
+    fontWeight: FontWeight.w900,
+    color: HudColors.ink,
+  );
+  TextStyle get instructionStyle => TextStyle(
+    fontSize: dense ? 12 : 16,
+    height: dense ? 1.0 : 1.2,
+    fontWeight: FontWeight.w700,
+    color: HudColors.ink,
+  );
+  TextStyle get detailStyle => TextStyle(
+    fontSize: dense ? 10 : 13,
+    height: dense ? 1.0 : 1.2,
+    fontWeight: FontWeight.w500,
+    color: HudColors.ink,
+  );
+  TextStyle get statusStyle => TextStyle(
+    fontSize: dense ? 9 : 12,
+    height: dense ? 1.0 : 1.2,
+    fontWeight: FontWeight.w500,
+    color: HudColors.unit,
+  );
+  // On constrained layouts keep rendered sizes at least 24/18/15/13.5 px
+  // at 1.5x, and 32/24/20/18 px at 2x. Do not scale the entire card.
+  bool get dense => scale >= 1.4;
+  bool get ribbon => wide && scale >= 1.4;
+  double get scale => MediaQuery.textScalerOf(context).scale(14) / 14;
+  bool get wide => width >= 350 && width >= 240 * scale;
+  double get innerWidth => width - 20;
+  double get columnWidth => wide ? (innerWidth - 16) * .45 : innerWidth;
+  double get detailWidth => wide ? (innerWidth - 16) * .55 : innerWidth;
+  String get instruction {
     final text = tbt.mainText ?? tbt.roadName;
-    final next = tbt.nextManeuver;
-    final remaining = tbt.remainingDistanceMeters;
-    return _Card(
-      key: const ValueKey('tbt-card'),
-      padding: tight
-          ? const EdgeInsets.symmetric(horizontal: 14, vertical: 4)
-          : null,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
+    return text != null && text.isNotEmpty ? text : '—';
+  }
+
+  String get nextDistance =>
+      tbt.nextManeuver == null || tbt.nextDistanceMeters == null
+      ? '다음 —'
+      : '다음 ${formatDistance(tbt.nextDistanceMeters!)}';
+  String get destination => tbt.remainingDistanceMeters == null
+      ? '목적지까지 —'
+      : '목적지까지 ${formatDistance(tbt.remainingDistanceMeters!)}'
+            '${tbt.remainingSeconds != null ? ' · ${formatDuration(tbt.remainingSeconds!)}' : ''}';
+  String get status => navigationLinkText(link);
+  bool get hasNext =>
+      tbt.nextManeuver != null && tbt.nextDistanceMeters != null;
+  double textHeight(String text, TextStyle style, double available) {
+    var effective = DefaultTextStyle.of(context).style.merge(style);
+    if (MediaQuery.boldTextOf(context)) {
+      effective = effective.copyWith(fontWeight: FontWeight.bold);
+    }
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: effective),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout(maxWidth: available);
+    final height = painter.height;
+    painter.dispose();
+    return height;
+  }
+
+  double get ribbonMainHeight => math.max(
+    28,
+    math.max(
+      textHeight(formatDistance(tbt.distanceMeters), distanceStyle, 125),
+      textHeight(instruction, instructionStyle, innerWidth - 169),
+    ),
+  );
+  double get ribbonDetailHeight => math.max(
+    18,
+    math.max(
+      textHeight(nextDistance, detailStyle, 130),
+      textHeight(destination, detailStyle, innerWidth - 162),
+    ),
+  );
+  double get ribbonHeight =>
+      (4 +
+              ribbonMainHeight +
+              spacing +
+              ribbonDetailHeight +
+              spacing +
+              textHeight(status, statusStyle, innerWidth))
+          .ceilToDouble();
+  Widget ribbonContent() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (tight)
-            Row(
-              children: [
-                Icon(
-                  maneuverIcon(tbt.maneuver),
-                  size: 24,
-                  color: HudColors.blue,
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  formatDistance(tbt.distanceMeters),
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w900,
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Expanded(
-                  child: Text(
-                    text != null && text.isNotEmpty ? text : '—',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            )
-          else ...[
-            Row(
-              children: [
-                Icon(
-                  maneuverIcon(tbt.maneuver),
-                  size: compact ? 30 : 36,
-                  color: HudColors.blue,
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    formatDistance(tbt.distanceMeters),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 24,
-                      fontWeight: FontWeight.w900,
-                      color: HudColors.ink,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 4),
-            _Line(text != null && text.isNotEmpty ? text : '—', bold: true),
-          ],
-          // Keep the next section below the short viewport rather than
-          // painting a half-line directly under the primary maneuver.
-          if (tight) const SizedBox(height: 20),
-          if (next == null || tbt.nextDistanceMeters == null)
-            const _Line('다음 —'),
-          if (next != null && tbt.nextDistanceMeters != null)
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                const _Line('다음'),
-                const SizedBox(width: 4),
-                Icon(maneuverIcon(next), size: 16, color: HudColors.unit),
-                const SizedBox(width: 4),
-                _Line(formatDistance(tbt.nextDistanceMeters!)),
-              ],
-            ),
-          if (remaining == null) const _Line('목적지까지 —'),
-          if (remaining != null)
-            _Line(
-              '목적지까지 ${formatDistance(remaining)}'
-              '${tbt.remainingSeconds != null ? ' · ${formatDuration(tbt.remainingSeconds!)}' : ''}',
-            ),
-          const SizedBox(height: 6),
-          _Line(navigationLinkText(link), muted: true),
+          Icon(maneuverIcon(tbt.maneuver), size: 28, color: HudColors.blue),
+          const SizedBox(width: 8),
+          SizedBox(
+            width: 125,
+            child: line(formatDistance(tbt.distanceMeters), distanceStyle),
+          ),
+          const SizedBox(width: 8),
+          Expanded(child: line(instruction, instructionStyle)),
         ],
       ),
-    );
-  }
+      SizedBox(height: spacing),
+      Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (hasNext)
+            Icon(
+              maneuverIcon(tbt.nextManeuver!),
+              size: 18,
+              color: HudColors.blue,
+            )
+          else
+            const SizedBox(width: 18),
+          const SizedBox(width: 6),
+          SizedBox(width: 130, child: line(nextDistance, detailStyle)),
+          const SizedBox(width: 8),
+          Expanded(child: line(destination, detailStyle)),
+        ],
+      ),
+      SizedBox(height: spacing),
+      line(status, statusStyle),
+    ],
+  );
+
+  double get primaryHeight =>
+      math.max(
+        28,
+        textHeight(
+          formatDistance(tbt.distanceMeters),
+          distanceStyle,
+          columnWidth - 36,
+        ),
+      ) +
+      spacing +
+      textHeight(instruction, instructionStyle, columnWidth);
+  double get spacing => dense ? 2 : 4;
+  double get detailsHeight =>
+      math.max(
+        hasNext ? 18 : 0,
+        textHeight(nextDistance, detailStyle, detailWidth - (hasNext ? 24 : 0)),
+      ) +
+      spacing +
+      textHeight(destination, detailStyle, detailWidth);
+  double get height => ribbon
+      ? ribbonHeight
+      : (4 +
+                (wide
+                    ? math.max(primaryHeight, detailsHeight)
+                    : primaryHeight + spacing + detailsHeight) +
+                spacing +
+                textHeight(status, statusStyle, innerWidth))
+            .ceilToDouble();
+  Widget line(String text, TextStyle style) =>
+      Text(text, style: style, softWrap: true);
+  Widget primary() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        children: [
+          Icon(maneuverIcon(tbt.maneuver), size: 28, color: HudColors.blue),
+          const SizedBox(width: 8),
+          Expanded(
+            child: line(formatDistance(tbt.distanceMeters), distanceStyle),
+          ),
+        ],
+      ),
+      SizedBox(height: spacing),
+      line(instruction, instructionStyle),
+    ],
+  );
+  Widget details() => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Row(
+        children: [
+          if (hasNext) ...[
+            Icon(
+              maneuverIcon(tbt.nextManeuver!),
+              size: 18,
+              color: HudColors.unit,
+            ),
+            const SizedBox(width: 6),
+          ],
+          Expanded(child: line(nextDistance, detailStyle)),
+        ],
+      ),
+      SizedBox(height: spacing),
+      line(destination, detailStyle),
+    ],
+  );
 }
 
 /// `TMAP 연결 · 0.3초 전 받음`, plus route state.
@@ -261,10 +426,9 @@ String laneChangeStateText(AutoLaneChangeStatus status) {
 }
 
 class _Line extends StatelessWidget {
-  const _Line(this.text, {this.bold = false, this.muted = false});
+  const _Line(this.text, {this.muted = false});
 
   final String text;
-  final bool bold;
   final bool muted;
 
   @override
@@ -272,8 +436,8 @@ class _Line extends StatelessWidget {
     text,
     softWrap: true,
     style: TextStyle(
-      fontSize: bold ? 16 : (muted ? 12 : 13),
-      fontWeight: bold ? FontWeight.w700 : FontWeight.w500,
+      fontSize: muted ? 12 : 13,
+      fontWeight: FontWeight.w500,
       color: muted ? HudColors.unit : HudColors.ink,
     ),
   );

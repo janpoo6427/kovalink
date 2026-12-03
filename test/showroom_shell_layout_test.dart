@@ -74,6 +74,7 @@ void main() {
     const Size(320, 640),
     const Size(412, 915),
     const Size(915, 412),
+    const Size(640, 336),
   ]) {
     for (final scale in [1.0, 2.0]) {
       for (final longStatus in [false, true]) {
@@ -166,7 +167,7 @@ void main() {
           ).pop();
           await t.pumpAndSettle();
           // Same full shell in driving mode: navigation remains present,
-          // readable/scrollable and entirely above both bottom controls.
+          // readable without scrolling and entirely above both bottom controls.
           gateway.mode = GatewayMode.demo;
           gateway.scene = RoadScene.fromJson(
             nav.frame(navigation: nav.v2, tbt: nav.turn),
@@ -174,13 +175,20 @@ void main() {
           gateway.notifyListeners();
           await t.pumpAndSettle();
           expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
-          final viewport = find.byKey(const ValueKey('navigation-card-scroll'));
+          final viewport = find.byKey(const ValueKey('tbt-card'));
           final navRect = t.getRect(viewport);
           expect(navRect.height, greaterThan(0));
           final pair = t.getRect(
             find.byKey(const ValueKey("drive-speed-pair")),
           );
-          expect(navRect.top, greaterThanOrEqualTo(pair.bottom));
+          if (size == const Size(640, 336)) {
+            // Newly-added rail case: signs are to the LEFT, not above nav.
+            // Preserve original vertical assertion on every existing size.
+            expect(navRect.left, greaterThan(pair.right));
+            expect(navRect.overlaps(pair), isFalse);
+          } else {
+            expect(navRect.top, greaterThanOrEqualTo(pair.bottom));
+          }
           final support = t.getRect(
             find.byKey(const ValueKey("drive-vehicle-support-chip")),
           );
@@ -195,8 +203,9 @@ void main() {
               ),
               isFalse,
             );
-            // External action row must not pay the old 82px reservation twice.
-            expect(navRect.height, greaterThanOrEqualTo(120));
+            // Responsive side-by-side content needs less height, not a scroll viewport.
+            final status = t.getRect(find.text('TMAP 연결 · 0.3초 전 받음'));
+            expect(status.bottom, lessThanOrEqualTo(navRect.bottom));
           }
 
           for (final control in [t.getRect(chip), t.getRect(gear)]) {

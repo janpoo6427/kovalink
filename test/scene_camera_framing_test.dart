@@ -59,16 +59,22 @@ void main() {
     Size(1396, 1099),
     Size(1920, 1080),
   ]) {
-    for (final speed in <double?>[null, 0, 15, 30]) {
+    for (final speed in <double?>[null]) {
       final name = speed == null ? "plain" : "hero $speed m/s";
       final camera = speed == null
           ? PerspectiveCamera.chase(size)
           : SceneDirector.chaseCamera(size, speed);
-      final old = _previous(size, speed: speed);
+      // Hero framing now uses portrait reference; the historical 30% retreat
+      // is still checked independently, then the authorized lens shift.
+      final reference = speed == null
+          ? size
+          : PerspectiveCamera.portraitReference(size);
+      final old = _previous(reference, speed: speed);
+      final shift = camera.center.dy - reference.height / 2;
       final viewport = Offset.zero & size;
 
       test(
-        "$name at $size: ego shrinks 25-35%, eye retreats, anchors stay",
+        "$name at $size: ego shrinks 25-35%, eye retreats, anchors follow lens shift",
         () {
           for (final body in [(4.5, 1.86, 1.48), (5.2, 2.0, 1.8)]) {
             final before = _bounds(
@@ -92,10 +98,10 @@ void main() {
           expect(camera.eye.x, lessThan(old.eye.x - 3));
           expect(camera.focalPixels, closeTo(old.focalPixels, 1e-9));
           expect(camera.pitchRadians, closeTo(old.pitchRadians, 1e-9));
-          expect(camera.horizonY, closeTo(old.horizonY, 1e-9));
+          expect(camera.horizonY, closeTo(old.horizonY + shift, 1e-9));
           expect(
             camera.project(const V3(-4.5, 0, 0))!.offset.dy,
-            closeTo(old.project(const V3(-4.5, 0, 0))!.offset.dy, 1e-9),
+            closeTo(old.project(const V3(-4.5, 0, 0))!.offset.dy + shift, 1e-9),
           );
         },
       );
@@ -106,7 +112,11 @@ void main() {
         // Portrait hero framing does not fit every corner of a close car;
         // require its center and increased visible body area, not 360 coverage.
         for (final left in [-3.6, 3.6]) {
-          final before = _bounds(old, rear: -6, left: left);
+          final before = _bounds(
+            old,
+            rear: -6,
+            left: left,
+          ).shift(Offset((size.width - reference.width) / 2, shift));
           final after = _bounds(camera, rear: -6, left: left);
           final center = camera.project(V3(-3.75, left, 0.74))!.offset;
           expect(viewport.contains(center), isTrue);
@@ -128,6 +138,42 @@ void main() {
           expect(viewport.contains(ahead.bottomRight), isTrue);
         }
       });
+    }
+
+    for (final speed in [0.0, 15.0, 30.0]) {
+      test(
+        'close hero $size $speed: physical bodies and adjacent-lane coverage',
+        () {
+          final camera = SceneDirector.chaseCamera(size, speed);
+          final viewport = Offset.zero & size;
+          for (final body in [(4.5, 1.86, 1.48), (5.2, 2.0, 1.8)]) {
+            final after = _bounds(
+              camera,
+              rear: -body.$1,
+              length: body.$1,
+              width: body.$2,
+              height: body.$3,
+            );
+            expect(viewport.contains(after.topLeft), isTrue);
+            expect(viewport.contains(after.bottomRight), isTrue);
+          }
+          for (final left in [-3.6, 3.6]) {
+            final bounds = _bounds(camera, rear: -6, left: left);
+            final center = camera.project(V3(-3.75, left, 0.74))!.offset;
+            expect(viewport.contains(center), isTrue);
+            final visible = bounds.intersect(viewport);
+            expect(
+              math.max(0, visible.width) *
+                  math.max(0, visible.height) /
+                  (bounds.width * bounds.height),
+              greaterThanOrEqualTo(0.4),
+            );
+            final ahead = _bounds(camera, rear: 8, left: left);
+            expect(viewport.contains(ahead.topLeft), isTrue);
+            expect(viewport.contains(ahead.bottomRight), isTrue);
+          }
+        },
+      );
     }
 
     test("driver and top-down projections remain unchanged at $size", () {

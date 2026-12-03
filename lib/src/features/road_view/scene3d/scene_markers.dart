@@ -229,7 +229,15 @@ class SceneMarkersPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     canvas.save();
-    applyRoll(canvas, size, frame.rollRadians, cover: false);
+    applyRoll(
+      canvas,
+      size,
+      frame.rollRadians,
+      cover: false,
+      center: frame.camera is PerspectiveCamera
+          ? (frame.camera as PerspectiveCamera).center
+          : null,
+    );
     SceneMarkers.paintBlindSpots(
       canvas,
       frame.camera,
@@ -260,9 +268,16 @@ class SceneMarkersPainter extends CustomPainter {
 /// horizon turns the opposite way, as with a real banking camera). With
 /// [cover], zooms slightly so a rotated software frame still fills the
 /// corners; GPU overlays use `cover: false` to match the 3D camera roll.
-void applyRoll(Canvas canvas, Size size, double roll, {bool cover = true}) {
+void applyRoll(
+  Canvas canvas,
+  Size size,
+  double roll, {
+  bool cover = true,
+  Offset? center,
+}) {
   if (roll == 0) return;
-  canvas.translate(size.width / 2, size.height / 2);
+  final pivot = center ?? Offset(size.width / 2, size.height / 2);
+  canvas.translate(pivot.dx, pivot.dy);
   canvas.rotate(roll);
   if (cover) {
     final k =
@@ -273,7 +288,7 @@ void applyRoll(Canvas canvas, Size size, double roll, {bool cover = true}) {
             0.5;
     canvas.scale(k);
   }
-  canvas.translate(-size.width / 2, -size.height / 2);
+  canvas.translate(-pivot.dx, -pivot.dy);
 }
 
 /// Falling rain: slanted streaks at three depths plus a faint mist, driven

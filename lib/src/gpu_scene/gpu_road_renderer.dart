@@ -1165,12 +1165,18 @@ class GpuRoadRenderer {
     final camera = input.director.camera;
     final aspect = input.width / input.height;
     if (camera is PerspectiveCamera) {
-      final fov = camera.verticalFov(camera.center.dy * 2) * 180 / math.pi;
-      await cam.setProjectionFromVerticalFieldOfView(
-        fov,
-        camera.nearDepth * 0.6,
+      // Preserve the shared camera's off-axis principal point. Deriving
+      // height from center.y would turn a lens shift into a different FOV.
+      final near = camera.nearDepth * 0.6;
+      final frustum = camera.frustum(near);
+      await cam.setProjection(
+        Projection.Perspective,
+        frustum.left,
+        frustum.right,
+        frustum.bottom,
+        frustum.top,
+        near,
         1200,
-        aspect,
       );
       final e = camera.eye;
       final eye = toFilament(e.x, e.y, e.z);

@@ -286,7 +286,7 @@ void main() {
         expect(sign.overlaps(gear), isFalse);
         expect(sign.overlaps(t.getRect(support)), isFalse);
         expect(sign.overlaps(t.getRect(find.text("60"))), isFalse);
-        final viewport = find.byKey(const ValueKey("navigation-card-scroll"));
+        final viewport = find.byKey(const ValueKey("tbt-card"));
         final rect = t.getRect(viewport);
         expect(rect.right, closeTo(size.width - HudLayout.margin, .01));
         expect(
@@ -299,11 +299,10 @@ void main() {
           expect(instruction.top, greaterThanOrEqualTo(rect.top));
           expect(instruction.bottom, lessThanOrEqualTo(rect.bottom));
         }
-        final scroll = t.state<ScrollableState>(
+        expect(
           find.descendant(of: viewport, matching: find.byType(Scrollable)),
+          findsNothing,
         );
-        scroll.position.jumpTo(scroll.position.maxScrollExtent);
-        await t.pump();
         final freshness = t.getRect(find.text("TMAP 연결 · 0.3초 전 받음"));
         expect(freshness.bottom, lessThanOrEqualTo(rect.bottom + .1));
         expect(t.takeException(), isNull);

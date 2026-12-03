@@ -17,6 +17,7 @@ import 'package:kovalink/src/services/vehicle_model_repository.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
 import 'package:kovalink/src/widgets/glass_nav_button.dart';
+import 'package:kovalink/src/widgets/while_shown_builder.dart';
 
 /// The drive screen ([KovaRoutes.drive]), at the bottom of the route stack.
 /// Its one button pushes the settings route (장치 연결 and 차량 모델
@@ -72,7 +73,24 @@ class KovaLinkHome extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final media = MediaQuery.of(context);
+      final available = Size(
+        box.maxWidth - media.padding.horizontal,
+        box.maxHeight - media.padding.vertical,
+      );
+      final cap = homeTextScaleCap(available);
+      return MediaQuery(
+        data: media.copyWith(
+          textScaler: media.textScaler.clamp(maxScaleFactor: cap),
+        ),
+        child: Builder(builder: _buildHome),
+      );
+    },
+  );
+
+  Widget _buildHome(BuildContext context) {
     void openConnect() => KovaRoutes.open(context, _pages.connectPage());
     // Give the actions their own measured row. It cannot paint or receive
     // taps over the vehicle summary or navigation, even with large text.
@@ -108,21 +126,45 @@ class KovaLinkHome extends StatelessWidget {
     );
     return Scaffold(
       body: SafeArea(
-        child: Column(
-          children: [
-            Expanded(child: _roadView()),
-            actions,
-          ],
+        child: WhileShownBuilder(
+          listenable: controller,
+          builder: (context, _) => LayoutBuilder(
+            builder: (context, box) {
+              final low =
+                  box.maxWidth <= 680 &&
+                  box.maxWidth > box.maxHeight &&
+                  box.maxHeight < 340 &&
+                  (controller.mode == GatewayMode.demo ||
+                      controller.mode == GatewayMode.live) &&
+                  controller.scene.speedMps > 0;
+              if (!low) {
+                return Column(
+                  children: [
+                    Expanded(child: _roadView()),
+                    actions,
+                  ],
+                );
+              }
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  _roadView(lowHeightRail: true),
+                  Positioned(left: 0, bottom: 0, width: 282, child: actions),
+                ],
+              );
+            },
+          ),
         ),
       ),
     );
   }
 
-  Widget _roadView() {
+  Widget _roadView({bool lowHeightRail = false}) {
     final settings = this.settings;
     if (settings == null) {
       return RoadViewScreen(
         bottomControlsReserved: true,
+        lowHeightRail: lowHeightRail,
         vehicleSupport: vehicleSupport,
         controller: controller,
         kovaParams: kovaParams,
@@ -141,6 +183,7 @@ class KovaLinkHome extends StatelessWidget {
           children: [
             RoadViewScreen(
               bottomControlsReserved: true,
+              lowHeightRail: lowHeightRail,
               vehicleSupport: vehicleSupport,
               controller: controller,
               kovaParams: kovaParams,
@@ -170,4 +213,16 @@ class KovaLinkHome extends StatelessWidget {
       },
     );
   }
+}
+
+/// Available-space enlargement limit. Never reduces a normal-size setting;
+/// compact scenes reserve room for all controls and complete guidance.
+double homeTextScaleCap(Size available) {
+  if (available.width > available.height &&
+      available.height < 340 &&
+      available.width <= 680) {
+    return 1.5;
+  }
+  if (available.width <= 360 || available.height < 400) return 1.75;
+  return 2.0;
 }

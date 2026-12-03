@@ -14,6 +14,7 @@ import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_markers.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/features/road_view/scene3d/vehicle_mesh_painter.dart';
@@ -237,9 +238,21 @@ void main() {
           ),
         );
         var sum = 0.0;
-        // Road just ahead of the ego (lower middle of the frame).
-        for (var y = 260; y < 300; y++) {
-          for (var x = 240; x < 360; x++) {
+        // Sample the same world-space road ahead, independent of the
+        // authorized lens shift / orientation framing.
+        final near = director.camera.project(const V3(10, 0, 0))!.offset;
+        final far = director.camera.project(const V3(18, 0, 0))!.offset;
+        final halfWidth =
+            director.camera.pixelsPerMeter(
+              director.camera.depthOf(const V3(14, 0, 0)),
+            ) *
+            0.8;
+        for (var y = far.dy.ceil(); y < near.dy.floor(); y++) {
+          for (
+            var x = (near.dx - halfWidth).ceil();
+            x < (near.dx + halfWidth).floor();
+            x++
+          ) {
             final i = (y * size.width.toInt() + x) * 4;
             sum += px[i] + px[i + 1] + px[i + 2];
           }

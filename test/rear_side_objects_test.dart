@@ -136,9 +136,9 @@ void main() {
         });
 
         test('$label: side cars behind the chase camera are left out', () {
-          // the chase eye is 12 m to 13 m behind the ego rear bumper
+          // Close framing puts the eye 7.8–9 m behind the ego rear bumper.
           final eyeX = camera.eye.x;
-          expect(eyeX, lessThan(-16));
+          expect(eyeX, closeTo(-4.5 - (7.8 + 1.2 * (speed / 30)), 1e-9));
           for (final left in [3.5, -3.5]) {
             expect(
               SceneObjectFilter.draws(

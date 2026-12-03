@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui';
 
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
+import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
 
 /// Camera position choices for the road view (설정 → 시점).
 enum SceneViewpoint {
@@ -117,6 +118,7 @@ class PerspectiveCamera extends SceneCamera {
     this.yawRadians = 0,
     required this.focalPixels,
     required this.center,
+    this.viewportSize,
     this.nearDepth = 0.5,
   });
 
@@ -158,6 +160,63 @@ class PerspectiveCamera extends SceneCamera {
       pitchRadians: math.atan(tanPitch),
       focalPixels: focal,
       center: Offset(size.width / 2, centerY),
+      viewportSize: size,
+    );
+  }
+
+  /// Keep portrait perspective as the reference. Wider viewports reveal
+  /// more sideways road, rather than changing eye height, pitch or vertical FOV.
+  static Size portraitReference(Size size) =>
+      Size(math.min(size.width, size.height * 0.5), size.height);
+
+  /// Translate the principal point down by half the projected body height.
+  /// This is a display-only lens shift, not a world/vehicle translation or
+  /// camera tilt. Leave an 8 logical-pixel edge margin for unusually tall packs.
+  PerspectiveCamera placeInViewport(Size size, EgoVehicleProfile vehicle) {
+    final d = vehicle.dimensions;
+    // Use the rendered body silhouette, not the enclosing cuboid (which
+    // includes empty air above the hood). Scale to the selected profile.
+    final mesh = BuiltinVehicles.suvSet.lod1;
+    final (length, width, height) = mesh.size;
+    final p = mesh.positions;
+    final ys = <double>[
+      for (var i = 0; i < p.length; i += 3)
+        project(
+          V3(
+            p[i] * d.length / length - d.length,
+            p[i + 1] * d.width / width,
+            p[i + 2] * d.height / height,
+          ),
+        )!.offset.dy,
+    ];
+    final top = ys.reduce(math.min), bottom = ys.reduce(math.max);
+    final shift = math.min(
+      (bottom - top) * 0.5,
+      math.max(0.0, size.height - 8 - bottom),
+    );
+    return PerspectiveCamera(
+      eye: eye,
+      pitchRadians: pitchRadians,
+      yawRadians: yawRadians,
+      focalPixels: focalPixels,
+      nearDepth: nearDepth,
+      center: Offset(size.width / 2, center.dy + shift),
+      viewportSize: size,
+    );
+  }
+
+  /// Asymmetric near-plane extents shared with the native renderer.
+  /// Camera coordinates use right/up while Flutter pixels use right/down.
+  ({double left, double right, double bottom, double top}) frustum(
+    double near,
+  ) {
+    final size = viewportSize ?? Size(center.dx * 2, center.dy * 2);
+    final k = near / focalPixels;
+    return (
+      left: -center.dx * k,
+      right: (size.width - center.dx) * k,
+      bottom: -(size.height - center.dy) * k,
+      top: center.dy * k,
     );
   }
 
@@ -195,6 +254,9 @@ class PerspectiveCamera extends SceneCamera {
   V3 get left => V3(-math.sin(yawRadians), math.cos(yawRadians), 0);
   final double focalPixels;
   final Offset center;
+
+  /// Logical projection viewport, independent of an off-axis principal point.
+  final Size? viewportSize;
   @override
   final double nearDepth;
 

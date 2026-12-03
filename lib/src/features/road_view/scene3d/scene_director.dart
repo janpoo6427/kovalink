@@ -5,6 +5,7 @@ import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/gpu_scene/road_world_glb.dart' show PathStyle;
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
 
 /// A vehicle in a blind spot beside the ego (display only).
 class BlindSpotMark {
@@ -134,7 +135,7 @@ class SceneDirector {
     }
 
     final camera = switch (viewpoint) {
-      SceneViewpoint.chase => chaseCamera(size, _speed),
+      SceneViewpoint.chase => chaseCamera(size, _speed, vehicle: vehicle),
       _ => SceneCamera.forViewpoint(viewpoint, size, vehicle),
     };
     return DirectorFrame(
@@ -147,23 +148,57 @@ class SceneDirector {
   }
 
   /// Hero chase framing: the ego is the subject, a little lower and
-  /// larger than a plain follow camera, rising and widening with speed.
-  /// Both chase modes step back to expose more surrounding road users.
-  /// Portrait screens get a lower, flatter camera so the road is not seen
-  /// from too high above.
-  static PerspectiveCamera chaseCamera(Size size, double speedMps) {
-    final aspect = (size.width / size.height).clamp(0.45, 1.8);
-    final t = ((aspect - 0.5) / 1.0).clamp(0.0, 1.0);
+  /// Close elevated rear framing. Preserve physical geometry and viewing
+  /// angle across orientations; fit the body to the available road panel,
+  /// not a fixed vertical FOV that makes a wide panel's ego disappear.
+  static PerspectiveCamera chaseCamera(
+    Size size,
+    double speedMps, {
+    EgoVehicleProfile vehicle = EgoVehicleProfile.builtIn,
+  }) {
     final s = (speedMps / 30).clamp(0.0, 1.0);
-    double lerp(double a, double b, double u) => a + (b - a) * u;
-    return PerspectiveCamera.framed(
-      size,
-      egoWidthFraction:
-          lerp(lerp(0.36, 0.205, t), lerp(0.31, 0.175, t), s) *
-          PerspectiveCamera.chaseFramingScale,
-      horizonFraction: lerp(lerp(0.50, 0.455, t), lerp(0.48, 0.44, t), s),
-      contactFraction: lerp(lerp(0.80, 0.87, t), lerp(0.795, 0.865, t), s),
-      distance: lerp(8.6, 9.2, s) / PerspectiveCamera.chaseFramingScale,
+    final d = vehicle.dimensions;
+    final distance = 7.8 + 1.2 * s;
+    final pitch = 0.80;
+    final eye = V3(-d.length - distance, 0, 9.0 + s);
+    final seed = PerspectiveCamera(
+      eye: eye,
+      pitchRadians: pitch,
+      focalPixels: 1,
+      center: Offset.zero,
+      viewportSize: size,
+    );
+    // Fit the built-in rendered silhouette at the selected physical dimensions.
+    // This changes the camera projection only, never the vehicle mesh scale.
+    final mesh = BuiltinVehicles.suvSet.lod1;
+    final (length, width, height) = mesh.size;
+    final vertices = mesh.positions;
+    final points = [
+      for (var i = 0; i < vertices.length; i += 3)
+        seed
+            .project(
+              V3(
+                vertices[i] * d.length / length - d.length,
+                vertices[i + 1] * d.width / width,
+                vertices[i + 2] * d.height / height,
+              ),
+            )!
+            .offset,
+    ];
+    final left = points.map((p) => p.dx).reduce(math.min);
+    final right = points.map((p) => p.dx).reduce(math.max);
+    final top = points.map((p) => p.dy).reduce(math.min);
+    final bottom = points.map((p) => p.dy).reduce(math.max);
+    final focal = math.min(
+      size.height * (0.28 - 0.02 * s) / (bottom - top),
+      size.width * 0.23 / (right - left),
+    );
+    return PerspectiveCamera(
+      eye: eye,
+      pitchRadians: pitch,
+      focalPixels: focal,
+      center: Offset(size.width / 2, size.height * 0.86 - bottom * focal),
+      viewportSize: size,
     );
   }
 
@@ -308,6 +343,7 @@ class SceneDirector {
         pitchRadians: mix(from.pitchRadians, to.pitchRadians),
         focalPixels: mix(from.focalPixels, to.focalPixels),
         center: Offset.lerp(from.center, to.center, t)!,
+        viewportSize: size,
         nearDepth: mix(from.nearDepth, to.nearDepth),
       ),
       rollRadians: road.rollRadians * (1 - t),

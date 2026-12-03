@@ -50,8 +50,8 @@ abstract final class SceneObjectFilter {
   /// perspective cameras can leave an object out.
   static bool onScreen(TrackedObject object, SceneCamera camera) {
     if (camera is! PerspectiveCamera) return true;
-    final width = camera.center.dx * 2;
-    final height = camera.center.dy * 2;
+    final width = camera.viewportSize?.width ?? camera.center.dx * 2;
+    final height = camera.viewportSize?.height ?? camera.center.dy * 2;
     double? minX, maxX, minY, maxY;
     final rear = object.distanceMeters;
     final halfWidth = object.width / 2;

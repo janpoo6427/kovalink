@@ -126,7 +126,16 @@ class RoadWorldPainter extends CustomPainter {
       palette: ScenePalette.resolve(theme, scene.roadType),
     );
     canvas.save();
-    if (director != null) applyRoll(canvas, size, director.rollRadians);
+    if (director != null) {
+      applyRoll(
+        canvas,
+        size,
+        director.rollRadians,
+        center: director.camera is PerspectiveCamera
+            ? (director.camera as PerspectiveCamera).center
+            : null,
+      );
+    }
     final road = RoadGeometry.fromScene(scene);
     final xs = _samples();
     final look = SceneLook.resolve(theme, scene.roadType);

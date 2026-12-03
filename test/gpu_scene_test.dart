@@ -264,25 +264,23 @@ void main() {
   group('SceneDirector', () {
     const size = Size(1200, 945);
 
-    test('camera rises and widens with speed', () {
-      final slow = SceneDirector.chaseCamera(size, 0);
-      final fast = SceneDirector.chaseCamera(size, 30);
-      expect(fast.eye.z, greaterThan(slow.eye.z));
-      expect(
-        fast.horizontalFov(size.width),
-        greaterThan(slow.horizontalFov(size.width)),
-      );
-    });
-
     test(
-      'portrait camera is lower than a plain chase camera (less top-down)',
+      'close camera rises and retreats with speed while preserving pitch',
       () {
-        const phone = Size(1080, 2340);
-        final hero = SceneDirector.chaseCamera(phone, 10);
-        final plain = PerspectiveCamera.chase(phone);
-        expect(hero.pitchRadians, lessThan(plain.pitchRadians));
+        final slow = SceneDirector.chaseCamera(size, 0);
+        final fast = SceneDirector.chaseCamera(size, 30);
+        expect(fast.eye.z, greaterThan(slow.eye.z));
+        expect(fast.eye.x, lessThan(slow.eye.x));
       },
     );
+
+    test('portrait camera is elevated above the old low chase view', () {
+      const phone = Size(1080, 2340);
+      final hero = SceneDirector.chaseCamera(phone, 10);
+      final plain = PerspectiveCamera.chase(phone);
+      expect(hero.pitchRadians, closeTo(0.8, 1e-10));
+      expect(hero.pitchRadians, greaterThan(plain.pitchRadians));
+    });
 
     test('speed is smoothed between frames', () {
       final d = SceneDirector();
