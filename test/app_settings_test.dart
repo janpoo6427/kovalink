@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_app.dart';
+import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
@@ -87,6 +88,32 @@ void main() {
       );
       expect(parsed.toJson()["favoriteSettingKeys"], ["a", "future.key"]);
       expect(parsed.copyWith(favoriteSettingKeys: {"a", "future.key"}), parsed);
+    });
+
+    test("last tab is tolerant and preserves legacy settings", () {
+      for (final invalid in [null, "unknown", 3, {}, []]) {
+        expect(
+          AppSettings.fromJson({"lastSettingsTab": invalid}).lastSettingsTab,
+          SettingsTab.app,
+        );
+      }
+      expect(AppSettings.fromJson({}).lastSettingsTab, SettingsTab.app);
+      for (final tab in SettingsTab.values) {
+        final old = AppSettings.fromJson({
+          "nativeVehicleOverlay": true,
+          "showScenery": false,
+          "favoriteSettingKeys": ["future.key"],
+          "viewpoint": "topDown",
+        });
+        final next = old.copyWith(lastSettingsTab: tab);
+        final restored = AppSettings.fromJson(next.toJson());
+        expect(restored.lastSettingsTab, tab);
+        expect(restored.nativeVehicleOverlay, isTrue);
+        expect(restored.showScenery, isFalse);
+        expect(restored.favoriteSettingKeys, {"future.key"});
+        expect(restored.viewpoint, SceneViewpoint.topDown);
+        expect(restored.copyWith(brightness: 0.7).lastSettingsTab, tab);
+      }
     });
 
     test('round-trips through JSON', () {
@@ -174,6 +201,7 @@ void main() {
       await first.load();
       await first.update(
         (s) => s.copyWith(
+          lastSettingsTab: SettingsTab.kovapilot,
           viewpoint: SceneViewpoint.topDown,
           speedUnit: SpeedUnit.mph,
         ),
@@ -189,6 +217,7 @@ void main() {
         store: FileSettingsStore(() async => root),
       );
       await second.load();
+      expect(second.value.lastSettingsTab, SettingsTab.kovapilot);
       expect(second.value.viewpoint, SceneViewpoint.topDown);
       expect(second.value.speedUnit, SpeedUnit.mph);
       expect(second.value.telemetryEndpoint, 'ws://10.0.0.7:8082/v1/telemetry');
@@ -283,10 +312,17 @@ void main() {
       tester,
     ) async {
       await pumpScreen(tester);
+      expect(
+        find.byKey(const ValueKey("setting-native-overlay")),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey("setting-scenery")), findsNothing);
+      expect(find.text("쇼룸 화질"), findsOneWidget);
       for (final (key, choice) in [
         ('setting-viewpoint', '상단'),
         ('setting-scene-theme', '흐림'),
         ('setting-unit', 'mph'),
+        ('setting-render-quality', '절약'),
         ('setting-demo-route', '고속도로'),
       ]) {
         await tester.tap(find.byKey(ValueKey(key)));
@@ -302,6 +338,7 @@ void main() {
       final value = settings.value;
       expect(value.viewpoint, SceneViewpoint.topDown);
       expect(value.sceneTheme, SceneTheme.overcast);
+      expect(value.renderQuality, RenderQuality.saver);
       expect(value.speedUnit, SpeedUnit.mph);
       expect(value.demoRoute, DemoRoute.highway);
       expect(value.showLanes, isFalse);

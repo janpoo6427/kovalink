@@ -17,12 +17,16 @@ import 'package:kovalink/src/services/demo_drive_scenario.dart';
 /// theme ([SceneTheme], 맑음/흐림).
 enum AppThemeMode { system, light, dark }
 
+/// Local settings navigation; stored by name so enum ordering can change.
+enum SettingsTab { app, session, kovapilot, install }
+
 /// App-only settings. Nothing here is sent to the vehicle: there are no
 /// actuation, engagement, safety or kovapilot developer switches, and the
 /// app never writes vehicle Params.
 @immutable
 class AppSettings {
   const AppSettings({
+    this.lastSettingsTab = SettingsTab.app,
     this.speedUnit = SpeedUnit.kph,
     this.viewpoint = SceneViewpoint.chase,
     this.sceneTheme = SceneTheme.clear,
@@ -58,6 +62,8 @@ class AppSettings {
   ];
   static const minBrightness = 0.4;
 
+  /// Last opened settings tab; old/invalid files default to the app tab.
+  final SettingsTab lastSettingsTab;
   final SpeedUnit speedUnit;
   final SceneViewpoint viewpoint;
   final SceneTheme sceneTheme;
@@ -69,6 +75,9 @@ class AppSettings {
   final bool showLanes;
   final bool showObjects;
   final bool showPath;
+
+  /// Legacy preference retained for file compatibility; lightweight driving
+  /// omits scenery and the showroom has its own scene. Not user-editable.
   final bool showScenery;
   final bool showHud;
   final bool demoMode;
@@ -85,10 +94,10 @@ class AppSettings {
   /// Selected vehicle model pack id; null = default built-in.
   final String? vehicleModelId;
 
-  /// Experimental: layer the pack GLB over the chase view (Android/iOS).
+  /// Legacy preference retained for file compatibility, not a driving switch.
   final bool nativeVehicleOverlay;
 
-  /// 화질: 자동 (GPU, 느리면 소프트웨어) / 고품질 (GPU) / 절약 (소프트웨어).
+  /// Showroom quality only; driving always uses the lightweight renderer.
   final RenderQuality renderQuality;
 
   /// 자동 연결: look for the kovapilot device on the phone's Wi-Fi /
@@ -117,6 +126,7 @@ class AppSettings {
   );
 
   AppSettings copyWith({
+    SettingsTab? lastSettingsTab,
     SpeedUnit? speedUnit,
     SceneViewpoint? viewpoint,
     SceneTheme? sceneTheme,
@@ -143,6 +153,7 @@ class AppSettings {
     favoriteSettingKeys: Set.unmodifiable(
       favoriteSettingKeys ?? this.favoriteSettingKeys,
     ),
+    lastSettingsTab: lastSettingsTab ?? this.lastSettingsTab,
     speedUnit: speedUnit ?? this.speedUnit,
     viewpoint: viewpoint ?? this.viewpoint,
     sceneTheme: sceneTheme ?? this.sceneTheme,
@@ -170,6 +181,7 @@ class AppSettings {
 
   Map<String, dynamic> toJson() => {
     'schemaVersion': schemaVersion,
+    'lastSettingsTab': lastSettingsTab.name,
     'favoriteSettingKeys': favoriteSettingKeys.toList()..sort(),
     'speedUnit': speedUnit.name,
     'viewpoint': viewpoint.name,
@@ -220,6 +232,11 @@ class AppSettings {
                 (key) => key.trim().isNotEmpty,
               )
             : const <String>[],
+      ),
+      lastSettingsTab: pick(
+        SettingsTab.values,
+        'lastSettingsTab',
+        defaults.lastSettingsTab,
       ),
       speedUnit: pick(SpeedUnit.values, 'speedUnit', defaults.speedUnit),
       viewpoint: pick(SceneViewpoint.values, 'viewpoint', defaults.viewpoint),

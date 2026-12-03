@@ -1,3 +1,5 @@
+import 'package:kovalink/src/features/road_view/scene3d/rendered_vehicle_bounds.dart';
+import 'package:kovalink/src/features/road_view/scene3d/viewport_fit.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'dart:async';
@@ -110,6 +112,7 @@ class RoadViewScreen extends StatefulWidget {
 class _RoadViewScreenState extends State<RoadViewScreen>
     with SingleTickerProviderStateMixin {
   RoadViewMode mode = RoadViewMode.scene;
+  final _viewportFit = ViewportFit();
   late final AnimationController _showroom;
   Timer? _freshnessTimer;
   bool _parkTarget = false;
@@ -145,6 +148,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       _gpuVerified = false;
       if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
+      _viewportFit.reset();
       // Continue from the current camera, even during a quick P-D-P change.
       _showroom.animateTo(
         target ? 1 : 0,
@@ -391,15 +395,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 680;
-            final notice = HudLayout(
-              constraints.biggest,
-              compact: compact,
-              showNumbers: widget.showHud,
-              bottomInset: MediaQuery.paddingOf(context).bottom,
-              bottomControlsReserved: widget.bottomControlsReserved,
-              lowHeightRail: widget.lowHeightRail,
-              textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
-            ).noticeArea;
             var roadFrame = _director.update(
               scene,
               constraints.biggest,
@@ -419,8 +414,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               showLanes:
                   mode == RoadViewMode.scene &&
                   !_parkTarget &&
-                  widget.viewpoint == SceneViewpoint.chase &&
-                  !widget.nativeVehicleOverlay,
+                  widget.viewpoint == SceneViewpoint.chase,
             );
             final dockLayout = HudLayout(
               constraints.biggest,
@@ -441,9 +435,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                         )
                   : 0,
             );
+            final notice = dockLayout.noticeArea;
             if (dockSize.height > 0 &&
                 !_parkTarget &&
-                !widget.nativeVehicleOverlay &&
                 widget.viewpoint == SceneViewpoint.chase &&
                 mode == RoadViewMode.scene) {
               final ego = VehicleLaneGuidance.projectEgo(
@@ -472,29 +466,21 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   ego.bottom - camera.horizonY,
                 );
                 var occupiedHalfWidth = (ego.width / 2);
-                for (final object in scene.objects) {
-                  if (object.distanceMeters < 0 || object.distanceMeters > 40) {
-                    continue;
-                  }
-                  for (final x in [
-                    object.distanceMeters - object.length / 2,
-                    object.distanceMeters + object.length / 2,
-                  ]) {
-                    for (final y in [
-                      object.leftMeters - object.width / 2,
-                      object.leftMeters + object.width / 2,
-                    ]) {
-                      final point = camera.project(V3(x, y, object.height));
-                      if (point != null) {
-                        occupiedHalfWidth = math.max(
-                          occupiedHalfWidth,
-                          (point.offset.dx - camera.center.dx).abs(),
-                        );
-                      }
-                    }
+                if (widget.layers.objects) {
+                  for (final bounds in RenderedVehicleBounds.offsets(
+                    scene: scene,
+                    camera: camera,
+                    size: constraints.biggest,
+                    viewpoint: widget.viewpoint,
+                    rollRadians: roadFrame.rollRadians,
+                  )) {
+                    occupiedHalfWidth = math.max(
+                      occupiedHalfWidth,
+                      math.max(bounds.left.abs(), bounds.right.abs()),
+                    );
                   }
                 }
-                final fit = portrait
+                final targetFit = portrait
                     ? (availableHeight / visibleDepth).clamp(.12, .80)
                     : math.min(
                         (corridor / (constraints.maxWidth * .45)).clamp(
@@ -503,6 +489,14 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                         ),
                         corridor / (2 * occupiedHalfWidth + 24),
                       );
+                final fit = portrait
+                    ? targetFit
+                    : _viewportFit.update((
+                        constraints.biggest,
+                        dockLayout.navigationArea,
+                        widget.showHud,
+                        _vehicleModel.profile.dimensions,
+                      ), targetFit);
                 final centerX = portrait
                     ? camera.center.dx
                     : (left + right) / 2;
@@ -574,8 +568,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                           mode == RoadViewMode.scene &&
                               !_parkTarget &&
                               _showroom.value == 0 &&
-                              widget.viewpoint == SceneViewpoint.chase &&
-                              !widget.nativeVehicleOverlay
+                              widget.viewpoint == SceneViewpoint.chase
                           ? _projectGuidance(frame, constraints.biggest)
                           : null,
                       compact: compact,
@@ -637,7 +630,11 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 if (!_parkTarget && _showroom.value == 0)
                   Positioned(
                     key: const ValueKey('road-view-mode-button'),
-                    left: widget.lowHeightRail ? 180 : 18,
+                    left: widget.lowHeightRail
+                        ? 180
+                        : !portrait && dockSize.height == 0
+                        ? constraints.maxWidth * .44
+                        : 18,
                     top: widget.lowHeightRail ? 100 : null,
                     bottom: widget.lowHeightRail
                         ? null
@@ -651,6 +648,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       onPressed: () => setState(() {
                         // The GPU view remounts on return; confirm it again.
                         _gpuVerified = false;
+                        _viewportFit.reset();
                         mode =
                             RoadViewMode.values[(mode.index + 1) %
                                 RoadViewMode.values.length];

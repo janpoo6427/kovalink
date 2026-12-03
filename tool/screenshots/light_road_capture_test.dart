@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/road_view/scene3d/rendered_vehicle_bounds.dart';
 import 'dart:convert';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'dart:io';
@@ -190,32 +191,24 @@ void main() {
                 reason: "large-text portrait retains recognizable ego width",
               );
             }
-            for (final object in controller.scene.objects) {
-              for (final x in [
-                object.distanceMeters - object.length / 2,
-                object.distanceMeters + object.length / 2,
-              ]) {
-                for (final y in [
-                  object.leftMeters - object.width / 2,
-                  object.leftMeters + object.width / 2,
-                ]) {
-                  for (final z in [0.0, object.height]) {
-                    final point = camera.project(V3(x, y, z));
-                    if (point == null) continue;
-                    final screen = point.offset + hudOrigin;
-                    expect(
-                      t.getRect(nav).contains(screen),
-                      isFalse,
-                      reason: "reported vehicle corners clear route",
-                    );
-                    expect(
-                      cockpit.contains(screen),
-                      isFalse,
-                      reason: "reported vehicle corners clear cockpit",
-                    );
-                  }
-                }
-              }
+            for (final bounds in RenderedVehicleBounds.offsets(
+              scene: controller.scene,
+              camera: camera as PerspectiveCamera,
+              size: t.getSize(find.byType(DriveHud)),
+              rollRadians:
+                  (paint.painter! as RoadWorldPainter).director!.rollRadians,
+            )) {
+              final screen = bounds.shift(camera.center + hudOrigin);
+              expect(
+                screen.overlaps(t.getRect(nav)),
+                isFalse,
+                reason: "render-selected yaw/roll vehicle clears route",
+              );
+              expect(
+                screen.overlaps(cockpit),
+                isFalse,
+                reason: "render-selected yaw/roll vehicle clears cockpit",
+              );
             }
             await saveBoundary(
               t,

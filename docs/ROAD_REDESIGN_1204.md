@@ -85,3 +85,34 @@ then passed30 captures and25 targeted regression tests; final analyze clean.
 Full suite started before the final portrait eye-height adjustment. Logs are
 checker-road-compact-{full,capture,focused,analyze-final}.log under reports.
 No deployment/device access. Saved as a design-development increment.
+
+## Release hardening (1.0.37 candidate)
+
+Independent review found the prior screenshot corner checks used a centered
+object-distance convention rather than the renderer rear anchor/yaw/roll. Those
+checks alone were insufficient evidence for full rendered-envelope clearance.
+Release validation replaces these assumptions with renderer-aligned bounds.
+
+Obsolete saved native-overlay flags no longer disable Canvas lane guidance or
+camera fit. Camera notices reuse measured navigation layout. No-navigation
+stopped-D mode controls move away from missing-object/status text. Landscape
+fit holds the widest required view until layout/model/mode reset, preventing
+object dropout/reappearance from repeatedly zooming in and out; widening stays
+immediate to avoid temporarily clipping a known nearby object. A small lead
+selection bracket improves identification without changing world dimensions.
+
+Settings: removed ineffective scenery/native-overlay toggles, retained legacy
+JSON values for migration compatibility, renamed quality to showroom quality.
+The last settings tab persists by enum name across closing/reopening and app
+restart. Explicit named routes override and update the remembered tab; missing,
+invalid and legacy values default to app. Existing endpoint migrations retained.
+Settings-specific57 tests passed before integrated release verification.
+
+Final visual review of narrow portrait/large font and landscape found no major
+vehicle/card collision; narrow portrait distance badge remains close to the
+header and lead remains small. Brackets identify the reported lead without
+altering physical dimensions. On-road legibility and S25 crash/FPS unverified.
+
+Integrated1.0.37 verification:1187 passed,45 skipped,0 failed; analyzer clean.
+Thirty synthetic capture combinations passed renderer-aligned bounds checks.
+APK build/signature/download checks recorded separately with release artifact.

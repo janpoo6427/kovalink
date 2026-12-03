@@ -38,8 +38,9 @@ class SceneMarkers {
     RoadScene scene, {
     double tone = 0,
     String? fontFamily,
+    bool highlightLead = false,
   }) {
-    final lead = scene.leadObject;
+    final lead = scene.renderedLeadObject;
     if (lead == null || lead.distanceMeters <= 0) return;
     final anchor = camera.project(
       V3(
@@ -49,6 +50,41 @@ class SceneMarkers {
       ),
     );
     if (anchor == null) return;
+    if (highlightLead) {
+      // Screen-space selection brackets identify the reported lead without
+      // enlarging its physical mesh or inventing a vehicle/lane position.
+      final roof = camera.project(
+        V3(lead.distanceMeters, lead.leftMeters, lead.height),
+      );
+      if (roof != null) {
+        final half = (camera.pixelsPerMeter(roof.depth) * lead.width / 2).clamp(
+          6.0,
+          40.0,
+        );
+        final at = roof.offset;
+        final path = Path()
+          ..moveTo(at.dx - half - 3, at.dy + 7)
+          ..lineTo(at.dx - half - 3, at.dy - 2)
+          ..lineTo(at.dx - half + 2, at.dy - 2)
+          ..moveTo(at.dx + half - 2, at.dy - 2)
+          ..lineTo(at.dx + half + 3, at.dy - 2)
+          ..lineTo(at.dx + half + 3, at.dy + 7);
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 3
+            ..color = Colors.white,
+        );
+        canvas.drawPath(
+          path,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.5
+            ..color = const Color(0xFF087E8B),
+        );
+      }
+    }
     final text = TextPainter(
       text: TextSpan(
         text: '${lead.distanceMeters.toStringAsFixed(1)} m',

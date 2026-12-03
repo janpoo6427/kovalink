@@ -7,7 +7,6 @@ import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
-import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
@@ -118,7 +117,9 @@ class KovaLinkHome extends StatelessWidget {
               icon: Icons.settings_outlined,
               onPressed: () => KovaRoutes.open(
                 context,
-                _pages.settingsPage(SettingsTab.app),
+                _pages.settingsPage(
+                  settings?.value.lastSettingsTab ?? SettingsTab.app,
+                ),
               ),
             ),
           ),

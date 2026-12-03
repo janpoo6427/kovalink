@@ -253,6 +253,7 @@ class RoadWorldPainter extends CustomPainter {
           scene,
           tone: director.leadTone,
           fontFamily: labelFontFamily,
+          highlightLead: lightweight,
         );
       } else {
         _paintLeadBubble(frame);

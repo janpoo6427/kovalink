@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import "dart:ui" as ui;
 import "package:flutter/material.dart";
 import "package:flutter_test/flutter_test.dart";
@@ -69,6 +70,11 @@ void main() {
             .map((w) => w.painter)
             .whereType<RoadWorldPainter>();
         expect(painters.single.lightweight, isTrue);
+        expect(
+          t.widget<DriveHud>(find.byType(DriveHud)).projectedEgo,
+          isNotNull,
+          reason: "obsolete native toggle must not disable Canvas guidance",
+        );
         expect(t.takeException(), isNull);
       }
     }

@@ -23,11 +23,8 @@ import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 
-/// Which settings the screen shows. They live in different places and are
-/// never mixed: the app's own settings (this phone), the current gateway
-/// session (gone when disconnected) and kovapilot's settings (stored on the
-/// device, drawn from its kova_params document).
-enum SettingsTab { app, session, kovapilot, install }
+// Preserve the existing import API while keeping persistence UI-independent.
+export 'package:kovalink/src/settings/app_settings.dart' show SettingsTab;
 
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
@@ -37,7 +34,7 @@ class SettingsScreen extends StatefulWidget {
     this.library,
     this.modelPicker = pickModelFileWithSystemPicker,
     this.kovaParams,
-    this.initialTab = SettingsTab.app,
+    this.initialTab,
     this.onTabSelected,
     this.onOpenConnect,
     this.now,
@@ -56,7 +53,9 @@ class SettingsScreen extends StatefulWidget {
   /// kovapilot settings connection. Null = the screen owns one (no network
   /// until the user taps 연결).
   final KovaParamsController? kovaParams;
-  final SettingsTab initialTab;
+
+  /// Explicit routes win; otherwise restore the last locally saved tab.
+  final SettingsTab? initialTab;
 
   /// Another tab was picked. The app replaces this page with that tab's
   /// route, so back from any tab goes to the drive screen. Null switches
@@ -84,7 +83,10 @@ class _SettingsViewMemory {
 class _SettingsScreenState extends State<SettingsScreen> {
   static final _memories = Expando<_SettingsViewMemory>();
   late final _memory = _memories[widget.controller] ??= _SettingsViewMemory();
-  late SettingsTab _tab = widget.initialTab;
+  late SettingsTab _tab =
+      widget.initialTab ??
+      widget.settings?.value.lastSettingsTab ??
+      SettingsTab.app;
   KovaParamsController? _ownedKova;
   late ScrollController _scroll = _newScroll(_tab);
   Map<SettingsTab, double> get _positions => _memory.positions;
@@ -102,6 +104,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
       widget.kovaParams ?? (_ownedKova ??= KovaParamsController());
 
   @override
+  void initState() {
+    super.initState();
+    // Named routes also become the last tab. Defer notifications until the
+    // route has mounted, rather than updating app listeners during build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _rememberTab(_tab);
+    });
+  }
+
+  void _rememberTab(SettingsTab tab) {
+    widget.settings?.update((s) => s.copyWith(lastSettingsTab: tab));
+  }
+
+  @override
   void dispose() {
     _scroll.dispose();
     _ownedKova?.dispose();
@@ -110,6 +126,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _select(SettingsTab tab) {
     if (tab == _tab) return;
+    _rememberTab(tab);
     final open = widget.onTabSelected;
     if (open != null) {
       open(tab);
@@ -571,7 +588,7 @@ class _DisplaySection extends StatelessWidget {
               ),
               _Choice<RenderQuality>(
                 key: const ValueKey('setting-render-quality'),
-                label: '화질',
+                label: '쇼룸 화질',
                 value: value.renderQuality,
                 options: const [
                   (RenderQuality.auto, '자동'),
@@ -688,12 +705,6 @@ class _LayerSection extends StatelessWidget {
                 '주행 경로',
                 value.showPath,
                 (s, on) => s.copyWith(showPath: on),
-              ),
-              toggle(
-                'scenery',
-                '나무와 건물',
-                value.showScenery,
-                (s, on) => s.copyWith(showScenery: on),
               ),
               toggle(
                 'hud',
@@ -918,15 +929,6 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
                     title: const Text('모델 파일 가져오기'),
                     subtitle: const Text('.kovamodel 파일'),
                     onTap: _import,
-                  ),
-                  SwitchListTile(
-                    key: const ValueKey('setting-native-overlay'),
-                    title: const Text('3D 차량 모델 쓰기'),
-                    subtitle: const Text('시험 중인 기능이에요. 휴대폰 앱의 뒤 시점에서만 보여요.'),
-                    value: widget.settings.value.nativeVehicleOverlay,
-                    onChanged: (on) => widget.settings.update(
-                      (s) => s.copyWith(nativeVehicleOverlay: on),
-                    ),
                   ),
                 ],
               );
