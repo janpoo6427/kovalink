@@ -155,8 +155,9 @@ void main() {
       expect(find.byType(TextField), findsNothing);
       expect(find.byKey(const ValueKey('kova-edit-address')), findsNothing);
       expect(find.byTooltip('주소 바꾸기'), findsNothing);
-      expect(find.text('http://192.168.0.40:8082'), findsOneWidget);
-      expect(find.byKey(const ValueKey('kova-connect')), findsOneWidget);
+      expect(find.text('http://192.168.0.40:8082'), findsNothing);
+      expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
     });
 
     testWidgets('connect: found comma, status, 지금 찾기 and 데모 보기 only', (

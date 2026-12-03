@@ -26,7 +26,7 @@ class _Names extends NavigatorObserver {
 }
 
 void main() {
-  testWidgets('Git entry is visible without scrolling and opens its route', (
+  testWidgets('information icon opens hub, existing Git route and back stack', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(720, 1080);
@@ -47,6 +47,11 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('kovapilot-version-entry')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('kova-open-info')));
+    await tester.pumpAndSettle();
+    expect(names.names.last, KovaRoutes.kovapilotInfo);
+    expect(find.byKey(const ValueKey('model-selection-entry')), findsOneWidget);
     final entry = find.byKey(const ValueKey('kovapilot-version-entry'));
     expect(entry.hitTestable(), findsOneWidget);
     expect(find.text('kovapilot 버전 및 Git'), findsOneWidget);
@@ -60,6 +65,9 @@ void main() {
     await tester.tap(find.byTooltip(KovaRoutes.backToSettings));
     await tester.pumpAndSettle();
     expect(find.byType(KovapilotVersionScreen), findsNothing);
+    expect(names.names.last, KovaRoutes.kovapilotInfo);
+    await tester.tap(find.byTooltip(KovaRoutes.backToSettings));
+    await tester.pumpAndSettle();
     expect(find.byType(SettingsScreen), findsOneWidget);
     expect(names.names.last, KovaRoutes.settingsKovapilot);
   });

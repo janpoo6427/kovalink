@@ -142,7 +142,7 @@ Future<List<String>> _checkDevice(
       checkDriveScreen(tester, report);
       await tester.pumpWidget(const SizedBox.shrink());
 
-      await _pumpHome(tester, root);
+      final settingsKova = await _pumpHome(tester, root);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
       checkBackButton(tester, report);
@@ -164,13 +164,20 @@ Future<List<String>> _checkDevice(
         find.descendant(of: tabs, matching: find.text('kovapilot')),
       );
       await _settle(tester);
-      await tester.ensureVisible(find.byKey(const ValueKey('kova-connect')));
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('kova-open-connect')),
+      );
       await _settle(tester);
       expect(
-        find.byKey(const ValueKey('kova-connect')).hitTestable(),
+        find.byKey(const ValueKey('kova-open-connect')).hitTestable(),
         findsOneWidget,
       );
-      await tester.tap(find.byKey(const ValueKey('kova-connect')));
+      await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
+      await _settle(tester);
+      checkBackButton(tester, report);
+      await tester.tap(find.byTooltip('설정으로 돌아가기'));
+      await _settle(tester);
+      await settingsKova.connect('http://127.0.0.1:18082');
       await _settle(tester);
       await _scrollThrough(tester, report);
       await tester.pumpWidget(const SizedBox.shrink());

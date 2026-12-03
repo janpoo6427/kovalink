@@ -318,9 +318,12 @@ void main() {
       );
       expect(find.byKey(const ValueKey("setting-scenery")), findsNothing);
       expect(find.text("쇼룸 화질"), findsOneWidget);
+      expect(find.byKey(const ValueKey('setting-app-theme')), findsNothing);
+      expect(find.text('정차 쇼룸'), findsOneWidget);
+      expect(find.text('로드뷰 시점'), findsOneWidget);
       for (final (key, choice) in [
         ('setting-viewpoint', '상단'),
-        ('setting-scene-theme', '흐림'),
+        ('setting-scene-theme', '어둡게'),
         ('setting-unit', 'mph'),
         ('setting-render-quality', '절약'),
         ('setting-demo-route', '고속도로'),
@@ -337,7 +340,7 @@ void main() {
       await tester.pump();
       final value = settings.value;
       expect(value.viewpoint, SceneViewpoint.topDown);
-      expect(value.sceneTheme, SceneTheme.overcast);
+      expect(value.sceneTheme, SceneTheme.night);
       expect(value.renderQuality, RenderQuality.saver);
       expect(value.speedUnit, SpeedUnit.mph);
       expect(value.demoRoute, DemoRoute.highway);
@@ -346,6 +349,37 @@ void main() {
       expect(value.demoMode, isTrue);
       expect(find.text('ENABLE_CANFD_LONGITUDINAL_STAGING'), findsNothing);
     });
+
+    testWidgets(
+      'legacy weather remains readable without exposing removed weather options',
+      (tester) async {
+        settings.dispose();
+        settings = SettingsController(
+          store: MemorySettingsStore(),
+          initial: const AppSettings(
+            sceneTheme: SceneTheme.rain,
+            appTheme: AppThemeMode.dark,
+          ),
+        );
+        await pumpScreen(tester);
+        expect(settings.value.sceneTheme, SceneTheme.rain);
+        expect(find.byKey(const ValueKey('setting-app-theme')), findsNothing);
+        await tester.tap(find.byKey(const ValueKey('setting-scene-theme')));
+        await tester.pumpAndSettle();
+        expect(find.text('흐림'), findsNothing);
+        expect(find.text('노을'), findsNothing);
+        expect(find.text('비'), findsNothing);
+        expect(find.text('어둡게'), findsOneWidget);
+        await tester.tap(find.text('어둡게'));
+        await tester.pumpAndSettle();
+        expect(settings.value.sceneTheme, SceneTheme.night);
+        await tester.tap(find.byKey(const ValueKey('setting-scene-theme')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('밝게'));
+        await tester.pumpAndSettle();
+        expect(settings.value.sceneTheme, SceneTheme.clear);
+      },
+    );
 
     testWidgets('imports, lists, selects and deletes a model pack', (
       tester,

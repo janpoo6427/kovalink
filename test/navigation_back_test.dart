@@ -256,6 +256,34 @@ void main() {
     await _done(tester);
   });
 
+  testWidgets(
+    'kovapilot header opens device connection and system back returns to same tab',
+    (tester) async {
+      final platform = _Platform(tester);
+      final stack = await _pumpApp(tester);
+      await tester.tap(find.byTooltip('설정'));
+      await _settle(tester);
+      await tester.tap(_tab('kovapilot'));
+      await _settle(tester);
+      await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
+      await _settle(tester);
+      expect(stack.pages, [
+        KovaRoutes.drive,
+        KovaRoutes.settingsKovapilot,
+        KovaRoutes.connect,
+      ]);
+      expect(find.byTooltip(KovaRoutes.backToSettings), findsOneWidget);
+      await _systemBack(tester);
+      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
+      expect(
+        find.byKey(const ValueKey('kova-settings-header')),
+        findsOneWidget,
+      );
+      expect(platform.closed, isFalse);
+      await _done(tester);
+    },
+  );
+
   testWidgets('settings tabs replace each other: one back from any tab', (
     tester,
   ) async {
@@ -270,7 +298,7 @@ void main() {
     await tester.tap(_tab('kovapilot'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
-    expect(find.byKey(const ValueKey('kova-connection-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
     await tester.tap(_tab('앱'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsApp]);
@@ -427,7 +455,7 @@ void main() {
     addTearDown(tester.platformDispatcher.clearDefaultRouteNameTestValue);
     final stack = await _pumpApp(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
-    expect(find.byKey(const ValueKey('kova-connection-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
     await _done(tester);

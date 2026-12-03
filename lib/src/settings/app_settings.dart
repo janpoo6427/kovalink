@@ -13,8 +13,8 @@ import 'package:kovalink/src/network/kovapilot_endpoints.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
 
-/// App chrome theme (설정 → 앱 테마). The road view keeps its own scene
-/// theme ([SceneTheme], 맑음/흐림).
+/// Legacy app chrome preference retained for stored-file compatibility.
+/// App chrome now uses the unified bright cockpit palette.
 enum AppThemeMode { system, light, dark }
 
 /// Local settings navigation; stored by name so enum ordering can change.
@@ -30,7 +30,7 @@ class AppSettings {
     this.speedUnit = SpeedUnit.kph,
     this.viewpoint = SceneViewpoint.chase,
     this.sceneTheme = SceneTheme.clear,
-    this.appTheme = AppThemeMode.dark,
+    this.appTheme = AppThemeMode.light,
     this.brightness = 1.0,
     this.keepSettingsScreenOn = false,
     this.showLanes = true,

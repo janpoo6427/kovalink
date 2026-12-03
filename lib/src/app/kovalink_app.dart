@@ -1,7 +1,7 @@
 import 'dart:io';
-import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/app/kovalink_pages.dart';
 import 'package:kovalink/src/app/screen_awake.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
@@ -64,11 +64,11 @@ class KovaLinkApp extends StatefulWidget {
   static bool get _underFlutterTest =>
       Platform.environment.containsKey('FLUTTER_TEST');
 
-  static const accentColor = Color(0xFF58F2C2);
+  static const accentColor = KovaTheme.accent;
 
-  /// The app theme (also used by layout tests and review captures).
-  static ThemeData theme(Brightness brightness) =>
-      _KovaLinkAppState._theme(brightness, accentColor);
+  /// Unified paper theme. The argument remains for older capture/test callers;
+  /// saved dark/system preferences no longer change the application palette.
+  static ThemeData theme(Brightness brightness) => KovaTheme.light();
 
   @override
   State<KovaLinkApp> createState() => _KovaLinkAppState();
@@ -167,6 +167,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     }
     _pages = KovaLinkPages(
       controller: controller,
+      vehicleSupport: vehicleSupport,
       vehicleModel: vehicleModel,
       settings: settings,
       library: library,
@@ -285,105 +286,16 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
-    const accent = KovaLinkApp.accentColor;
     return MaterialApp(
       title: 'KovaLink',
       navigatorKey: _navigatorKey,
       debugShowCheckedModeBanner: false,
-      themeMode: switch (settings.value.appTheme) {
-        AppThemeMode.system => ThemeMode.system,
-        AppThemeMode.light => ThemeMode.light,
-        AppThemeMode.dark => ThemeMode.dark,
-      },
-      theme: _theme(Brightness.light, accent),
-      darkTheme: _theme(Brightness.dark, accent),
+      themeMode: ThemeMode.light,
+      theme: KovaTheme.light(),
       // Every full-screen page is a route (see KovaRoutes): system back
       // goes back to the drive screen, and only there leaves the app.
       onGenerateRoute: _pages.onGenerateRoute,
       navigatorObservers: [_screenAwake, ...widget.navigatorObservers],
-    );
-  }
-
-  static ThemeData _theme(Brightness brightness, Color accent) {
-    final dark = brightness == Brightness.dark;
-    final surface = dark ? const Color(0xFF111820) : const Color(0xFFF4F6F8);
-    return ThemeData(
-      brightness: brightness,
-      // Android 13+ predictive back (the page follows the back gesture) and
-      // the iOS edge swipe back. These are Flutter's defaults, kept here on
-      // purpose because the back behaviour depends on them.
-      pageTransitionsTheme: const PageTransitionsTheme(
-        builders: {
-          TargetPlatform.android: PredictiveBackPageTransitionsBuilder(),
-          TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        },
-      ),
-      colorScheme: dark
-          ? ColorScheme.dark(
-              primary: accent,
-              secondary: const Color(0xFF72A7FF),
-              surface: surface,
-              error: const Color(0xFFFF6B72),
-            )
-          : ColorScheme.light(
-              primary: const Color(0xFF0E8F6E),
-              secondary: const Color(0xFF2F6BEA),
-              surface: surface,
-              error: const Color(0xFFD93A42),
-            ),
-      scaffoldBackgroundColor: dark
-          ? const Color(0xFF070B10)
-          : const Color(0xFFE9EDF1),
-      cardTheme: CardThemeData(
-        color: surface,
-        elevation: 0,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: dark ? const Color(0xFF0C1219) : Colors.white,
-        indicatorColor: const Color(0x3358F2C2),
-        height: 72,
-      ),
-      inputDecorationTheme: InputDecorationTheme(
-        filled: true,
-        fillColor: dark ? const Color(0xFF0A1016) : Colors.white,
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(16)),
-        enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(16),
-          borderSide: BorderSide(
-            color: dark ? const Color(0xFF27323D) : const Color(0xFFCBD3DB),
-          ),
-        ),
-      ),
-      dividerTheme: DividerThemeData(
-        color: dark ? const Color(0xFF29313B) : const Color(0xFFD7DDE3),
-        thickness: 1,
-        space: 1,
-      ),
-      listTileTheme: const ListTileThemeData(
-        contentPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 6),
-        minVerticalPadding: 12,
-      ),
-      filledButtonTheme: FilledButtonThemeData(
-        style: FilledButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      ),
-      outlinedButtonTheme: OutlinedButtonThemeData(
-        style: OutlinedButton.styleFrom(
-          minimumSize: const Size(48, 48),
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(14),
-          ),
-        ),
-      ),
-      textButtonTheme: TextButtonThemeData(
-        style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
-      ),
-      useMaterial3: true,
     );
   }
 }

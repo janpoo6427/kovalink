@@ -1,3 +1,4 @@
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:kovalink/src/model_selection/screen.dart';
 // 설정 → kovapilot → kovapilot 버전: what the comma runs (branch, commit,
 // tracked branch, modified files, updater), the branches it has fetched and
@@ -26,9 +27,9 @@ import 'package:kovalink/src/kovapilot_git/git_models.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/widgets/readable_width.dart';
 
-const _muted = Color(0xFF8E9DA9);
-const _warn = Color(0xFFFFC857);
-const _accent = Color(0xFF58F2C2);
+const _muted = KovaTheme.muted;
+const _warn = KovaTheme.warning;
+const _accent = KovaTheme.accentText;
 
 /// Two columns (branches and status | history) from this width up.
 const double kovapilotVersionWideWidth = 840;
@@ -927,7 +928,9 @@ class KovaCommitChip extends StatelessWidget {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
         decoration: BoxDecoration(
-          color: Colors.white.withValues(alpha: emphasis ? 0.12 : 0.06),
+          color: emphasis
+              ? KovaTheme.accentTint
+              : Theme.of(context).colorScheme.surfaceContainerLow,
           borderRadius: BorderRadius.circular(6),
         ),
         child: Text(
@@ -1946,41 +1949,94 @@ class KovapilotVersionEntry extends StatelessWidget {
   /// See [KovapilotVersionScreen.sessionFor].
   final GatewaySession? Function(String address)? sessionFor;
 
-  @override
-  Widget build(BuildContext context) => Card(
-    child: ListTile(
-      key: const ValueKey('kovapilot-version-entry'),
-      leading: const Icon(Icons.commit_rounded),
-      title: const Text('kovapilot 버전 및 Git'),
-      subtitle: const Text('현재 브랜치, 커밋 기록, 변경 미리보기'),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IconButton(
-            key: const ValueKey('model-selection-entry'),
-            tooltip: '주행 모델 목록·다운로드',
-            icon: const Icon(Icons.memory),
-            onPressed: () => KovaRoutes.open(
-              context,
-              KovaPageRoute<void>(
-                name: '/settings/kovapilot/models',
-                builder: (_) => ModelSelectionScreen(
-                  endpoint: endpoint,
-                  sessionFor: sessionFor,
-                ),
-              ),
-            ),
-          ),
-          const Icon(Icons.chevron_right_rounded),
-        ],
-      ),
-      onTap: () => KovaRoutes.open(
-        context,
-        KovapilotVersionScreen.route(
-          endpoint: endpoint,
-          sessionFor: sessionFor,
-        ),
-      ),
+  void _openGit(BuildContext context) => KovaRoutes.open(
+    context,
+    KovapilotVersionScreen.route(endpoint: endpoint, sessionFor: sessionFor),
+  );
+
+  void _openModels(BuildContext context) => KovaRoutes.open(
+    context,
+    KovaPageRoute<void>(
+      name: '/settings/kovapilot/models',
+      builder: (_) =>
+          ModelSelectionScreen(endpoint: endpoint, sessionFor: sessionFor),
     ),
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final stacked =
+          box.maxWidth < 340 || MediaQuery.textScalerOf(context).scale(14) > 20;
+      final modelButton = IconButton(
+        key: const ValueKey('model-selection-entry'),
+        tooltip: '주행 모델 목록·다운로드',
+        constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+        icon: const Icon(Icons.memory),
+        onPressed: () => _openModels(context),
+      );
+      return Card(
+        child: stacked
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  InkWell(
+                    key: const ValueKey('kovapilot-version-entry'),
+                    onTap: () => _openGit(context),
+                    child: Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Row(
+                            children: [
+                              Icon(Icons.commit_rounded),
+                              Spacer(),
+                              Icon(Icons.chevron_right_rounded),
+                            ],
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'kovapilot 버전 및 Git',
+                            style: Theme.of(context).textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          const Text('현재 브랜치, 커밋 기록, 변경 미리보기'),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const Divider(height: 1),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 4,
+                    ),
+                    child: Row(
+                      children: [
+                        modelButton,
+                        const SizedBox(width: 4),
+                        const Expanded(child: Text('주행 모델 목록·다운로드')),
+                      ],
+                    ),
+                  ),
+                ],
+              )
+            : ListTile(
+                key: const ValueKey('kovapilot-version-entry'),
+                leading: const Icon(Icons.commit_rounded),
+                title: const Text('kovapilot 버전 및 Git'),
+                subtitle: const Text('현재 브랜치, 커밋 기록, 변경 미리보기'),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    modelButton,
+                    const Icon(Icons.chevron_right_rounded),
+                  ],
+                ),
+                onTap: () => _openGit(context),
+              ),
+      );
+    },
   );
 }

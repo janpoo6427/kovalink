@@ -62,6 +62,7 @@ class KovaLinkHome extends StatelessWidget {
 
   KovaLinkPages get _pages => KovaLinkPages(
     controller: controller,
+    vehicleSupport: vehicleSupport,
     vehicleModel: vehicleModel,
     settings: settings,
     library: library,

@@ -1,10 +1,13 @@
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'dart:io';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'dart:math' as math;
 import 'package:kovalink/src/features/settings/install_guide_panel.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
-import 'package:kovalink/src/features/kovapilot_git/kovapilot_version_screen.dart';
+import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/features/settings/kova_info_screen.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
@@ -30,6 +33,7 @@ class SettingsScreen extends StatefulWidget {
   const SettingsScreen({
     required this.controller,
     this.vehicleModel,
+    this.vehicleSupport,
     this.settings,
     this.library,
     this.modelPicker = pickModelFileWithSystemPicker,
@@ -42,6 +46,7 @@ class SettingsScreen extends StatefulWidget {
   });
 
   final GatewayController controller;
+  final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
 
   /// App settings. Null shows only the read-only vehicle sections (used by
@@ -213,7 +218,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                       ? colors.primary.withValues(alpha: 0.12)
                                       : Colors.transparent,
                                   foregroundColor: _tab == tab
-                                      ? colors.primary
+                                      ? KovaTheme.accentText
                                       : colors.onSurfaceVariant,
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
@@ -242,18 +247,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   const InstallGuidePanel()
                 else if (_tab == SettingsTab.kovapilot) ...[
                   const SizedBox(height: 10),
-                  ListTileTheme(
-                    data: const ListTileThemeData(
-                      contentPadding: EdgeInsets.symmetric(horizontal: 12),
-                      minLeadingWidth: 20,
-                      horizontalTitleGap: 8,
-                    ),
-                    child: KovapilotVersionEntry(
-                      endpoint: _kova.endpoint ?? _settingsAddress,
-                      sessionFor: _kova.sessionFor,
-                    ),
-                  ),
                   KovaParamsPanel(
+                    onOpenConnect: widget.onOpenConnect,
+                    onOpenInfo: () => KovaRoutes.open(
+                      context,
+                      KovaInfoScreen.route(
+                        gateway: controller,
+                        kova: _kova,
+                        address: _settingsAddress,
+                        vehicleSupport: widget.vehicleSupport,
+                      ),
+                    ),
                     settings: settings,
                     viewMemory: _memory.kova,
                     gateway: controller,
@@ -271,6 +275,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 else if (settings != null) ...[
                   _DisplaySection(settings: settings),
                   _LayerSection(settings: settings),
+                  _ShowroomSection(settings: settings),
                   _DemoSection(settings: settings, controller: controller),
                   _AutoConnectSection(settings: settings),
                   if (widget.library != null)
@@ -289,7 +294,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       child: Text(
                         error,
                         style: const TextStyle(
-                          color: Color(0xFFFFC857),
+                          color: Color(0xFF976000),
                           fontSize: 12,
                         ),
                       ),
@@ -408,7 +413,7 @@ class _SessionSection extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
           child: Text(
             '주소는 자동 연결이 찾은 콤마에 맞춰져요.',
-            style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
+            style: TextStyle(color: Color(0xFF62717F), fontSize: 12),
           ),
         ),
       ],
@@ -445,7 +450,7 @@ class _StatusTile extends StatelessWidget {
               address,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFF8E9DA9), fontSize: 11.5),
+              style: const TextStyle(color: Color(0xFF62717F), fontSize: 11.5),
             ),
         ],
       ),
@@ -464,7 +469,7 @@ class _SectionTitle extends StatelessWidget {
     child: Text(
       title,
       style: const TextStyle(
-        color: Color(0xFF8E9DA9),
+        color: Color(0xFF62717F),
         fontWeight: FontWeight.w700,
       ),
     ),
@@ -533,7 +538,7 @@ class _Choice<T> extends StatelessWidget {
       title: Text(label),
       subtitle: Text(
         current,
-        style: TextStyle(color: Theme.of(context).colorScheme.primary),
+        style: const TextStyle(color: KovaTheme.accentText),
       ),
       trailing: const Icon(Icons.chevron_right_rounded),
       onTap: () => _choose(context),
@@ -557,12 +562,16 @@ class _DisplaySection extends StatelessWidget {
           child: Text('이 휴대폰의 표시 설정입니다. 차량 제어 설정은 바뀌지 않습니다.'),
         ),
         const _SectionTitle('화면 및 표시'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text('시점은 주행 로드뷰에 적용됩니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.'),
+        ),
         Card(
           child: Column(
             children: [
               _Choice<SceneViewpoint>(
                 key: const ValueKey('setting-viewpoint'),
-                label: '시점',
+                label: '로드뷰 시점',
                 value: value.viewpoint,
                 options: const [
                   (SceneViewpoint.chase, '후방'),
@@ -574,29 +583,16 @@ class _DisplaySection extends StatelessWidget {
               ),
               _Choice<SceneTheme>(
                 key: const ValueKey('setting-scene-theme'),
-                label: '도로 테마',
-                value: value.sceneTheme,
+                label: '로드뷰 밝기 테마',
+                value: value.sceneTheme == SceneTheme.night
+                    ? SceneTheme.night
+                    : SceneTheme.clear,
                 options: const [
-                  (SceneTheme.clear, '맑음'),
-                  (SceneTheme.overcast, '흐림'),
-                  (SceneTheme.sunset, '노을'),
-                  (SceneTheme.night, '밤'),
-                  (SceneTheme.rain, '비'),
+                  (SceneTheme.clear, '밝게'),
+                  (SceneTheme.night, '어둡게'),
                 ],
                 onChanged: (v) =>
                     settings.update((s) => s.copyWith(sceneTheme: v)),
-              ),
-              _Choice<RenderQuality>(
-                key: const ValueKey('setting-render-quality'),
-                label: '쇼룸 화질',
-                value: value.renderQuality,
-                options: const [
-                  (RenderQuality.auto, '자동'),
-                  (RenderQuality.high, '고품질'),
-                  (RenderQuality.saver, '절약'),
-                ],
-                onChanged: (v) =>
-                    settings.update((s) => s.copyWith(renderQuality: v)),
               ),
               _Choice<SpeedUnit>(
                 key: const ValueKey('setting-unit'),
@@ -609,40 +605,33 @@ class _DisplaySection extends StatelessWidget {
                 onChanged: (v) =>
                     settings.update((s) => s.copyWith(speedUnit: v)),
               ),
-              _Choice<AppThemeMode>(
-                key: const ValueKey('setting-app-theme'),
-                label: '앱 테마',
-                value: value.appTheme,
-                options: const [
-                  (AppThemeMode.system, '시스템'),
-                  (AppThemeMode.light, '밝게'),
-                  (AppThemeMode.dark, '어둡게'),
-                ],
-                onChanged: (v) =>
-                    settings.update((s) => s.copyWith(appTheme: v)),
-              ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    const Icon(Icons.brightness_6_outlined, size: 20),
-                    const SizedBox(width: 10),
-                    const Text(
-                      '화면 밝기',
-                      style: TextStyle(fontWeight: FontWeight.w600),
+                    Row(
+                      children: [
+                        const Icon(Icons.brightness_6_outlined, size: 20),
+                        const SizedBox(width: 10),
+                        const Expanded(
+                          child: Text(
+                            '로드뷰 밝기',
+                            style: TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        Text('${(value.brightness * 100).round()}%'),
+                      ],
                     ),
-                    Expanded(
-                      child: Slider(
-                        key: const ValueKey('setting-brightness'),
-                        value: value.brightness,
-                        min: AppSettings.minBrightness,
-                        divisions: 6,
-                        label: '${(value.brightness * 100).round()}%',
-                        onChanged: (v) =>
-                            settings.update((s) => s.copyWith(brightness: v)),
-                      ),
+                    Slider(
+                      key: const ValueKey('setting-brightness'),
+                      value: value.brightness,
+                      min: AppSettings.minBrightness,
+                      divisions: 6,
+                      label: '${(value.brightness * 100).round()}%',
+                      onChanged: (v) =>
+                          settings.update((s) => s.copyWith(brightness: v)),
                     ),
-                    Text('${(value.brightness * 100).round()}%'),
                   ],
                 ),
               ),
@@ -653,6 +642,44 @@ class _DisplaySection extends StatelessWidget {
                 onChanged: (on) => settings.update(
                   (s) => s.copyWith(keepSettingsScreenOn: on),
                 ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ShowroomSection extends StatelessWidget {
+  const _ShowroomSection({required this.settings});
+  final SettingsController settings;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = settings.value;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('정차 쇼룸'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text('쇼룸 화질만 바뀝니다. 주행 로드뷰는 경량 렌더러를 사용합니다.'),
+        ),
+        Card(
+          child: Column(
+            children: [
+              _Choice<RenderQuality>(
+                key: const ValueKey('setting-render-quality'),
+                label: '쇼룸 화질',
+                value: value.renderQuality,
+                options: const [
+                  (RenderQuality.auto, '자동'),
+                  (RenderQuality.high, '고품질'),
+                  (RenderQuality.saver, '절약'),
+                ],
+                onChanged: (v) =>
+                    settings.update((s) => s.copyWith(renderQuality: v)),
               ),
             ],
           ),
@@ -684,7 +711,13 @@ class _LayerSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('표시 항목'),
+        const _SectionTitle('로드뷰 표시 항목'),
+        const Padding(
+          padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
+          child: Text(
+            '차선·주변 객체·경로는 주행 로드뷰에만 적용됩니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
+          ),
+        ),
         Card(
           child: Column(
             children: [
@@ -696,7 +729,7 @@ class _LayerSection extends StatelessWidget {
               ),
               toggle(
                 'objects',
-                '주변 차량',
+                '주변 객체·거리 표시',
                 value.showObjects,
                 (s, on) => s.copyWith(showObjects: on),
               ),
@@ -708,7 +741,7 @@ class _LayerSection extends StatelessWidget {
               ),
               toggle(
                 'hud',
-                '속도와 제한속도',
+                '속도·설정속도·제한속도',
                 value.showHud,
                 (s, on) => s.copyWith(showHud: on),
               ),
@@ -910,7 +943,7 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
                           if (entry.id == selected)
                             const Icon(
                               Icons.check_circle,
-                              color: Color(0xFF58F2C2),
+                              color: Color(0xFF087E8B),
                             ),
                           if (!entry.builtIn)
                             IconButton(
@@ -995,7 +1028,7 @@ class VehicleModelCard extends StatelessWidget {
                   decoration: BoxDecoration(
                     color: Color(manifest.appearance.paintArgb),
                     shape: BoxShape.circle,
-                    border: Border.all(color: Colors.white54),
+                    border: Border.all(color: Color(0xFF62717F)),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -1012,13 +1045,13 @@ class VehicleModelCard extends StatelessWidget {
               '길이 ${meters(dimensions.length)} m   폭 ${meters(dimensions.width)} m'
               '   높이 ${meters(dimensions.height)} m'
               '   축간거리 ${meters(dimensions.wheelbase)} m',
-              style: const TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
+              style: const TextStyle(color: Color(0xFF62717F), fontSize: 12),
             ),
             for (final warning in result.warnings) ...[
               const SizedBox(height: 6),
               Text(
                 warning,
-                style: const TextStyle(color: Color(0xFFFFC857), fontSize: 12),
+                style: const TextStyle(color: Color(0xFF976000), fontSize: 12),
               ),
             ],
           ],

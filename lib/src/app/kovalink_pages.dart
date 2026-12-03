@@ -1,3 +1,4 @@
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
@@ -23,6 +24,7 @@ class KovaLinkPages {
   const KovaLinkPages({
     required this.controller,
     this.vehicleModel,
+    this.vehicleSupport,
     this.settings,
     this.library,
     this.modelPicker = pickModelFileWithSystemPicker,
@@ -33,6 +35,7 @@ class KovaLinkPages {
   });
 
   final GatewayController controller;
+  final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
   final SettingsController? settings;
   final VehicleModelLibrary? library;
@@ -111,6 +114,7 @@ class KovaLinkPages {
           child: SettingsScreen(
             controller: controller,
             vehicleModel: vehicleModel,
+            vehicleSupport: vehicleSupport,
             settings: settings,
             library: library,
             modelPicker: modelPicker,

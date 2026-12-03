@@ -1,7 +1,8 @@
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'dart:async';
 import 'package:kovalink/src/settings/app_settings.dart';
 import 'package:kovalink/src/features/road_view/feature_activity.dart';
-// "kovapilot 설정" tab: connection card + settings drawn from the gateway's
+// "kovapilot 설정" tab: header actions + settings drawn from the gateway's
 // kova_params document. Nothing here lists settings by name; titles,
 // descriptions, groups and options all come from the document.
 import 'package:flutter/material.dart';
@@ -9,10 +10,10 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 
-const _muted = Color(0xFFACBAC6);
-const _accent = Color(0xFF58F2C2);
-const _warn = Color(0xFFFFC857);
-const _danger = Color(0xFFFF6B72);
+const _muted = KovaTheme.muted;
+const _accent = KovaTheme.accentText;
+const _warn = KovaTheme.warning;
+const _danger = KovaTheme.danger;
 
 /// Presentation only; owned by SettingsScreen for its gateway lifetime.
 class KovaSettingsViewMemory {
@@ -25,6 +26,8 @@ class KovaParamsPanel extends StatefulWidget {
   const KovaParamsPanel({
     required this.controller,
     required this.address,
+    this.onOpenConnect,
+    this.onOpenInfo,
     this.gateway,
     this.settings,
     this.viewMemory,
@@ -33,6 +36,8 @@ class KovaParamsPanel extends StatefulWidget {
   });
 
   final KovaParamsController controller;
+  final VoidCallback? onOpenConnect;
+  final VoidCallback? onOpenInfo;
   final GatewayController? gateway;
   final SettingsController? settings;
   final KovaSettingsViewMemory? viewMemory;
@@ -54,6 +59,23 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
   String get _query => _memory.search.trim().toLowerCase();
   bool get _filtering => _query.isNotEmpty || _memory.favoritesOnly;
   final _searchScroll = ScrollController(keepScrollOffset: false);
+  bool _refreshing = false;
+
+  bool get _canRefresh =>
+      !_refreshing &&
+      widget.controller.pending.isEmpty &&
+      (widget.controller.status == KovaLinkStatus.connected ||
+          widget.controller.status == KovaLinkStatus.stale);
+
+  Future<void> _refresh() async {
+    if (!_canRefresh) return;
+    setState(() => _refreshing = true);
+    try {
+      await widget.controller.refresh();
+    } finally {
+      if (mounted) setState(() => _refreshing = false);
+    }
+  }
 
   @override
   void dispose() {
@@ -110,11 +132,60 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  "차량 설정",
-                  style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                Wrap(
+                  key: const ValueKey('kova-settings-header'),
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
+                  runSpacing: 4,
+                  children: [
+                    Text(
+                      "차량 설정",
+                      style: Theme.of(context).textTheme.headlineSmall
+                          ?.copyWith(fontWeight: FontWeight.w700),
+                    ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        IconButton(
+                          key: const ValueKey('kova-refresh'),
+                          tooltip: '설정 새로고침',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: _canRefresh ? _refresh : null,
+                          icon: _refreshing
+                              ? const SizedBox.square(
+                                  dimension: 20,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                  ),
+                                )
+                              : const Icon(Icons.refresh),
+                        ),
+                        IconButton(
+                          key: const ValueKey('kova-open-connect'),
+                          tooltip: '장치 연결',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: widget.onOpenConnect,
+                          icon: const Icon(Icons.link),
+                        ),
+                        IconButton(
+                          key: const ValueKey('kova-open-info'),
+                          tooltip: 'Git·차량 정보',
+                          constraints: const BoxConstraints.tightFor(
+                            width: 48,
+                            height: 48,
+                          ),
+                          onPressed: widget.onOpenInfo,
+                          icon: const Icon(Icons.info_outline),
+                        ),
+                      ],
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 6),
                 const Text(
@@ -124,11 +195,7 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
               ],
             ),
           ),
-          KovaConnectionCard(
-            controller: controller,
-            address: widget.address,
-            now: widget.now,
-          ),
+          _KovaSafetyNotices(controller: controller),
           if (document == null)
             const Card(
               key: ValueKey("kova-empty"),
@@ -271,170 +338,62 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
   );
 }
 
-String _ago(DateTime? at, DateTime now) {
-  if (at == null) return '아직 못 불러옴';
-  final seconds = now.difference(at).inSeconds;
-  if (seconds < 5) return '방금 불러옴';
-  if (seconds < 60) return '$seconds초 전에 불러옴';
-  return '${seconds ~/ 60}분 전에 불러옴';
-}
-
-class KovaConnectionCard extends StatelessWidget {
-  const KovaConnectionCard({
-    required this.controller,
-    required this.address,
-    this.now,
-    super.key,
-  });
-
+/// Keep write authorization, stale-data and parking notices visible even
+/// though connection management now lives on the existing device page.
+class _KovaSafetyNotices extends StatelessWidget {
+  const _KovaSafetyNotices({required this.controller});
   final KovaParamsController controller;
-
-  /// The found comma's settings address; null before one is found.
-  final String? address;
-  final DateTime Function()? now;
 
   @override
   Widget build(BuildContext context) {
-    final status = controller.status;
-    final (label, color, icon) = switch (status) {
-      KovaLinkStatus.disconnected => ('연결 안 됨', _muted, Icons.link_off),
-      KovaLinkStatus.connecting => ('연결 중', _warn, Icons.sync),
-      KovaLinkStatus.connected => ('연결됨', _muted, Icons.link),
-      KovaLinkStatus.stale => ('다시 연결하는 중', _warn, Icons.sync_problem),
-    };
     final document = controller.document;
     final lock = controller.writeLock;
-    final health = controller.health;
-    final clock = now ?? DateTime.now;
-    final shownAddress = controller.endpoint ?? address ?? '아직 찾은 콤마가 없어요';
-    return Card(
-      key: const ValueKey('kova-connection-card'),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(18, 16, 12, 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: 22),
-                const SizedBox(width: 10),
-                const Expanded(
-                  child: Text(
-                    'kovapilot',
-                    style: TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
-                  ),
-                ),
-                Container(
-                  key: const ValueKey('kova-status'),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: color.withValues(alpha: 0.16),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    label,
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.w700,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 8),
-            Text(
-              shownAddress,
-              style: const TextStyle(color: _muted, fontSize: 13),
-              overflow: TextOverflow.ellipsis,
-            ),
-            if (document != null || health != null)
-              Text(
-                _ago(controller.lastReadAt, clock()),
-                style: const TextStyle(color: _muted, fontSize: 12),
-              ),
-            if (document != null) ...[
-              const SizedBox(height: 10),
-              _Banner(
-                key: const ValueKey('kova-write-banner'),
-                color: lock == KovaWriteLock.none ? _muted : _warn,
-                icon: lock == KovaWriteLock.none
-                    ? Icons.lock_open
-                    : Icons.lock_outline,
-                text: lock == KovaWriteLock.none
-                    ? (controller.isLoopback
-                          ? '개발용 연결이에요. 설정을 바꿀 수 있어요.'
-                          : '설정을 바꿀 수 있어요.')
-                    : KovaParamsController.writeLockReason(lock),
-              ),
-              if (document.deviceOffroad == false &&
-                  document.deviceParked != true &&
-                  document.settings.values.any(
-                    (s) =>
-                        !s.hidden &&
-                        !s.saveAnytime &&
-                        s.access == KovaParamAccess.readWrite &&
-                        (s.applyPolicy == KovaApplyPolicy.offroad ||
-                            s.applyPolicy == KovaApplyPolicy.parked ||
-                            s.applyPolicy == KovaApplyPolicy.restart),
-                  )) ...[
-                const SizedBox(height: 6),
-                const _Banner(
-                  key: ValueKey('kova-onroad-banner'),
-                  color: _warn,
-                  icon: Icons.directions_car_filled_outlined,
-                  text: '일부 설정은 P에 두고 완전히 정차해야 바꿀 수 있어요.',
-                ),
-              ],
-            ],
-            if (controller.error case final error?) ...[
-              const SizedBox(height: 8),
-              Text(
-                error,
-                key: const ValueKey('kova-error'),
-                style: const TextStyle(color: _danger, fontSize: 12),
-              ),
-            ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (document != null) ...[
+          const SizedBox(height: 10),
+          _Banner(
+            key: const ValueKey('kova-write-banner'),
+            color: lock == KovaWriteLock.none ? _muted : _warn,
+            icon: lock == KovaWriteLock.none
+                ? Icons.lock_open
+                : Icons.lock_outline,
+            text: lock == KovaWriteLock.none
+                ? (controller.isLoopback
+                      ? '개발용 연결이에요. 설정을 바꿀 수 있어요.'
+                      : '설정을 바꿀 수 있어요.')
+                : KovaParamsController.writeLockReason(lock),
+          ),
+          if (document.deviceOffroad == false &&
+              document.deviceParked != true &&
+              document.settings.values.any(
+                (s) =>
+                    !s.hidden &&
+                    !s.saveAnytime &&
+                    s.access == KovaParamAccess.readWrite &&
+                    (s.applyPolicy == KovaApplyPolicy.offroad ||
+                        s.applyPolicy == KovaApplyPolicy.parked ||
+                        s.applyPolicy == KovaApplyPolicy.restart),
+              )) ...[
             const SizedBox(height: 6),
-            Wrap(
-              spacing: 8,
-              children: [
-                if (status == KovaLinkStatus.disconnected)
-                  FilledButton.icon(
-                    key: const ValueKey('kova-connect'),
-                    onPressed: address == null
-                        ? null
-                        : () => controller.connect(address!),
-                    icon: const Icon(Icons.link, size: 18),
-                    label: const Text('연결'),
-                  )
-                else if (status == KovaLinkStatus.connecting)
-                  const FilledButton(onPressed: null, child: Text('연결 중…'))
-                else ...[
-                  OutlinedButton.icon(
-                    key: const ValueKey('kova-refresh'),
-                    onPressed: controller.refresh,
-                    icon: const Icon(Icons.refresh, size: 18),
-                    label: const Text('새로고침'),
-                  ),
-                  TextButton(
-                    key: const ValueKey('kova-disconnect'),
-                    style: TextButton.styleFrom(
-                      foregroundColor: _muted,
-                      minimumSize: const Size(48, 48),
-                    ),
-                    onPressed: controller.disconnect,
-                    child: const Text('연결 끊기'),
-                  ),
-                ],
-              ],
+            const _Banner(
+              key: ValueKey('kova-onroad-banner'),
+              color: _warn,
+              icon: Icons.directions_car_filled_outlined,
+              text: '일부 설정은 P에 두고 완전히 정차해야 바꿀 수 있어요.',
             ),
           ],
-        ),
-      ),
+        ],
+        if (controller.error case final error?) ...[
+          const SizedBox(height: 8),
+          Text(
+            error,
+            key: const ValueKey('kova-error'),
+            style: const TextStyle(color: _danger, fontSize: 12),
+          ),
+        ],
+      ],
     );
   }
 }
@@ -1163,7 +1122,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         (currentState == 'pendingRestart' || currentState == 'awaitingStart') &&
         (changedFromApplied ||
             (currentState == 'pendingRestart' && s.appliedValue == null));
-    const later = Color(0xFF72A7FF);
+    const later = KovaTheme.pending;
     final policy = switch ((s.applyPolicy, currentState)) {
       (KovaApplyPolicy.immediate, 'applied') => ('바로 적용됨', _accent),
       (_, 'applied') => ('적용됨', _accent),
@@ -1361,7 +1320,7 @@ class _Details extends StatelessWidget {
       margin: const EdgeInsets.only(top: 4, bottom: 4),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: const Color(0x14FFFFFF),
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(

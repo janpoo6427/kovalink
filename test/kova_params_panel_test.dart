@@ -156,13 +156,20 @@ void main() {
     tester,
   ) async {
     await _pumpPanel(tester, kova);
-    expect(find.text('연결 안 됨'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
+    expect(
+      tester
+          .widget<IconButton>(find.byKey(const ValueKey('kova-refresh')))
+          .onPressed,
+      isNull,
+    );
     expect(find.byKey(const ValueKey('kova-empty')), findsOneWidget);
     expect(find.text('항시 조향'), findsNothing);
 
-    await tester.tap(find.byKey(const ValueKey('kova-connect')));
+    // Connection is managed by the device page, not this settings panel.
+    await kova.connect('http://127.0.0.1:18082');
     await tester.pump();
-    expect(find.text('연결됨'), findsOneWidget);
+    expect(find.byKey(const ValueKey('kova-settings-header')), findsOneWidget);
     expect(find.text("항시 조향"), findsNothing);
     await _openGroups(tester);
     expect(find.text("조향"), findsOneWidget);
@@ -576,23 +583,24 @@ void main() {
     ) async {
       final settings = SettingsController(store: MemorySettingsStore());
       await pumpScreen(tester, settings);
-      expect(find.text('시점'), findsOneWidget);
+      expect(find.text('로드뷰 시점'), findsOneWidget);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
 
       await tester.tap(find.text('연결 상태'));
       await tester.pump();
       expect(find.byKey(const ValueKey('session-card')), findsOneWidget);
-      expect(find.text('시점'), findsNothing);
+      expect(find.text('로드뷰 시점'), findsNothing);
 
       await tester.tap(find.text('kovapilot'));
       await tester.pump();
       expect(
-        find.byKey(const ValueKey('kova-connection-card')),
+        find.byKey(const ValueKey('kova-settings-header')),
         findsOneWidget,
       );
       // No comma found yet: no address (there is no comma.local default).
-      expect(find.text('아직 찾은 콤마가 없어요'), findsWidgets);
-      expect(find.text('시점'), findsNothing);
+      expect(find.byKey(const ValueKey('kova-empty')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
+      expect(find.text('로드뷰 시점'), findsNothing);
     });
   });
 
