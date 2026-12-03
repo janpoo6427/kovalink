@@ -471,9 +471,38 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   1.0,
                   ego.bottom - camera.horizonY,
                 );
+                var occupiedHalfWidth = (ego.width / 2);
+                for (final object in scene.objects) {
+                  if (object.distanceMeters < 0 || object.distanceMeters > 40) {
+                    continue;
+                  }
+                  for (final x in [
+                    object.distanceMeters - object.length / 2,
+                    object.distanceMeters + object.length / 2,
+                  ]) {
+                    for (final y in [
+                      object.leftMeters - object.width / 2,
+                      object.leftMeters + object.width / 2,
+                    ]) {
+                      final point = camera.project(V3(x, y, object.height));
+                      if (point != null) {
+                        occupiedHalfWidth = math.max(
+                          occupiedHalfWidth,
+                          (point.offset.dx - camera.center.dx).abs(),
+                        );
+                      }
+                    }
+                  }
+                }
                 final fit = portrait
                     ? (availableHeight / visibleDepth).clamp(.12, .80)
-                    : (corridor / (constraints.maxWidth * .45)).clamp(.45, .85);
+                    : math.min(
+                        (corridor / (constraints.maxWidth * .45)).clamp(
+                          .30,
+                          .85,
+                        ),
+                        corridor / (2 * occupiedHalfWidth + 24),
+                      );
                 final centerX = portrait
                     ? camera.center.dx
                     : (left + right) / 2;
@@ -483,14 +512,20 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     ? fittedBottom - dockLayout.navigationArea.top + 24
                     : fittedBottom - constraints.maxHeight + 24;
                 roadFrame = DirectorFrame(
-                  camera: PerspectiveCamera(
-                    eye: camera.eye,
-                    pitchRadians: camera.pitchRadians,
-                    yawRadians: camera.yawRadians,
-                    focalPixels: camera.focalPixels * fit,
-                    center: Offset(centerX, camera.center.dy - shift),
-                    viewportSize: constraints.biggest,
-                  ),
+                  camera: portrait && availableHeight < 200
+                      ? _compactRoadCamera(
+                          constraints.biggest,
+                          dockLayout,
+                          availableHeight,
+                        )
+                      : PerspectiveCamera(
+                          eye: camera.eye,
+                          pitchRadians: camera.pitchRadians,
+                          yawRadians: camera.yawRadians,
+                          focalPixels: camera.focalPixels * fit,
+                          center: Offset(centerX, camera.center.dy - shift),
+                          viewportSize: constraints.biggest,
+                        ),
                   rollRadians: roadFrame.rollRadians,
                   path: roadFrame.path,
                   blindSpots: roadFrame.blindSpots,
@@ -628,6 +663,22 @@ class _RoadViewScreenState extends State<RoadViewScreen>
           },
         );
       },
+    );
+  }
+
+  // A lower chase eye keeps near/far cars legible within the short band.
+  // These are display camera parameters; world coordinates remain untouched.
+  PerspectiveCamera _compactRoadCamera(
+    Size size,
+    HudLayout layout,
+    double height,
+  ) {
+    return PerspectiveCamera(
+      eye: const V3(-14, 0, 4),
+      pitchRadians: .05,
+      focalPixels: math.min(size.width * .625, height * 2.2),
+      center: Offset(size.width / 2, layout.cockpitArea.bottom + 30),
+      viewportSize: size,
     );
   }
 

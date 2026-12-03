@@ -53,6 +53,97 @@ Future<void> _pumpDesign(
 }
 
 void main() {
+  testWidgets(
+    "small portrait preserves full-scale status and cannot share signal row",
+    (t) async {
+      await t.runAsync(loadReviewFonts);
+      addTearDown(t.view.reset);
+      const size = Size(320, 640);
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      Rect? stablePlate;
+      Rect? stableSignal;
+      for (final state in [
+        "engaged",
+        "standby",
+        "preparing",
+        "unknown",
+        "stale",
+      ]) {
+        final scene = state == "stale"
+            ? RoadScene.unavailable
+            : RoadScene.fromJson({
+                ...fixture.frame(),
+                if (state != "unknown") "engaged": state == "engaged",
+                "preparing": state == "preparing",
+                "objects": <Object>[],
+              });
+        var taps = 0;
+        await t.pumpWidget(
+          MaterialApp(
+            home: MediaQuery(
+              data: const MediaQueryData(
+                size: size,
+                textScaler: TextScaler.linear(2),
+              ),
+              child: Scaffold(
+                body: DriveHud(
+                  scene: scene,
+                  compact: true,
+                  onSupportPressed: () => taps++,
+                ),
+              ),
+            ),
+          ),
+        );
+        await t.pump();
+        final support = t.getRect(
+          find.byKey(const ValueKey("drive-vehicle-support-chip")),
+        );
+        final signal = t.getRect(find.byType(SignalPill));
+        final plate = t.getRect(
+          find.byKey(const ValueKey("drive-cockpit-plate")),
+        );
+        final signs = t.getRect(find.byKey(const ValueKey("drive-speed-pair")));
+        final visual = find.byKey(const ValueKey("drive-support-visual"));
+        final label = find.descendant(of: visual, matching: find.byType(Text));
+        final textContext = t.element(label);
+        final labelBox = t.renderObject<RenderBox>(label);
+        expect(labelBox.getTransformTo(null).getMaxScaleOnAxis(), 1);
+        if (stablePlate != null) expect(plate, stablePlate);
+        if (stableSignal != null) expect(signal, stableSignal);
+        stablePlate = plate;
+        stableSignal = signal;
+        expect(MediaQuery.textScalerOf(textContext).scale(13), 26);
+        expect(support.height, greaterThanOrEqualTo(48));
+        expect(support.overlaps(signal), isFalse);
+        expect(support.overlaps(signs), isFalse);
+        // Even the minimum supported signal row cannot share this status row
+        // at the requested text scale. Keep this constraint explicit rather
+        // than shrinking status text or removing a traffic-light field.
+        expect(
+          support.width + HudLayout.gap + HudLayout.minSignalWidth,
+          greaterThan(size.width - 2 * HudLayout.margin),
+        );
+        final expected = switch (state) {
+          "engaged" => "조향 보조 작동 중",
+          "standby" => "조향 보조 대기",
+          "preparing" => "콤마 준비 중",
+          "unknown" => "조향 상태 확인 중",
+          _ => "주행 정보 수신 지연",
+        };
+        expect(find.text(expected), findsOneWidget);
+        await t.tapAt(Offset(support.center.dx, support.top + 1));
+        expect(taps, 1);
+        expect(t.takeException(), isNull);
+        expect(signs.bottom, closeTo(108.3, .1));
+        expect(support.top - signs.bottom, inInclusiveRange(3, 4));
+        expect(signal.top - support.bottom, HudLayout.gap);
+        expect(plate.bottom - signal.bottom, HudLayout.gap);
+      }
+    },
+  );
+
   testWidgets("cockpit hugs instruments without consuming the road corridor", (
     t,
   ) async {

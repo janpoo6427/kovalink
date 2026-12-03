@@ -56,3 +56,32 @@ Logs: checker-road-polish-full.log, checker-road-polish-focused.log,
 checker-road-polish-capture.log, checker-road-polish-analyze-final.log in
 /home/ec2-user/kova/reports/. Full suite preceded the final short-landscape
 left-bound refinement; focused suite and capture matrix cover that refinement.
+
+## Compact viewport continuation
+
+The 320px/2x cockpit cannot safely be compacted further: actual Korean support
+text requires 177–256px plus 196px minimum signal width, exceeding the 288px
+inner width; its 48px support target and text scaler are preserved. Regression
+coverage now includes engaged/standby/preparing/unknown/stale support states.
+
+Short portrait uses a lower, re-positioned perspective camera instead of scaling
+the tall scene to thumbnail size. World coordinates, vehicle dimensions and
+reported objects remain unchanged. Large-font ego projected width is asserted
+at least28px. Visual review confirms the lead is separate but still very small;
+this is improved visibility, NOT a claim of satisfactory driving readability.
+
+Landscape framing additionally fits reported nearby vehicle lateral envelopes
+within the instrument/navigation corridor. No object is removed or invented.
+This may change zoom when nearby objects change; temporal smoothness, curves,
+roll, arbitrary models and real-device behavior are not yet established.
+
+Capture matrix:5 sizes x3 text scales x2 adjacent distances (10m and1m),30 passed.
+Vehicle corner assertions cover nav/cockpit exclusion in these fixtures only.
+Shoulder/background geometry may still extend beneath panels; all-road-polygon
+visibility is not claimed. Captures remain synthetic, not device screenshots.
+
+Verification: full suite1170 passed/45 skipped; final portrait camera adjustment
+then passed30 captures and25 targeted regression tests; final analyze clean.
+Full suite started before the final portrait eye-height adjustment. Logs are
+checker-road-compact-{full,capture,focused,analyze-final}.log under reports.
+No deployment/device access. Saved as a design-development increment.
