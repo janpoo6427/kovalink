@@ -971,6 +971,14 @@ class RoadWorldPainter extends CustomPainter {
                 object: object,
               );
           }
+          SceneMarkers.paintEstimates(
+            f.canvas,
+            f.camera,
+            scene,
+            objects: [object],
+            viewpoint: viewpoint,
+            fontFamily: labelFontFamily,
+          );
         }),
       );
     }
@@ -1023,7 +1031,9 @@ class RoadWorldPainter extends CustomPainter {
   /// vehicles (kovapilot stock rear cells) are always the plain sedan.
   static VehicleMeshSet builtinBodyFor(TrackedObject object) {
     if (object.kind == TrackedObjectKind.truck) return BuiltinVehicles.truckSet;
-    if (object.approximate) return BuiltinVehicles.sedanSet;
+    if (object.approximate || object.displaySedan) {
+      return BuiltinVehicles.sedanSet;
+    }
     final id = object.id;
     if (id == null) return BuiltinVehicles.sedanSet;
     return _hash(id * 31 + 7) < 0.45

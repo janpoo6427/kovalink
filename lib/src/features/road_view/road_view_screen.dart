@@ -801,12 +801,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   onUnverified: _onGpuUnverified,
                   onEgoBounds: _onEgoBounds,
                 ),
-            if (widget.layers.objects && !underlay && frame.showroom == 0)
+            if (widget.layers.objects && !underlay && frame.showroom < .5)
               IgnorePointer(
                 child: CustomPaint(
                   painter: SceneMarkersPainter(
                     scene: scene,
                     frame: frame,
+                    viewpoint: widget.viewpoint,
                     egoLength: vehicleModel.profile.dimensions.length,
                     egoWidth: vehicleModel.profile.dimensions.width,
                     fontFamily: DefaultTextStyle.of(context).style.fontFamily,

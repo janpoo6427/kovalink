@@ -1,13 +1,16 @@
 import 'dart:math' as math;
+import 'package:kovalink/src/models/side_object_handoff.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 
-/// Bounded same-ID position smoothing for display only. Rear-cell and blind
-/// spot IDs identify sensor slots, not cars: never associate them with radar
-/// IDs. Missing observations are removed immediately, not extrapolated.
+/// Bounded same-ID smoothing followed by explicitly labelled side occupancy
+/// presentation. Raw sensor slots are not physical vehicle identities; the
+/// optional short visual bridge never changes raw objects or safety warnings.
 class ObjectContinuity {
+  final _handoff = SideObjectHandoff();
   final _last = <int, _Observation>{};
   int? _time;
   void reset() {
+    _handoff.reset();
     _last.clear();
     _time = null;
   }
@@ -69,12 +72,14 @@ class ObjectContinuity {
       final heading = scene.displayObjectHeadings[o];
       if (heading != null) headings[display] = heading;
     }
-    return scene.withGeometry(
-      plannedPath: scene.plannedPath,
-      laneLines: scene.laneLines,
-      roadEdges: scene.roadEdges,
-      displayObjectHeadings: Map.unmodifiable(headings),
-      displayObjects: List.unmodifiable(shown),
+    return _handoff.apply(
+      scene.withGeometry(
+        plannedPath: scene.plannedPath,
+        laneLines: scene.laneLines,
+        roadEdges: scene.roadEdges,
+        displayObjectHeadings: Map.unmodifiable(headings),
+        displayObjects: List.unmodifiable(shown),
+      ),
     );
   }
 }

@@ -1245,7 +1245,7 @@ class GpuRoadRenderer {
       0xFFF2F3F5,
       0xFF8C2A2E,
     ];
-    final id = o.id ?? (o.distanceMeters * 10).round();
+    final id = o.displayAppearanceId ?? o.id ?? (o.distanceMeters * 10).round();
     var h = (id * 0x27d4eb2d) & 0x7fffffff;
     h = (h ^ (h >> 15)) * 0x2c1b3c6d & 0x7fffffff;
     return colors[h % colors.length];

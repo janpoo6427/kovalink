@@ -395,17 +395,28 @@ phone access is unavailable.
 branches, 25 commits; dirty, updater text, hidden checkout and slow-git
 switches). Skipped unless `KOVA_E2E_GIT_HOOK` is set.
 
-### Display-only object continuity (2026-12-01)
+### Display-only object continuity (2026-12-04)
 
-The renderer may ease positions between adjacent observations of the same unique
-ID, source flags and side lane. The raw object list, lead selection, distances,
-velocities and blind-spot warnings remain unchanged. Presentation lag is bounded
-to 1.5m longitudinal / 0.3m lateral with an 80ms time constant. Leads, reverse,
-large jumps, duplicate IDs, source changes and frame gaps bypass/reset smoothing.
-Missing objects are removed immediately; the client never extrapolates occupancy.
+Same-ID easing retains its 80ms time constant and 1.5m / 0.3m lag bounds.
+Raw objects, source IDs, velocities, lead selection and safety warnings remain
+unchanged. Ordinary missing radar tracks still disappear immediately.
 
-Rear cell IDs (-1/-2) and blind-spot IDs (-3/-4) identify occupancy sources, not
-physical cars. The optional `blindSpot` flag is preserved. They must not be
-aliased to positive radar IDs by proximity alone. The server admission gap and
-source-switch jumps therefore remain visible; smooth cross-source tracking needs
-an explicit trustworthy association/validity contract, not invented detections.
+User-selected rear/side presentation additionally bridges a unique occupancy on
+each side: approaching rear-cell (-1/-2) -> blind-spot (-3/-4) -> nearby radar.
+This is a visual hypothesis, NOT identification of the same physical vehicle.
+Two observations are required before bridging; multiple objects on a side,
+duplicate IDs, unexpected source order, opposite motion, large/lateral jumps,
+reverse, unknown/missing object data, stale telemetry, clock reset or a frame
+gap over 250ms discard continuity. Sensor-slot IDs are never replaced by aliases.
+
+A confirmed rear/blind occupancy may be held at its last drawn position for at
+most 200ms from the last real observation; empty frames never renew that timer.
+No unmeasured forward motion is invented during a gap. Source replacement eases
+by following measured displacement and reducing the remaining offset at 12m/s
+longitudinal and 2m/s lateral. Continuing same-ID tracking extends past the
+initial handoff zone so it does not jump at its boundary.
+Held or displaced transition vehicles show an explicit Korean `추정` label on
+both CPU and GPU overlays. Linked appearance stays consistent rather than
+switching sedan/SUV/color solely because the source ID changes. Display metadata
+is local only and is not accepted from telemetry. No vehicle control or source
+admission logic is changed. Ambiguous transitions remain visibly discontinuous.

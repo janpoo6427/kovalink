@@ -41,6 +41,7 @@ class GatewayController extends ChangeNotifier {
   /// Local receive watchdog; independent of vehicle timestamps and packets.
   static const telemetryTimeout = Duration(seconds: 1);
   Timer? _telemetryTimer;
+  Timer? _displayHoldTimer;
   bool telemetryStale = false;
   Timer? _demoTimer;
   DemoDriveScenario? _scenario;
@@ -262,6 +263,39 @@ class GatewayController extends ChangeNotifier {
           ),
         ),
       );
+      _displayHoldTimer?.cancel();
+      final deadlines =
+          scene.renderedObjects
+              .map((o) => o.displayHoldUntilNanos)
+              .whereType<int>()
+              .toList()
+            ..sort();
+      if (deadlines.isNotEmpty) {
+        final captured = scene;
+        final remaining = (deadlines.first - scene.monotonicTimeNanos).clamp(
+          0,
+          200000000,
+        );
+        _displayHoldTimer = Timer(
+          Duration(microseconds: (remaining / 1000).ceil()),
+          () {
+            if (!identical(scene, captured)) return;
+            _objectContinuity.reset();
+            // A stopped socket must not extend a 200ms ghost to the ordinary
+            // telemetry timeout. Conservatively remove all held occupancies.
+            scene = scene.withGeometry(
+              plannedPath: scene.plannedPath,
+              laneLines: scene.laneLines,
+              roadEdges: scene.roadEdges,
+              displayObjectHeadings: scene.displayObjectHeadings,
+              displayObjects: scene.renderedObjects
+                  .where((o) => o.displayHoldUntilNanos == null)
+                  .toList(growable: false),
+            );
+            notifyListeners();
+          },
+        );
+      }
       lastTelemetryAt = DateTime.now();
       telemetryStale = false;
       errorMessage = null;
@@ -295,6 +329,8 @@ class GatewayController extends ChangeNotifier {
   void _closeTransport({bool closeSocket = true}) {
     _telemetryTimer?.cancel();
     _telemetryTimer = null;
+    _displayHoldTimer?.cancel();
+    _displayHoldTimer = null;
     telemetryStale = false;
     scene = RoadScene.unavailable;
     _smoother.reset();

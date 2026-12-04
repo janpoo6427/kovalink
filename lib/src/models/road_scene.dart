@@ -353,6 +353,10 @@ class TrackedObject {
     this.blindSpot = false,
     this.motionHeadingRadians,
     this.motionSpeedMps,
+    this.displayHoldUntilNanos,
+    this.displayEstimated = false,
+    this.displayAppearanceId,
+    this.displaySedan = false,
   });
 
   /// Gap from the ego front bumper to the object's rear, meters.
@@ -380,8 +384,21 @@ class TrackedObject {
   final bool approximate;
   final bool blindSpot;
 
+  /// Local presentation metadata, never parsed from telemetry.
+  final int? displayHoldUntilNanos;
+  final bool displayEstimated;
+  final int? displayAppearanceId;
+  final bool displaySedan;
+
   /// Presentation-only clone. Source identity, flags and velocities survive.
-  TrackedObject atDisplayPosition(double x, double y) => TrackedObject(
+  TrackedObject atDisplayPosition(
+    double x,
+    double y, {
+    int? holdUntilNanos,
+    bool? estimated,
+    int? appearanceId,
+    bool? sedan,
+  }) => TrackedObject(
     distanceMeters: x,
     leftMeters: y,
     relativeSpeedMps: relativeSpeedMps,
@@ -398,6 +415,10 @@ class TrackedObject {
     blindSpot: blindSpot,
     motionHeadingRadians: motionHeadingRadians,
     motionSpeedMps: motionSpeedMps,
+    displayHoldUntilNanos: holdUntilNanos,
+    displayEstimated: estimated ?? displayEstimated,
+    displayAppearanceId: appearanceId ?? displayAppearanceId,
+    displaySedan: sedan ?? displaySedan,
   );
 
   /// Estimated ground motion for a radar track crossing the road.
