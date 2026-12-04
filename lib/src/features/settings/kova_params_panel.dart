@@ -374,7 +374,7 @@ class KovaConnectionCard extends StatelessWidget {
                   document.deviceParked != true &&
                   document.settings.values.any(
                     (s) =>
-                        s.longitudinalBlock == null &&
+                        !s.hidden &&
                         !s.saveAnytime &&
                         s.access == KovaParamAccess.readWrite &&
                         (s.applyPolicy == KovaApplyPolicy.offroad ||
@@ -500,49 +500,23 @@ class _GroupCard extends StatelessWidget {
     final locale = document.defaultLocale;
     final title = group.title?.resolve(defaultLocale: locale) ?? '기타';
     final description = group.description?.resolve(defaultLocale: locale);
-    // Items that need openpilot longitudinal control are replaced, at the
-    // first one's place, by a note naming them while it does not run. A
-    // bundle is one item: replaced when all of its settings need it.
-    String? blockOf(KovaParamEntry entry) {
-      final reasons = {
-        for (final setting in entry.settings) setting.longitudinalBlock,
-      };
-      return reasons.length == 1 ? reasons.single : null;
-    }
-
-    String titleOf(KovaParamEntry entry) =>
-        (entry.bundle?.title ?? entry.setting!.title).resolve(
-          defaultLocale: locale,
-        );
-
-    final blocked = [
-      for (final entry in entries)
-        if (blockOf(entry) != null) entry,
-    ];
-    final shown = entries.length - blocked.length;
+    final shown = entries.length;
     final rows = <Widget>[
       for (final entry in entries)
-        if (blockOf(entry) == null)
-          if (entry.bundle case final bundle?)
-            KovaSettingBundleTile(
-              bundle: bundle,
-              settings: settings,
-              viewMemory: viewMemory,
-              document: document,
-              controller: controller,
-            )
-          else
-            KovaSettingTile(
-              setting: entry.setting!,
-              settings: settings,
-              document: document,
-              controller: controller,
-            )
-        else if (identical(entry, blocked.first))
-          KovaLongitudinalOnlyNote(
-            groupId: group.id,
-            reason: blockOf(entry)!,
-            features: [for (final e in blocked) titleOf(e)],
+        if (entry.bundle case final bundle?)
+          KovaSettingBundleTile(
+            bundle: bundle,
+            settings: settings,
+            viewMemory: viewMemory,
+            document: document,
+            controller: controller,
+          )
+        else
+          KovaSettingTile(
+            setting: entry.setting!,
+            settings: settings,
+            document: document,
+            controller: controller,
           ),
     ];
     return Card(
@@ -565,9 +539,7 @@ class _GroupCard extends StatelessWidget {
           style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
         ),
         subtitle: Text(
-          blocked.isEmpty
-              ? '$shown개 항목'
-              : '$shown개 항목 · 종방향 제어 필요 ${blocked.length}개',
+          '$shown개 항목',
           style: const TextStyle(color: _muted, fontSize: 13),
         ),
         children: [
@@ -594,41 +566,6 @@ class _GroupCard extends StatelessWidget {
       ),
     );
   }
-}
-
-/// Stands in for settings that need openpilot longitudinal control while it
-/// is off, saved for the next start, or unsupported on this vehicle.
-class KovaLongitudinalOnlyNote extends StatelessWidget {
-  KovaLongitudinalOnlyNote({
-    required this.groupId,
-    required this.reason,
-    required this.features,
-  }) : super(key: ValueKey('kova-long-only-$groupId'));
-
-  final String groupId;
-
-  /// [KovaParamSetting.longitudinalBlock] of the hidden settings.
-  final String reason;
-  final List<String> features;
-
-  static String message(String reason, List<String> features) {
-    final names = features.join(', ');
-    return switch (reason) {
-      'pendingRestart' => '종방향 제어가 저장됐어요 · 다음 시동부터 사용할 수 있는 기능: $names',
-      'unsupported' => '이 차량은 종방향 제어를 지원하지 않아요 · 사용할 수 없는 기능: $names',
-      _ => '종방향 제어를 켜면 사용할 수 있는 기능: $names',
-    };
-  }
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-    child: _Banner(
-      color: reason == 'unsupported' ? _muted : _warn,
-      icon: reason == 'unsupported' ? Icons.block : Icons.speed,
-      text: message(reason, features),
-    ),
-  );
 }
 
 /// One list item for a catalog bundle: its title and every member's value
@@ -840,6 +777,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
   }
 
   Future<void> _change(Object? value) async {
+    if (!mounted) return;
     final reviewed = s;
     setState(() => _inputError = null);
     if (s.risk == KovaRisk.control) {
@@ -910,7 +848,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
                 key: ValueKey('kova-options-${s.key}'),
                 shrinkWrap: true,
                 children: [
-                  for (final option in s.options)
+                  for (final option in s.selectableOptions)
                     ListTile(
                       key: ValueKey('kova-option-${s.key}-${option.value}'),
                       title: Text(option.label(defaultLocale: _locale)),
@@ -927,6 +865,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         ),
       ),
     );
+    if (!mounted) return;
     if (picked != null && !KovaParamOption(picked, null).matches(current)) {
       await _change(picked);
     }
@@ -941,7 +880,27 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
     final editable = lock == null;
     final control = s.control;
     final description = s.description?.resolve(defaultLocale: _locale);
+    if (s.hidden) return const SizedBox.shrink();
+    final dependentNames = [
+      for (final key in s.dependents)
+        if (widget.document.setting(key) case final child?)
+          child.title.resolve(defaultLocale: _locale),
+    ];
+    final guides = <String>{
+      if (s.guide != null) s.guide!.resolve(defaultLocale: _locale),
+      for (final option in s.hiddenOptions)
+        if (option.guide != null) option.guide!.resolve(defaultLocale: _locale),
+    };
 
+    final age = controller.lastReadAt == null
+        ? null
+        : DateTime.now().difference(controller.lastReadAt!);
+    final runtimeFresh =
+        controller.status == KovaLinkStatus.connected &&
+        !hasPending &&
+        age != null &&
+        !age.isNegative &&
+        age <= const Duration(seconds: 6);
     final notice = controller.notices[s.key];
 
     if ((control == KovaParamControl.slider ||
@@ -1050,12 +1009,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
           FeatureActivity(
             id: s.key,
             setting: s,
-            fresh:
-                controller.status == KovaLinkStatus.connected &&
-                !hasPending &&
-                controller.lastReadAt != null &&
-                DateTime.now().difference(controller.lastReadAt!) <=
-                    const Duration(seconds: 6),
+            fresh: runtimeFresh,
             locale: _locale,
           ),
           if (description != null) ...[
@@ -1065,6 +1019,16 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
               style: const TextStyle(color: _muted, fontSize: 13, height: 1.4),
             ),
           ],
+          if (dependentNames.isNotEmpty)
+            _Line(
+              color: _muted,
+              text: '켜면 사용할 수 있는 기능: ${dependentNames.join(', ')}',
+            ),
+          for (final guide in guides)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(guide, key: ValueKey('kova-guide-${s.key}-$guide')),
+            ),
           const SizedBox(height: 6),
           Wrap(spacing: 6, runSpacing: 6, children: _badges()),
           if (controller.status == KovaLinkStatus.connected &&
@@ -1080,7 +1044,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
                   '저장값 ${s.describe(s.value, defaultLocale: _locale)} · '
                   '현재 적용값 ${s.describe(s.appliedValue, defaultLocale: _locale)}',
             ),
-          if (controller.status == KovaLinkStatus.connected)
+          if (runtimeFresh)
             for (final status in s.runtimeStates)
               _Line(
                 icon: Icons.info_outline,
@@ -1191,10 +1155,6 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
     }
     final connected = widget.controller.status == KovaLinkStatus.connected;
     final currentState = connected ? s.applyState : null;
-    final needsCondition =
-        connected &&
-        s.value != s.defaultValue &&
-        s.dependencies.any((dependency) => dependency.state != 'met');
     // Policy alone does not mean a saved change is awaiting application.
     final changedFromApplied =
         s.appliedValue != null && s.value != s.appliedValue;
@@ -1204,39 +1164,28 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         (changedFromApplied ||
             (currentState == 'pendingRestart' && s.appliedValue == null));
     const later = Color(0xFF72A7FF);
-    final policy = needsCondition
-        ? ('저장됨 · 아래 조건이 맞아야 동작', _warn)
-        : switch ((s.applyPolicy, currentState)) {
-            (KovaApplyPolicy.immediate, 'applied') => ('바로 적용됨', _accent),
-            (_, 'applied') => ('적용됨', _accent),
-            (_, 'applying') => ('저장됨 · 적용 중', _muted),
-            (_, 'pendingRestart') when restartPending => (
-              '저장됨 · 다음 시동부터 적용',
-              _warn,
-            ),
-            (_, 'pendingRestart') => null,
-            (_, 'pendingParked') => ('저장됨 · P 정차 시 적용', _warn),
-            (_, 'awaitingLongitudinal') => ('종방향 제어 적용 대기', _warn),
-            (_, 'awaitingStart') when restartPending => (
-              '저장됨 · 다음 시동부터 적용',
-              later,
-            ),
-            (_, 'awaitingStart') => null,
-            (KovaApplyPolicy.immediate, _) when connected => (
-              '저장값 · 적용 상태 확인 안 됨',
-              _muted,
-            ),
-            (KovaApplyPolicy.offroad, _) when !s.saveAnytime => (
-              'P 정차 중 변경',
-              _warn,
-            ),
-            (KovaApplyPolicy.parked, _) => (
-              s.saveAnytime ? 'P 정차 시 적용' : 'P 정차 중 변경',
-              _warn,
-            ),
-            (KovaApplyPolicy.offroad || KovaApplyPolicy.restart, _) => null,
-            _ => null,
-          };
+    final policy = switch ((s.applyPolicy, currentState)) {
+      (KovaApplyPolicy.immediate, 'applied') => ('바로 적용됨', _accent),
+      (_, 'applied') => ('적용됨', _accent),
+      (_, 'applying') => ('저장됨 · 적용 중', _muted),
+      (_, 'pendingRestart') when restartPending => ('저장됨 · 다음 시동부터 적용', _warn),
+      (_, 'pendingRestart') => null,
+      (_, 'pendingParked') => ('저장됨 · P 정차 시 적용', _warn),
+      (_, 'awaitingLongitudinal') => ('종방향 제어 적용 대기', _warn),
+      (_, 'awaitingStart') when restartPending => ('저장됨 · 다음 시동부터 적용', later),
+      (_, 'awaitingStart') => null,
+      (KovaApplyPolicy.immediate, _) when connected => (
+        '저장값 · 적용 상태 확인 안 됨',
+        _muted,
+      ),
+      (KovaApplyPolicy.offroad, _) when !s.saveAnytime => ('P 정차 중 변경', _warn),
+      (KovaApplyPolicy.parked, _) => (
+        s.saveAnytime ? 'P 정차 시 적용' : 'P 정차 중 변경',
+        _warn,
+      ),
+      (KovaApplyPolicy.offroad || KovaApplyPolicy.restart, _) => null,
+      _ => null,
+    };
     return [
       if (policy case (final text, final color))
         _Badge(text, color, key: ValueKey('kova-badge-policy-${s.key}')),

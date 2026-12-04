@@ -26,6 +26,17 @@ String? _text(Object? value, {int limit = 160}) {
   return clean.isEmpty ? null : clean;
 }
 
+LocalizedText? _guide(Object? raw) {
+  if (raw == null) return null;
+  if (raw is! Map) throw const FormatException('Invalid feature guide');
+  final values = <String, String>{};
+  for (final locale in const ['ko', 'en']) {
+    final text = _text(raw[locale], limit: 8192);
+    if (text != null) values[locale] = text;
+  }
+  return values.isEmpty ? null : LocalizedText(Map.unmodifiable(values));
+}
+
 @immutable
 class VehicleRunningModel {
   const VehicleRunningModel({
@@ -125,11 +136,13 @@ class VehicleSupportedFeature {
     this.name,
     required this.state,
     this.reason,
+    this.guide,
   });
   final String id;
   final String? name;
   final VehicleFeatureState state;
   final String? reason;
+  final LocalizedText? guide;
   String get displayName =>
       name ??
       id
@@ -143,6 +156,7 @@ class VehicleSupportedFeature {
     if (name != null) 'name': name,
     'state': state.name,
     'reason': reason,
+    if (guide != null) 'guide': guide!.values,
   };
 }
 
@@ -168,7 +182,7 @@ class VehicleInfoSnapshot {
     _ => '출처 확인 안 됨',
   };
 
-  /// Retain all states; display/count only explicitly supported entries.
+  /// Retain/display all states; count only explicitly supported entries.
   /// null = no authoritative list; [] = confirmed empty list.
   final List<VehicleSupportedFeature>? supportedFeatures;
   bool get fullyKnown =>
@@ -215,6 +229,7 @@ class VehicleInfoSnapshot {
               _ => VehicleFeatureState.unknown,
             },
             reason: _text(feature['reason'], limit: 1024),
+            guide: _guide(feature['guide']),
           ),
         );
       }
@@ -321,6 +336,7 @@ class VehicleInfoSnapshot {
             name: f.name ?? safeTitle,
             state: f.state,
             reason: f.reason,
+            guide: f.guide,
           );
         }).toList(),
       );

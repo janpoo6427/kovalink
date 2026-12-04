@@ -1,3 +1,4 @@
+import 'package:kovalink/src/network/comma_registry.dart';
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
@@ -8,8 +9,7 @@ import 'package:kovalink/src/kova_params/kova_params_client.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
-import 'package:kovalink/src/network/comma_registry.dart';
-import 'package:kovalink/src/network/gateway_pin.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
@@ -34,6 +34,15 @@ Map<String, dynamic> supportJson([String state = 'met']) {
 
 KovaParamsDocument doc([String state = 'met']) =>
     KovaParamsDocument.fromJson(supportJson(state));
+
+VehicleInfoSnapshot supportInfo([String state = 'supported']) =>
+    VehicleInfoSnapshot.fromJson({
+      'schemaVersion': 1,
+      'supportedFeatures': [
+        for (final entry in vehicleSupportNames.entries)
+          {'id': entry.key, 'name': entry.value, 'state': state},
+      ],
+    });
 
 class DeferredStore extends MemoryVehicleSupportStore {
   final ready = Completer<Object?>();
@@ -82,59 +91,70 @@ class HeldGateway extends FakeKovaGateway {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   test(
-    'once per epoch, unknown retries, false preference does not remove support',
+    'settings never establish support, while API observations persist once per epoch',
     () async {
       final store = MemoryVehicleSupportStore();
       final cache = VehicleSupportController(store: store)
         ..selectIdentity(pinA);
       addTearDown(cache.dispose);
-      cache.observe(identity: pinA, epoch: 1, document: doc('unknown'));
-      expect(cache.value, isNull);
-      cache.observe(identity: pinA, epoch: 1, document: doc());
+      for (final state in [
+        'met',
+        'unmet',
+        'pendingRestart',
+        'unsupported',
+        'unknown',
+      ]) {
+        cache.observe(identity: pinA, epoch: 1, document: doc(state));
+        expect(cache.value, isNull);
+        expect(extractVehicleSupport(doc(state)).fullyKnown, isFalse);
+      }
+      cache.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
       expect(cache.value!.features, hasLength(4));
-      cache.observe(identity: pinA, epoch: 1, document: doc('unsupported'));
+      cache.observeVehicleInfo(
+        identity: pinA,
+        epoch: 1,
+        info: supportInfo('unsupported'),
+      );
       expect(cache.value!.features, hasLength(4));
       await cache.persisted;
       expect(store.writes, 1);
       final offline = VehicleSupportController(store: store);
+      addTearDown(offline.dispose);
       await offline.load();
       expect(offline.value!.features, hasLength(4));
-      offline.dispose();
-      cache.observe(identity: pinA, epoch: 2, document: doc('unsupported'));
+      cache.observeVehicleInfo(
+        identity: pinA,
+        epoch: 2,
+        info: supportInfo('unsupported'),
+      );
       expect(cache.value!.features, isEmpty);
       await cache.persisted;
       expect(store.writes, 2);
-      final reloaded = VehicleSupportController(store: store);
-      addTearDown(reloaded.dispose);
-      await reloaded.load();
-      expect(reloaded.value!.identity, pinA);
-      expect(reloaded.value!.featureIds, isEmpty);
+      expect(VehicleSupportSnapshot.fromJson(store.data)!.identity, pinA);
     },
   );
 
-  test('unknown and conflicting states preserve previous snapshot', () async {
-    final cache = VehicleSupportController(store: MemoryVehicleSupportStore())
-      ..selectIdentity(pinA);
-    addTearDown(cache.dispose);
-    cache.observe(identity: pinA, epoch: 1, document: doc());
-    final before = cache.value;
-    cache.observe(identity: pinA, epoch: 2, document: doc('futureState'));
-    expect(cache.value, same(before));
-    final raw = supportJson();
-    (raw['settings'] as List)[1]['dependencies'] = [
-      {
-        'condition': 'blindSpotMonitor',
-        'state': 'unsupported',
-        'title': {'ko': 'conflict'},
-      },
-    ];
-    expect(
-      extractVehicleSupport(KovaParamsDocument.fromJson(raw)).fullyKnown,
-      isFalse,
-    );
-    cache.observe(identity: pinA, epoch: 2, document: doc());
-    expect(cache.value, isNot(same(before)));
-  });
+  test(
+    'legacy settings preserve previous dated snapshot without consuming epoch',
+    () async {
+      final cache = VehicleSupportController(store: MemoryVehicleSupportStore())
+        ..selectIdentity(pinA);
+      addTearDown(cache.dispose);
+      cache.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
+      final before = cache.value;
+      for (final state in ['met', 'unsupported', 'futureState']) {
+        cache.observe(identity: pinA, epoch: 2, document: doc(state));
+        expect(cache.value, same(before));
+      }
+      cache.observeVehicleInfo(
+        identity: pinA,
+        epoch: 2,
+        info: supportInfo('unknown'),
+      );
+      expect(cache.value, isNot(same(before)));
+      expect(cache.value!.fullyKnown, isFalse);
+    },
+  );
 
   test(
     'demo and old identity cannot write; corrupt cache and storage failure are safe',
@@ -147,12 +167,12 @@ void main() {
       expect(cache.storageError, isNotNull);
       cache.observe(identity: pinA, epoch: 1, document: doc(), demo: true);
       expect(cache.value, isNull);
-      cache.observe(identity: pinA, epoch: 1, document: doc());
+      cache.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
       cache.selectIdentity(pinB);
       expect(cache.value, isNull);
-      cache.observe(identity: pinA, epoch: 2, document: doc());
+      cache.observeVehicleInfo(identity: pinA, epoch: 2, info: supportInfo());
       expect(cache.value, isNull);
-      cache.observe(identity: pinB, epoch: 2, document: doc());
+      cache.observeVehicleInfo(identity: pinB, epoch: 2, info: supportInfo());
       await cache.persisted;
       expect(store.writes, 2);
       expect((store.data as Map)['identity'], pinB);
@@ -164,7 +184,7 @@ void main() {
       await failed.load();
       expect(notifications, 1);
       expect(failed.storageError, isNotNull);
-      failed.observe(identity: pinA, epoch: 1, document: doc());
+      failed.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
       await failed.persisted;
       expect(failed.value!.features, hasLength(4));
       expect(failed.storageError, isNotNull);
@@ -183,7 +203,7 @@ void main() {
       final cache = VehicleSupportController(store: store)
         ..selectIdentity(pinA);
       final loading = cache.load();
-      cache.observe(identity: pinA, epoch: 1, document: doc());
+      cache.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
       store.ready.complete(old);
       await loading;
       expect(cache.value!.features, hasLength(4));
@@ -206,7 +226,7 @@ void main() {
   );
 
   test(
-    'real controller reads: reconnect waits for new request, ignores old in-flight doc, manual connect works',
+    'legacy gateway cannot synthesize a support cache through connection or polling',
     () async {
       final server = HeldGateway();
       final params = PinnedParams(server);
@@ -236,67 +256,23 @@ void main() {
       await params.connect('http://127.0.0.1:18082');
       await Future<void>.delayed(Duration.zero);
       await cache.persisted;
-      expect(store.writes, 1);
+      expect(cache.value, isNull);
+      expect(store.writes, 0);
       await params.refresh();
-      await cache.persisted;
-      expect(store.writes, 1);
       gateway.mode = GatewayMode.live;
       gateway.notifyListeners();
       await Future<void>.delayed(Duration.zero);
-      await cache.persisted;
-      expect(store.writes, 1);
+      expect(cache.value, isNull);
+      expect(store.writes, 0);
       gateway.mode = GatewayMode.error;
       gateway.notifyListeners();
-      final oldHold = Completer<void>();
-      server.holdRead = oldHold;
-      final oldRead = params.refresh();
       server.response = supportJson('unsupported');
-      final newHold = Completer<void>();
-      server.holdRead = newHold;
       gateway.mode = GatewayMode.live;
       gateway.notifyListeners();
-      expect(
-        cache.value!.features,
-        hasLength(4),
-        reason: 'cached doc must not consume reconnect',
-      );
-      oldHold.complete();
-      await oldRead;
-      await cache.persisted;
-      expect(
-        store.writes,
-        1,
-        reason: 'read begun before reconnect is not fresh',
-      );
-      newHold.complete();
       await Future<void>.delayed(Duration.zero);
       await cache.persisted;
-      expect(store.writes, 2);
-      expect(cache.value!.features, isEmpty);
-      await params.refresh();
-      await cache.persisted;
-      expect(store.writes, 2);
-      final late = Completer<void>();
-      server.holdRead = late;
-      final lateRead = params.refresh();
-      await settings.update(
-        (s) => s.copyWith(
-          registeredComma: RegisteredComma(
-            pin: GatewayPin.fromHex(pinB)!,
-            host: '192.168.1.9',
-          ),
-        ),
-      );
       expect(cache.value, isNull);
-      late.complete();
-      await lateRead;
-      expect(cache.value, isNull);
-      params.pin = pinB;
-      await params.connect('http://127.0.0.1:18082');
-      await Future<void>.delayed(Duration.zero);
-      expect(cache.value!.identity, pinB);
-      await cache.persisted;
-      expect(store.writes, 3);
+      expect(store.writes, 0);
     },
   );
 
@@ -399,7 +375,7 @@ void main() {
     gateway.notifyListeners();
     await Future<void>.delayed(Duration.zero);
     await cache.persisted;
-    expect(store.writes, 1);
+    expect(store.writes, 0);
     gateway.mode = GatewayMode.error;
     gateway.notifyListeners();
     server.response = supportJson("unknown");
@@ -407,15 +383,15 @@ void main() {
     gateway.notifyListeners();
     await Future<void>.delayed(Duration.zero);
     await cache.persisted;
-    expect(store.writes, 1);
+    expect(store.writes, 0);
     server.response = supportJson("unsupported");
     await params.refresh();
     await cache.persisted;
-    expect(store.writes, 2);
-    expect(cache.value!.features, isEmpty);
+    expect(store.writes, 0);
+    expect(cache.value, isNull);
     await params.refresh();
     await cache.persisted;
-    expect(store.writes, 2);
+    expect(store.writes, 0);
   });
 
   test(
@@ -429,7 +405,7 @@ void main() {
       final cache = VehicleSupportController(store: store)
         ..selectIdentity(pinA);
       addTearDown(cache.dispose);
-      cache.observe(identity: pinA, epoch: 1, document: doc());
+      cache.observeVehicleInfo(identity: pinA, epoch: 1, info: supportInfo());
       await cache.persisted;
       final raw = await store.read() as Map;
       expect(raw.keys.toSet(), {
@@ -438,8 +414,9 @@ void main() {
         'checkedAt',
         'identity',
         'fullyKnown',
+        'vehicleInfo',
       });
-      expect(VehicleSupportSnapshot.fromJson(raw)!.featureIds, hasLength(4));
+      expect(VehicleSupportSnapshot.fromJson(raw)!.features, hasLength(4));
     },
   );
 }

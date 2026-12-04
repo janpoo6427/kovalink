@@ -229,7 +229,12 @@ void main() {
             scrollable: scrollable,
           );
           expect(find.text('확인된 기능'), findsOneWidget);
-          expect(find.text('미확인 기능'), findsNothing);
+          await tester.scrollUntilVisible(
+            find.text('미확인 기능'),
+            120,
+            scrollable: scrollable,
+          );
+          expect(find.text('미확인 기능'), findsOneWidget);
           if (!connected) {
             final offlineText = failed
                 ? '콤마 미연결 · 앱을 종료하면 이 정보가 유지되지 않을 수 있습니다.'

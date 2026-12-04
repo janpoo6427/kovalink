@@ -155,7 +155,9 @@ Future<KovaParamsController> _pump(
     ),
   );
   for (final id in ['navigation', 'display', 'cruise']) {
-    await tester.tap(find.byKey(PageStorageKey('kova-group-panel-$id')));
+    final group = find.byKey(PageStorageKey('kova-group-panel-$id'));
+    if (group.evaluate().isEmpty) continue;
+    await tester.tap(group);
     await tester.pumpAndSettle();
   }
   return kova;
@@ -175,143 +177,110 @@ const _always = [
 ];
 
 void main() {
-  test(
-    'only the longitudinal condition blocks, and only when it is not met',
-    () {
-      KovaParamSetting setting(List<Map<String, dynamic>> deps) =>
-          KovaParamSetting.parse(
-            _switch('a.b', 'g', 1, 'x', dependencies: deps),
-          );
-      for (final state in ['unmet', 'pendingRestart', 'unsupported']) {
-        expect(setting([_longitudinal(state)]).longitudinalBlock, state);
-      }
-      for (final state in ['met', 'unknown', 'pendingConsumer']) {
-        expect(setting([_longitudinal(state)]).longitudinalBlock, isNull);
-      }
-      expect(setting([]).longitudinalBlock, isNull);
-      // Same title without the gateway condition id (e.g. older gateways).
-      expect(
-        setting([
-          {
-            'title': {'ko': 'openpilot 종방향 제어'},
-            'state': 'unmet',
-          },
-        ]).longitudinalBlock,
-        isNull,
+  test('dependencies never replace the gateway visibility decision', () {
+    for (final state in ['unmet', 'pendingRestart', 'unsupported']) {
+      final s = KovaParamSetting.parse(
+        _switch('a.b', 'g', 1, 'x', dependencies: [_longitudinal(state)]),
       );
-      expect(
-        setting([
-          {
-            'condition': 'openpilotCruiseSpeedOwner',
-            'title': {'ko': 'KOVA 크루즈 설정속도 제어'},
-            'state': 'unmet',
-          },
-        ]).longitudinalBlock,
-        isNull,
+      expect(s.hidden, isFalse);
+      final raw = _switch(
+        'a.b',
+        'g',
+        1,
+        'x',
+        dependencies: [_longitudinal('met')],
       );
+      for (final visibility in [
+        'conditionHidden',
+        'unsupported',
+        'future',
+        'hidden',
+      ]) {
+        expect(
+          KovaParamSetting.parse({...raw, 'visibility': visibility}).hidden,
+          isTrue,
+        );
+      }
+    }
+  });
+  for (final visibility in ['conditionHidden', 'unsupported']) {
+    testWidgets(
+      '$visibility: gateway hides whole rows without changing values',
+      (tester) async {
+        late FakeKovaGateway fake;
+        final c = await _pump(
+          tester,
+          'met',
+          edit: (g) {
+            fake = g;
+            for (final s
+                in (g.catalog['settings'] as List)
+                    .cast<Map<String, dynamic>>()) {
+              if (_longOnly.contains(s['key'])) {
+                s['visibility'] = visibility;
+                g.values[s['key'] as String] = 1;
+              }
+              if (s['key'] == 'cruise.openpilot_longitudinal') {
+                s['dependents'] = _longOnly;
+              }
+            }
+          },
+        );
+        for (final key in _longOnly) {
+          expect(_tile(key), findsNothing);
+          expect(c.document!.setting(key)!.value, 1);
+          expect(fake.valueOf(key), 1);
+        }
+        for (final key in _always) {
+          expect(_tile(key), findsOneWidget);
+        }
+        expect(
+          find.text('켜면 사용할 수 있는 기능: 카메라 감속 프로필, 악셀 동기화, 커브 감속'),
+          findsOneWidget,
+        );
+        expect(fake.posts, isEmpty);
+        expect(find.textContaining('종방향 제어 필요'), findsNothing);
+      },
+    );
+  }
+  testWidgets(
+    'old gateway missing visibility does not trigger local inference',
+    (tester) async {
+      await _pump(tester, 'unmet');
+      for (final key in [..._longOnly, ..._always]) {
+        expect(_tile(key), findsOneWidget);
+      }
     },
   );
-
-  testWidgets('longitudinal off: hides what needs it and names it in place', (
-    tester,
-  ) async {
-    await _pump(tester, 'unmet');
-    for (final key in _longOnly) {
-      expect(_tile(key), findsNothing, reason: key);
-    }
-    for (final key in _always) {
-      expect(_tile(key), findsOneWidget, reason: key);
-    }
-    expect(find.text('종방향 제어를 켜면 사용할 수 있는 기능: 악셀 동기화, 커브 감속'), findsOneWidget);
-    expect(find.text('종방향 제어를 켜면 사용할 수 있는 기능: 카메라 감속 프로필'), findsOneWidget);
-    expect(find.byKey(const ValueKey('kova-long-only-display')), findsNothing);
-    expect(find.text('2개 항목 · 종방향 제어 필요 2개'), findsOneWidget);
-    expect(find.text('0개 항목 · 종방향 제어 필요 1개'), findsOneWidget);
-    // The note stands where the first hidden setting was: before the others.
-    final note = tester.getTopLeft(
-      find.byKey(const ValueKey('kova-long-only-cruise')),
-    );
-    expect(
-      note.dy,
-      lessThan(
-        tester.getTopLeft(_tile('cruise.accelerator_sync_stock_shadow')).dy,
-      ),
-    );
-  });
-
-  testWidgets('longitudinal running: every setting shows as before', (
-    tester,
-  ) async {
-    await _pump(tester, 'met');
-    for (final key in [..._longOnly, ..._always]) {
-      expect(_tile(key), findsOneWidget, reason: key);
-    }
-    expect(find.textContaining('종방향 제어를 켜면'), findsNothing);
-    expect(find.textContaining('종방향 제어 필요'), findsNothing);
-    expect(find.text('4개 항목'), findsOneWidget);
-  });
-
-  testWidgets('vehicle not known yet: settings stay visible', (tester) async {
-    await _pump(tester, 'unknown');
-    for (final key in [..._longOnly, ..._always]) {
-      expect(_tile(key), findsOneWidget, reason: key);
-    }
-    expect(find.textContaining('사용할 수 있는 기능'), findsNothing);
-  });
-
-  testWidgets('saved for the next start: says so and keeps them hidden', (
-    tester,
-  ) async {
-    await _pump(tester, 'pendingRestart');
-    for (final key in _longOnly) {
-      expect(_tile(key), findsNothing, reason: key);
-    }
-    expect(
-      find.text('종방향 제어가 저장됐어요 · 다음 시동부터 사용할 수 있는 기능: 악셀 동기화, 커브 감속'),
-      findsOneWidget,
-    );
-  });
-
-  testWidgets('unsupported vehicle: says the car cannot', (tester) async {
-    await _pump(tester, 'unsupported');
-    for (final key in _longOnly) {
-      expect(_tile(key), findsNothing, reason: key);
-    }
-    expect(
-      find.text('이 차량은 종방향 제어를 지원하지 않아요 · 사용할 수 없는 기능: 악셀 동기화, 커브 감속'),
-      findsOneWidget,
-    );
-    expect(find.textContaining('켜면 사용할 수 있는'), findsNothing);
-  });
-
   testWidgets('hidden settings do not raise the onroad banner', (tester) async {
     await _pump(
       tester,
       'unmet',
-      edit: (gateway) {
-        gateway.offroad = false;
+      edit: (g) {
+        g.offroad = false;
         for (final s
-            in (gateway.catalog['settings'] as List)
-                .cast<Map<String, dynamic>>()) {
+            in (g.catalog['settings'] as List).cast<Map<String, dynamic>>()) {
           s['savePolicy'] = 'parked';
-          if (!_longOnly.contains(s['key'])) s['applyPolicy'] = 'immediate';
+          if (_longOnly.contains(s['key'])) {
+            s['visibility'] = 'conditionHidden';
+          } else {
+            s['applyPolicy'] = 'immediate';
+          }
         }
       },
     );
     expect(find.byKey(const ValueKey('kova-onroad-banner')), findsNothing);
   });
-
-  testWidgets('a visible parked setting still raises the onroad banner', (
+  testWidgets('visible parked setting still raises the onroad banner', (
     tester,
   ) async {
     await _pump(
       tester,
       'unmet',
-      edit: (gateway) {
-        gateway.offroad = false;
+      edit: (g) {
+        g.offroad = false;
         for (final s
-            in (gateway.catalog['settings'] as List)
-                .cast<Map<String, dynamic>>()) {
+            in (g.catalog['settings'] as List).cast<Map<String, dynamic>>()) {
           s['savePolicy'] = 'parked';
         }
       },

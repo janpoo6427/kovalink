@@ -164,9 +164,13 @@ class KovaParamsController extends ChangeNotifier {
   }) {
     final lock = writeLock;
     if (lock != KovaWriteLock.none) return _shortLockReason(lock);
+    if (setting.hidden) {
+      return setting.guide?.resolve(defaultLocale: document?.defaultLocale) ??
+          '현재 표시되지 않는 설정이에요.';
+    }
     if (setting.status == KovaAvailability.unsupported) {
-      if (setting.key == 'cruise.curve_slowdown') {
-        return '이 차량에서는 커브 감속을 사용할 수 없어요.';
+      if (setting.guide != null) {
+        return setting.guide!.resolve(defaultLocale: document?.defaultLocale);
       }
       return '이 차에서는 쓸 수 없는 기능이에요.';
     }
@@ -355,7 +359,7 @@ class KovaParamsController extends ChangeNotifier {
     final setting = current?.setting(key);
     if (client == null || current == null || setting == null) return null;
     if (lockReasonFor(setting) != null) return null;
-    final localError = setting.check(value);
+    final localError = setting.checkSelection(value);
     if (localError != null) {
       notices[key] = KovaSettingNotice(KovaNoticeKind.rejected, localError);
       _notify();
@@ -396,7 +400,7 @@ class KovaParamsController extends ChangeNotifier {
       return const KovaUpdateConflict();
     }
     final lock = lockReasonFor(refreshedSetting, alreadySending: true);
-    final rejection = lock ?? refreshedSetting.check(value);
+    final rejection = lock ?? refreshedSetting.checkSelection(value);
     if (rejection != null) {
       pending.remove(key);
       notices[key] = KovaSettingNotice(KovaNoticeKind.rejected, rejection);

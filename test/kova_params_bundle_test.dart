@@ -241,30 +241,30 @@ void main() {
       expect(gateway.valueOf(curve), 0);
     });
 
-    testWidgets(
-      "a bundle that needs longitudinal control is named in the note",
-      (tester) async {
-        final catalog = gateway.catalog;
-        for (final s
-            in (catalog["settings"] as List).cast<Map<String, dynamic>>()) {
-          if (s["bundleId"] == "navigation.speed_limits") {
-            for (final d
-                in (s["dependencies"] as List).cast<Map<String, dynamic>>()) {
-              if (d["condition"] == "openpilotLongitudinalApplied") {
-                d["state"] = "unmet";
-              }
+    testWidgets("a bundle is hidden only by gateway visibility", (
+      tester,
+    ) async {
+      final catalog = gateway.catalog;
+      for (final s
+          in (catalog["settings"] as List).cast<Map<String, dynamic>>()) {
+        if (s["bundleId"] == "navigation.speed_limits") {
+          s["visibility"] = "conditionHidden";
+          for (final d
+              in (s["dependencies"] as List).cast<Map<String, dynamic>>()) {
+            if (d["condition"] == "openpilotLongitudinalApplied") {
+              d["state"] = "unmet";
             }
           }
         }
-        await kova.connect("http://127.0.0.1:18082");
-        await pumpPanel(tester, kova);
-        expect(
-          find.byKey(const ValueKey("kova-bundle-navigation.speed_limits")),
-          findsNothing,
-        );
-        expect(find.text("종방향 제어를 켜면 사용할 수 있는 기능: 내비 속도 제한"), findsOneWidget);
-        expect(find.text("1개 항목 · 종방향 제어 필요 1개"), findsOneWidget);
-      },
-    );
+      }
+      await kova.connect("http://127.0.0.1:18082");
+      await pumpPanel(tester, kova);
+      expect(
+        find.byKey(const ValueKey("kova-bundle-navigation.speed_limits")),
+        findsNothing,
+      );
+      expect(find.textContaining("종방향 제어를 켜면"), findsNothing);
+      expect(find.text("1개 항목"), findsOneWidget);
+    });
   });
 }

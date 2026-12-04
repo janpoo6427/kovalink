@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
-import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/features/road_view/feature_activity.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 
 /// Read-only summary. Configured values, runtime states and missing telemetry
@@ -43,13 +43,29 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
     builder: (context, _) {
       final g = widget.gateway;
       final k = widget.settings;
+      final now = DateTime.now();
       final at = g.lastTelemetryAt;
+      final telemetryAge = at == null ? null : now.difference(at);
       final fresh =
           g.mode == GatewayMode.live &&
-          at != null &&
-          DateTime.now().difference(at) <= const Duration(seconds: 5);
+          telemetryAge != null &&
+          !telemetryAge.isNegative &&
+          telemetryAge <= const Duration(seconds: 5);
+      final readAt = k.lastReadAt;
+      final settingsAge = readAt == null ? null : now.difference(readAt);
+      final settingsFresh =
+          k.status == KovaLinkStatus.connected &&
+          settingsAge != null &&
+          !settingsAge.isNegative &&
+          settingsAge <= const Duration(seconds: 6);
+      final runtimeFresh = fresh && settingsFresh;
       final lane = fresh ? g.scene.autoLaneChange : null;
       final doc = k.status == KovaLinkStatus.connected ? k.document : null;
+      final laneSetting = doc?.setting('steering.lane_change_mode');
+      // Telemetry mode/setting is a saved preference, not an applied value.
+      // Only an explicit appliedValue from the current settings document may
+      // be described as applied; never substitute value for a missing one.
+      final appliedLane = runtimeFresh ? laneSetting?.appliedValue : null;
       final states = <String, KovaParamDependency>{};
       if (doc != null) {
         for (final setting in doc.settings.values.where((s) => !s.hidden)) {
@@ -114,18 +130,17 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
               _FeatureTile(
                 icon: Icons.alt_route,
                 title: '차선 변경',
-                label: switch (lane?.mode) {
-                  AutoLaneChangeMode.off => '끔',
-                  AutoLaneChangeMode.nudge => '조향 개입 시',
-                  AutoLaneChangeMode.auto => '자동',
-                  _ => '확인할 수 없음',
-                },
-                highlighted:
-                    lane?.mode == AutoLaneChangeMode.nudge ||
-                    lane?.mode == AutoLaneChangeMode.auto,
-                detail: lane == null
-                    ? '차량의 설정·동작 정보를 받으면 표시합니다.'
-                    : '현재 동작 · ${laneChangeStateText(lane)}\n설정이 켜져 있어도 항상 차선을 변경하는 것은 아닙니다.',
+                label: appliedLane == null
+                    ? '확인할 수 없음'
+                    : laneSetting!.describe(
+                        appliedLane,
+                        defaultLocale: doc?.defaultLocale,
+                      ),
+                highlighted: settingIsRunning(laneSetting, fresh: runtimeFresh),
+                detail:
+                    '실제 적용값 · ${appliedLane == null ? '확인 불가' : laneSetting!.describe(appliedLane, defaultLocale: doc?.defaultLocale)}\n'
+                    '저장값 · ${laneSetting == null ? '확인 불가' : laneSetting.describe(laneSetting.value, defaultLocale: doc?.defaultLocale)}\n'
+                    '${lane == null ? '차량의 설정·동작 정보를 받으면 표시합니다.' : '현재 동작 · ${laneChangeStateText(lane)}\n설정이 켜져 있어도 항상 차선을 변경하는 것은 아닙니다.'}',
               ),
               _FeatureTile(
                 icon: Icons.visibility_outlined,
@@ -151,9 +166,13 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
                 _FeatureTile(
                   icon: Icons.settings_input_component_outlined,
                   title: state.title.resolve(defaultLocale: doc?.defaultLocale),
-                  label: runtimeFeatureLabel(state.state),
-                  highlighted: state.state == 'active',
-                  detail: '차량이 보고한 현재 적용 상태',
+                  label: runtimeFresh
+                      ? runtimeFeatureLabel(state.state)
+                      : '현재 상태 확인 불가',
+                  highlighted: runtimeFresh && state.state == 'active',
+                  detail: runtimeFresh
+                      ? '차량이 보고한 현재 적용 상태'
+                      : '이전 수신값 · 최근 설정 응답과 주행 정보가 필요합니다.',
                 ),
               if (states.isEmpty)
                 Padding(

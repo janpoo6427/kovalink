@@ -81,12 +81,7 @@ void main() {
       expect(children.first, isNot(isA<Divider>()));
       expect(children.last, isNot(isA<Divider>()));
       final rows = children
-          .where(
-            (w) =>
-                w is KovaSettingTile ||
-                w is KovaSettingBundleTile ||
-                w is KovaLongitudinalOnlyNote,
-          )
+          .where((w) => w is KovaSettingTile || w is KovaSettingBundleTile)
           .length;
       expect(children.whereType<Divider>().length, rows > 0 ? rows - 1 : 0);
     }
@@ -528,11 +523,12 @@ void main() {
 
       setting
         ..['availability'] = 'unsupported'
+        ..['guide'] = {'ko': '게이트웨이의 사용 불가 안내'}
         ..['access'] = 'readOnly'
         ..remove('applyState');
       await kova.refresh();
       await tester.pump();
-      expect(find.text('이 차량에서는 커브 감속을 사용할 수 없어요.'), findsOneWidget);
+      expect(find.text('게이트웨이의 사용 불가 안내'), findsWidgets);
       expect(find.byKey(const ValueKey('kova-toggle-$key')), findsNothing);
     },
   );
@@ -677,7 +673,7 @@ void main() {
       expect(find.text('저장값 3 단계 · 현재 적용값 4 단계'), findsOneWidget);
     });
 
-    testWidgets('a saved value that cannot run says so instead of applied', (
+    testWidgets('gateway applyState is displayed without locally inferring dependency conditions', (
       tester,
     ) async {
       level()
@@ -693,7 +689,7 @@ void main() {
       gateway.values['e2e.level'] = 7;
       await kova.connect('http://127.0.0.1:18082');
       await _pumpPanel(tester, kova);
-      expect(find.text('저장됨 · 아래 조건이 맞아야 동작'), findsOneWidget);
+      expect(find.text('저장됨 · 아래 조건이 맞아야 동작'), findsNothing);
       expect(find.text('openpilot 종방향 제어 적용 · 이 차량에서 미지원'), findsOneWidget);
     });
 

@@ -2,6 +2,7 @@ import 'package:kovalink/src/features/road_view/feature_activity.dart';
 import 'package:kovalink/src/features/road_view/vehicle_info_details.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 
@@ -154,18 +155,18 @@ class ParkVehicleFeatures extends StatelessWidget {
   Widget _details(BuildContext context) {
     final features = snapshot?.features ?? supportedParkFeatures(document);
     final hasObservation = snapshot != null || document != null;
-    final fullyKnown = snapshot?.fullyKnown ?? (document != null);
+    final fullyKnown = snapshot?.fullyKnown ?? false;
     final info = snapshot?.vehicleInfo;
     final entries =
-        snapshot?.vehicleInfo?.supportedFeatures
-            ?.where((f) => f.state.name == 'supported')
-            .map((f) => (f.id, f.displayName))
-            .toList() ??
+        info?.supportedFeatures ??
         [
-          for (final id
-              in snapshot?.featureIds ??
-                  extractVehicleSupport(document).featureIds)
-            (id, vehicleSupportNames[id]!),
+          // Preserve dated legacy cache entries without inferring new support.
+          for (final id in snapshot?.featureIds ?? const <String>[])
+            VehicleSupportedFeature(
+              id: id,
+              name: vehicleSupportNames[id],
+              state: VehicleFeatureState.supported,
+            ),
         ];
     return FractionallySizedBox(
       heightFactor: .65,
@@ -216,19 +217,33 @@ class ParkVehicleFeatures extends StatelessWidget {
             ),
           if (fullyKnown && features.isEmpty)
             const Text('마지막 응답에서 지원이 확인된 기능이 없습니다. 확인 불가 항목은 개수에 포함하지 않습니다.'),
-          if (features.isNotEmpty)
-            for (final (id, name) in entries)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-
-                title: Text(name),
-                subtitle: FeatureActivity(
-                  id: id,
-                  setting: liveDocument?.setting(id),
-                  fresh: liveFresh,
-                  locale: liveDocument?.defaultLocale,
-                ),
+          for (final entry in entries)
+            ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(entry.displayName),
+              subtitle: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(switch (entry.state) {
+                    VehicleFeatureState.supported => '지원',
+                    VehicleFeatureState.unsupported => '미지원',
+                    VehicleFeatureState.unknown => '지원 여부 확인 불가',
+                  }),
+                  if (entry.guide case final guide?)
+                    Text(
+                      guide.resolve(defaultLocale: liveDocument?.defaultLocale),
+                    )
+                  else if (entry.reason case final reason?)
+                    Text(reason),
+                  FeatureActivity(
+                    id: entry.id,
+                    setting: liveDocument?.setting(entry.id),
+                    fresh: liveFresh,
+                    locale: liveDocument?.defaultLocale,
+                  ),
+                ],
               ),
+            ),
           if (!connected && hasObservation)
             Text(
               storageError == null

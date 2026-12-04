@@ -6,7 +6,8 @@
 // - Unknown fields are ignored so newer gateways stay readable.
 // - An unknown major `schemaVersion` closes the document (fail closed).
 // - Unknown type/access/applyPolicy values make that setting read-only.
-// - `hidden: true` (or `visibility: "hidden"`) settings are never drawn.
+// - Only explicit `visibility: "shown"` is drawn; missing visibility uses
+//   the legacy `hidden` flag, without inferring conditions from dependencies.
 // - `bundles` (optional) draw the settings that name them in `bundleId` as
 //   one item of their group; each setting keeps its own key and value. An
 //   unknown or malformed bundle leaves its settings as single items, and
@@ -153,6 +154,42 @@ class KovaParamDependency {
   ];
 }
 
+// Evidence may omit a title and contains setting/equals/in fields. Preserve it
+// without applying the display-only dependency parser or evaluating it.
+List<Map<String, Object?>> _conditionEvidence(Object? raw) => [
+  if (raw is List)
+    for (final item in raw)
+      if (item is Map && item.keys.every((key) => key is String))
+        Map<String, Object?>.unmodifiable(Map<String, Object?>.from(item)),
+];
+
+/// Evaluated option visibility from the gateway, never re-evaluated locally.
+class KovaParamHiddenOption {
+  const KovaParamHiddenOption({
+    required this.value,
+    this.visibility,
+    this.guide,
+    this.hiddenBy = const [],
+  });
+  final Object value;
+  final String? visibility;
+  final LocalizedText? guide;
+  final List<Map<String, Object?>> hiddenBy;
+  static List<KovaParamHiddenOption> parseList(Object? raw) => [
+    if (raw is List)
+      for (final item in raw)
+        if (item is Map && (item['value'] is int || item['value'] is String))
+          KovaParamHiddenOption(
+            value: item['value'] as Object,
+            visibility: item['visibility'] is String
+                ? item['visibility'] as String
+                : null,
+            guide: LocalizedText.tryParse(item['guide']),
+            hiddenBy: _conditionEvidence(item['hiddenBy']),
+          ),
+  ];
+}
+
 class KovaParamSetting {
   const KovaParamSetting({
     required this.key,
@@ -183,6 +220,12 @@ class KovaParamSetting {
     this.requiredCapabilities = const [],
     this.dependencies = const [],
     this.runtimeStates = const [],
+    this.visibility,
+    this.hiddenBy = const [],
+    this.guide,
+    this.parent,
+    this.hiddenOptions = const [],
+    this.dependents = const [],
   });
 
   final String key;
@@ -212,6 +255,26 @@ class KovaParamSetting {
   final List<KovaParamOption> options;
   final bool numericSwitch;
   final bool hidden;
+  final String? visibility;
+  final List<Map<String, Object?>> hiddenBy;
+  final LocalizedText? guide;
+  final String? parent;
+  final List<KovaParamHiddenOption> hiddenOptions;
+  final List<String> dependents;
+
+  List<KovaParamOption> get selectableOptions => [
+    for (final option in options)
+      if (!hiddenOptions.any((hidden) => option.matches(hidden.value))) option,
+  ];
+  String? checkSelection(Object? candidate) {
+    if (hiddenOptions.any(
+      (hidden) => KovaParamOption(hidden.value, null).matches(candidate),
+    )) {
+      return '현재 선택할 수 없는 값이에요. 최신 안내를 확인해 주세요.';
+    }
+    return check(candidate);
+  }
+
   final List<String> requiredCapabilities;
   final List<KovaParamDependency> dependencies;
   final List<KovaParamDependency> runtimeStates;
@@ -291,7 +354,21 @@ class KovaParamSetting {
           options.length == 2 &&
           options.any((option) => option.matches(0)) &&
           options.any((option) => option.matches(1)),
-      hidden: json['hidden'] == true || json['visibility'] == 'hidden',
+      hidden:
+          json['hidden'] == true ||
+          (json.containsKey('visibility') && json['visibility'] != 'shown'),
+      visibility: json['visibility'] is String
+          ? json['visibility'] as String
+          : null,
+      hiddenBy: _conditionEvidence(json['hiddenBy']),
+      guide: LocalizedText.tryParse(json['guide']),
+      parent: json['parent'] is String ? json['parent'] as String : null,
+      hiddenOptions: KovaParamHiddenOption.parseList(json['hiddenOptions']),
+      dependents: [
+        if (json['dependents'] case final List raw)
+          for (final key in raw)
+            if (key is String) key,
+      ],
       requiredCapabilities: [
         if (capabilities is List)
           for (final c in capabilities)
@@ -304,29 +381,6 @@ class KovaParamSetting {
 
   bool get hasRange =>
       minimum != null && maximum != null && minimum! <= maximum!;
-
-  /// Gateway condition that openpilot longitudinal control runs now.
-  static const longitudinalCondition = 'openpilotLongitudinalApplied';
-
-  /// Why this setting is out of reach without openpilot longitudinal
-  /// control, from the gateway's evaluated condition: `unmet` (off),
-  /// `pendingRestart` (saved, runs from the next start) or `unsupported`
-  /// (this vehicle). Null when it does not need longitudinal control, when
-  /// longitudinal control runs, or while the vehicle is not known yet.
-  String? get longitudinalBlock {
-    for (final dependency in dependencies) {
-      if (dependency.condition == longitudinalCondition) {
-        return const {
-              'unmet',
-              'pendingRestart',
-              'unsupported',
-            }.contains(dependency.state)
-            ? dependency.state
-            : null;
-      }
-    }
-    return null;
-  }
 
   /// Effective availability: the gateway's `applyStatus` wins when known.
   KovaAvailability get status => applyStatus == null
@@ -366,9 +420,9 @@ class KovaParamSetting {
       KovaParamType.integer || KovaParamType.number =>
         hasRange ? KovaParamControl.slider : KovaParamControl.numberField,
       KovaParamType.choice =>
-        numericSwitch
+        numericSwitch && selectableOptions.length == 2
             ? KovaParamControl.toggle
-            : options.isEmpty
+            : selectableOptions.isEmpty
             ? KovaParamControl.readOnly
             : KovaParamControl.choice,
       // The contract has no string constraints yet, so strings are shown
@@ -482,8 +536,11 @@ class KovaParamsDocument {
     required this.settings,
     this.deviceOffroad,
     this.deviceParked,
+    this.conditions = const [],
   });
 
+  /// Definition metadata only; the app never evaluates these conditions.
+  final List<Map<String, Object?>> conditions;
   final int schemaVersion;
   final int revision;
   final String? defaultLocale;
@@ -584,11 +641,59 @@ class KovaParamsDocument {
       }
     }
 
+    final visible = {
+      for (final s in settings.values)
+        if (!s.hidden) s.key: s,
+    };
+    final parents = <String, String>{};
+    for (final setting in visible.values) {
+      final parent = setting.parent;
+      if (parent == null ||
+          !visible.containsKey(parent) ||
+          parent == setting.key) {
+        continue;
+      }
+      final visited = <String>{setting.key};
+      String? cursor = parent;
+      var cycle = false;
+      while (cursor != null && visible.containsKey(cursor)) {
+        if (!visited.add(cursor)) {
+          cycle = true;
+          break;
+        }
+        cursor = visible[cursor]!.parent;
+      }
+      if (!cycle) parents[setting.key] = parent;
+    }
+    String rootOf(String key) {
+      while (parents.containsKey(key)) {
+        key = parents[key]!;
+      }
+      return key;
+    }
+
+    final familyKeys = {...parents.keys, ...parents.values};
+    List<KovaParamSetting> parentOrder(List<KovaParamSetting> list) {
+      final ordered = <KovaParamSetting>[];
+      void add(KovaParamSetting setting) {
+        ordered.add(setting);
+        for (final child in list.where((s) => parents[s.key] == setting.key)) {
+          add(child);
+        }
+      }
+
+      for (final setting in list.where((s) => !parents.containsKey(s.key))) {
+        add(setting);
+      }
+      return ordered;
+    }
+
     final byGroup = <String, List<KovaParamSetting>>{};
     for (final setting in settings.values) {
       if (setting.hidden) continue;
-      final groupId = groupMeta.containsKey(setting.groupId)
-          ? setting.groupId
+      final rootGroup = visible[rootOf(setting.key)]!.groupId;
+      final groupId = groupMeta.containsKey(rootGroup)
+          ? rootGroup
           : otherGroupId;
       byGroup.putIfAbsent(groupId, () => []).add(setting);
     }
@@ -604,8 +709,11 @@ class KovaParamsDocument {
       final members = <String, List<KovaParamSetting>>{};
       final entries = <KovaParamEntry>[];
       for (final setting in sorted) {
+        if (parents.containsKey(setting.key)) continue;
         final meta = bundleMeta[setting.bundleId];
-        if (meta != null && meta.$1 == groupId) {
+        if (meta != null &&
+            meta.$1 == groupId &&
+            !familyKeys.contains(setting.key)) {
           members.putIfAbsent(setting.bundleId!, () => []).add(setting);
         } else {
           entries.add(KovaParamEntry.single(setting));
@@ -625,11 +733,26 @@ class KovaParamsDocument {
           ),
         );
       }
-      return entries..sort(
+      entries.sort(
         (a, b) => a.order != b.order
             ? a.order.compareTo(b.order)
             : a.id.compareTo(b.id),
       );
+      final ordered = <KovaParamEntry>[];
+      void addChildren(String key) {
+        for (final child in sorted.where((s) => parents[s.key] == key)) {
+          ordered.add(KovaParamEntry.single(child));
+          addChildren(child.key);
+        }
+      }
+
+      for (final entry in entries) {
+        ordered.add(entry);
+        for (final setting in entry.settings) {
+          addChildren(setting.key);
+        }
+      }
+      return ordered;
     }
 
     final groups =
@@ -640,7 +763,7 @@ class KovaParamsDocument {
               order: groupMeta[entry.key]?.$1 ?? 1 << 30,
               title: groupMeta[entry.key]?.$2,
               description: groupMeta[entry.key]?.$3,
-              settings: entry.value..sort(bySettingOrder),
+              settings: parentOrder(entry.value..sort(bySettingOrder)),
               entries: entriesOf(entry.key, entry.value),
             ),
         ]..sort(
@@ -665,6 +788,11 @@ class KovaParamsDocument {
       settings: settings,
       deviceOffroad: offroad,
       deviceParked: parked,
+      conditions: [
+        if (json['conditions'] case final List raw)
+          for (final item in raw)
+            if (item is Map) Map<String, Object?>.from(item),
+      ],
     );
   }
 }

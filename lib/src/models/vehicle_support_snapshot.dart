@@ -92,39 +92,12 @@ class VehicleSupportSnapshot {
   }
 }
 
-/// Missing, conflicting and future states remain unknown. Explicit
-/// unsupported states are authoritative negative evidence.
+/// Settings conditions describe visibility and prerequisites, not vehicle
+/// support. Only /v1/vehicle-info can supply a new support observation. Retain
+/// this compatibility entry point so legacy reads cannot overwrite the cache.
 ({List<String> featureIds, List<String> features, bool fullyKnown})
-extractVehicleSupport(KovaParamsDocument? document) {
-  final conditions = <String, Set<String>>{};
-  if (document != null) {
-    for (final setting in document.settings.values.where((s) => !s.hidden)) {
-      for (final dependency in setting.dependencies) {
-        final id = dependency.condition;
-        if (id != null) (conditions[id] ??= {}).add(dependency.state);
-      }
-    }
-  }
-  final ids = <String>[];
-  var fullyKnown = true;
-  for (final id in vehicleSupportNames.keys) {
-    final states = conditions[id];
-    final accepted = id == 'openpilotLongitudinalApplied'
-        ? const {'met', 'unmet', 'pendingRestart'}
-        : const {'met'};
-    if (states != null &&
-        states.isNotEmpty &&
-        states.every(accepted.contains)) {
-      ids.add(id);
-    } else if (states == null ||
-        states.length != 1 ||
-        !states.contains('unsupported')) {
-      fullyKnown = false;
-    }
-  }
-  return (
-    featureIds: List.unmodifiable(ids),
-    features: List.unmodifiable(ids.map((id) => vehicleSupportNames[id]!)),
-    fullyKnown: fullyKnown,
-  );
-}
+extractVehicleSupport(KovaParamsDocument? document) => (
+  featureIds: const <String>[],
+  features: const <String>[],
+  fullyKnown: false,
+);

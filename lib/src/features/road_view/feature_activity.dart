@@ -3,14 +3,7 @@ import 'package:kovalink/src/kova_params/kova_params_document.dart';
 
 /// Runtime evidence only: support, saved values and write success are not activity.
 bool settingIsRunning(KovaParamSetting? setting, {required bool fresh}) {
-  if (!fresh ||
-      setting == null ||
-      setting.runtimeStates.isEmpty ||
-      setting.availability != KovaAvailability.available ||
-      (setting.applyState != null && setting.applyState != 'applied') ||
-      setting.dependencies.any((d) => d.state != 'met') ||
-      ((setting.type == KovaParamType.boolean || setting.numericSwitch) &&
-          !setting.isToggleOn(setting.appliedValue ?? setting.value))) {
+  if (!fresh || setting == null || setting.runtimeStates.isEmpty) {
     return false;
   }
   return setting.runtimeStates.every((state) => state.state == 'active');

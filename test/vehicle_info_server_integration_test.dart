@@ -97,7 +97,12 @@ void main() {
           expect(find.text(text), findsWidgets);
         }
         await t.scrollUntilVisible(find.text('항시 조향'), 80, scrollable: scroll);
-        expect(find.text('자동 방향지시등'), findsNothing);
+        await t.scrollUntilVisible(
+          find.text('자동 방향지시등'),
+          80,
+          scrollable: scroll,
+        );
+        expect(find.text('자동 방향지시등'), findsOneWidget);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
       },

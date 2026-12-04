@@ -211,6 +211,7 @@ void main() {
               'id': 'other',
               'state': 'unsupported',
               'reason': 'not on this car',
+              'guide': {'ko': '조건 안내', 'en': 'Condition guide'},
             },
             {
               'id': 'unconfirmed',
@@ -236,6 +237,21 @@ void main() {
         restored.vehicleInfo!.supportedFeatures![1].reason,
         'not on this car',
       );
+      expect(
+        restored.vehicleInfo!.supportedFeatures![1].guide!.resolve(),
+        '조건 안내',
+      );
+      expect(
+        restored.vehicleInfo!.supportedFeatures![1].guide!.resolve(
+          preferred: ['en'],
+        ),
+        'Condition guide',
+      );
+      expect(restored.toJson(), saved.toJson());
+      expect(info.hydrateNames(null).supportedFeatures![1].guide!.values, {
+        'ko': '조건 안내',
+        'en': 'Condition guide',
+      });
       final none = VehicleInfoSnapshot.fromJson(
         infoJson(
           features: [
@@ -246,6 +262,31 @@ void main() {
       expect(none.fullyKnown, isTrue);
     },
   );
+
+  test('feature guides are bounded sanitized bilingual optional metadata', () {
+    VehicleInfoSnapshot parse(Object? guide) => VehicleInfoSnapshot.fromJson(
+      infoJson(
+        features: [
+          {'id': 'test.guide', 'state': 'unknown', 'guide': guide},
+        ],
+      ),
+    );
+    expect(parse(null).supportedFeatures!.single.guide, isNull);
+    final guide = parse({
+      'ko': ' 안내\n문 ',
+      'en': 'Guide',
+      'token': 'not-cached',
+    });
+    expect(guide.supportedFeatures!.single.guide!.resolve(), '안내문');
+    expect(jsonEncode(guide.toJson()), isNot(contains('not-cached')));
+    for (final invalid in [
+      'plain text',
+      {'ko': 12},
+      {'en': 'x' * 8193},
+    ]) {
+      expect(() => parse(invalid), throwsFormatException);
+    }
+  });
 
   test(
     'missing feature name resolves actual catalog title before persistence',
@@ -442,7 +483,7 @@ void main() {
   );
 
   test(
-    'network/malformed failure retains dated last observation, no poll retry; old gateway falls back',
+    'network/malformed failure retains dated last observation, no poll retry; old gateway keeps last dated API observation',
     () async {
       final rig = Rig();
       addTearDown(rig.dispose);
@@ -460,8 +501,7 @@ void main() {
       expect(rig.cache.value, same(old));
       rig.server.infoStatus = 501;
       await rig.connect();
-      expect(rig.cache.value!.vehicleInfo, isNull);
-      expect(rig.cache.value!.features, hasLength(4));
+      expect(rig.cache.value, same(old));
     },
   );
 

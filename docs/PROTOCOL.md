@@ -421,3 +421,32 @@ There is no `추정` text label. Linked appearance stays consistent rather than
 switching sedan/SUV/color solely because the source ID changes. Display metadata
 is local only and is not accepted from telemetry. No vehicle control or source
 admission logic is changed. Ambiguous transitions remain visibly discontinuous.
+
+
+### Gateway-evaluated settings presentation (1.0.39)
+
+The client consumes `visibility` (`shown`, `conditionHidden`, `unsupported`),
+`hiddenBy`, localized `guide`, `parent`, `hiddenOptions` objects and `dependents`
+keys from each setting, plus the document's `conditions` metadata. Conditions
+and dependencies are never evaluated in the app. Missing visibility preserves
+legacy `hidden` behavior; an explicit unknown visibility is not displayed.
+Only shown rows enter groups, bundles, search and favorites. Hidden rows retain
+their authoritative values and never cause writes or resets.
+
+Visible children follow their visible parent, including across groups/bundles.
+A parent family is rendered as consecutive individual rows so a bundle cannot
+separate child from parent. Cycles, absent parents and hidden parents leave the
+shown row in its original ordered group rather than dropping/duplicating it.
+`hiddenOptions[].value` uses exact JSON type matching: selection excludes those
+values but the full catalog remains available to label an existing saved value.
+A saved hidden option does not force a reset or prevent choosing another visible
+option. Both the initial edit and the pre-write refresh reject newly hidden
+rows/options; connection identity, parked policy and revision checks remain.
+
+`dependents` names are resolved from the full document and shown on their parent
+switch. Guides for hidden options are displayed verbatim with locale fallback.
+The supported-features sheet keeps supported, unsupported and unknown rows with
+localized guides; only supported rows count toward the total. No support is
+inferred from settings dependencies when `/v1/vehicle-info` is unavailable.
+Runtime activity requires fresh explicit `runtimeStates` evidence, not a saved
+preference. Device installation and real-vehicle behavior are separate checks.

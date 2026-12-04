@@ -14,13 +14,22 @@ KovaParamSetting setting({
   List<String> states = const ['active'],
   bool value = true,
   String? applyState,
+  String availability = "available",
+  String dependency = "met",
 }) => KovaParamSetting.parse({
   'key': 'steering.test',
   'groupId': 'steering',
   'type': 'boolean',
   'access': 'readWrite',
   'applyPolicy': 'immediate',
-  'availability': 'available',
+  'availability': availability,
+  'dependencies': [
+    {
+      'condition': 'openpilotLongitudinalApplied',
+      'title': 'longitudinal',
+      'state': dependency,
+    },
+  ],
   'risk': 'display',
   'title': '시험 기능',
   'value': value,
@@ -44,10 +53,17 @@ void main() {
     ]) {
       expect(settingIsRunning(setting(states: states), fresh: true), isFalse);
     }
-    expect(settingIsRunning(setting(value: false), fresh: true), isFalse);
+    expect(settingIsRunning(setting(value: false), fresh: true), isTrue);
     expect(
       settingIsRunning(setting(applyState: 'pendingRestart'), fresh: true),
-      isFalse,
+      isTrue,
+    );
+    expect(
+      settingIsRunning(
+        setting(availability: 'unsupported', dependency: 'unmet'),
+        fresh: true,
+      ),
+      isTrue,
     );
     expect(settingIsRunning(setting(), fresh: false), isFalse);
     expect(settingIsRunning(null, fresh: true), isFalse);

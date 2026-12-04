@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
 import 'package:kovalink/src/kova_params/kova_params_document.dart';
+import 'package:kovalink/src/models/vehicle_info.dart';
+import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 
 KovaParamsDocument fixture(
   List<Map<String, Object>> conditions, {
@@ -33,7 +35,7 @@ Map<String, Object> state(String id, String value) => {
   'title': id,
 };
 void main() {
-  test('supported conditions independent from saved values and activation', () {
+  test('settings conditions never establish vehicle support', () {
     for (final value in [false, true]) {
       for (final longitudinal in ['met', 'unmet', 'pendingRestart']) {
         final doc = fixture([
@@ -42,12 +44,7 @@ void main() {
           state('independentLateralControl', 'met'),
           state('blinkerOutput', 'met'),
         ], value: value);
-        expect(supportedParkFeatures(doc), [
-          '독립 조향 보조',
-          '가감속 제어',
-          '방향지시등 연동 자동 차선 변경',
-          '자동 방향지시등',
-        ]);
+        expect(supportedParkFeatures(doc), isEmpty);
       }
     }
   });
@@ -92,10 +89,22 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: ParkVehicleFeatures(
-              document: fixture([
-                state('blindSpotMonitor', 'met'),
-                state('openpilotLongitudinalApplied', 'unmet'),
-              ]),
+              snapshot: VehicleSupportSnapshot(
+                featureIds: const [],
+                checkedAt: DateTime(2026),
+                identity: 'a' * 64,
+                vehicleInfo: VehicleInfoSnapshot.fromJson({
+                  'schemaVersion': 1,
+                  'supportedFeatures': [
+                    {
+                      'id': 'lane',
+                      'name': '방향지시등 연동 자동 차선 변경',
+                      'state': 'supported',
+                    },
+                    {'id': 'long', 'name': '가감속 제어', 'state': 'supported'},
+                  ],
+                }),
+              ),
             ),
           ),
         ),
@@ -119,6 +128,18 @@ void main() {
             .first,
       );
       expect(find.text('방향지시등 연동 자동 차선 변경'), findsOneWidget);
+      // Each row now includes support state and guide; scroll to the second
+      // row rather than assuming it is built in the first row's viewport.
+      await tester.scrollUntilVisible(
+        find.text('가감속 제어'),
+        100,
+        scrollable: find
+            .descendant(
+              of: find.byKey(const ValueKey('vehicle-support-details')),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
       expect(find.text('가감속 제어'), findsOneWidget);
       expect(find.text('쇼룸'), findsNothing);
       expect(find.textContaining('D로 전환'), findsNothing);
