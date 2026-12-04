@@ -18,7 +18,11 @@ import 'package:kovalink/src/services/demo_drive_scenario.dart';
 enum AppThemeMode { system, light, dark }
 
 /// Local settings navigation; stored by name so enum ordering can change.
+// session is retained only to read legacy preferences and caller inputs.
 enum SettingsTab { app, session, kovapilot, install }
+
+SettingsTab visibleSettingsTab(SettingsTab tab) =>
+    tab == SettingsTab.session ? SettingsTab.kovapilot : tab;
 
 /// App-only settings. Nothing here is sent to the vehicle: there are no
 /// actuation, engagement, safety or kovapilot developer switches, and the
@@ -233,10 +237,8 @@ class AppSettings {
               )
             : const <String>[],
       ),
-      lastSettingsTab: pick(
-        SettingsTab.values,
-        'lastSettingsTab',
-        defaults.lastSettingsTab,
+      lastSettingsTab: visibleSettingsTab(
+        pick(SettingsTab.values, 'lastSettingsTab', defaults.lastSettingsTab),
       ),
       speedUnit: pick(SpeedUnit.values, 'speedUnit', defaults.speedUnit),
       viewpoint: pick(SceneViewpoint.values, 'viewpoint', defaults.viewpoint),
@@ -368,7 +370,8 @@ class SettingsController extends ChangeNotifier {
         _value = AppSettings.fromJson(json);
         // Addresses typed into older versions are not used any more; take
         // them out of the file too.
-        if (AppSettings.legacyEndpointKeys.any(json.containsKey)) {
+        if (AppSettings.legacyEndpointKeys.any(json.containsKey) ||
+            json['lastSettingsTab'] == 'session') {
           _write(_value.toJson());
         }
       }

@@ -67,7 +67,7 @@ class SettingsScreen extends StatefulWidget {
   /// the tab in place (the screen used on its own, e.g. in tests).
   final ValueChanged<SettingsTab>? onTabSelected;
 
-  /// Opens 장치 연결 (the 연결 상태 tab's entry). Null hides the entry.
+  /// Opens 장치 연결 from the vehicle settings header.
   final VoidCallback? onOpenConnect;
 
   /// Clock for "n초 전" labels (captures).
@@ -88,10 +88,11 @@ class _SettingsViewMemory {
 class _SettingsScreenState extends State<SettingsScreen> {
   static final _memories = Expando<_SettingsViewMemory>();
   late final _memory = _memories[widget.controller] ??= _SettingsViewMemory();
-  late SettingsTab _tab =
-      widget.initialTab ??
-      widget.settings?.value.lastSettingsTab ??
-      SettingsTab.app;
+  late SettingsTab _tab = visibleSettingsTab(
+    widget.initialTab ??
+        widget.settings?.value.lastSettingsTab ??
+        SettingsTab.app,
+  );
   KovaParamsController? _ownedKova;
   late ScrollController _scroll = _newScroll(_tab);
   Map<SettingsTab, double> get _positions => _memory.positions;
@@ -190,7 +191,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         ? 1
                         : box.maxWidth < 350 || large
                         ? 2
-                        : 4;
+                        : 3;
                     final width = (box.maxWidth - (columns - 1) * 4) / columns;
                     return Wrap(
                       key: const ValueKey('settings-tabs'),
@@ -199,7 +200,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       children: [
                         for (final (tab, label) in [
                           (SettingsTab.app, '앱'),
-                          (SettingsTab.session, '연결 상태'),
                           (SettingsTab.kovapilot, 'kovapilot'),
                           (SettingsTab.install, '설치 안내'),
                         ])
@@ -265,14 +265,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     address: _settingsAddress,
                     now: widget.now,
                   ),
-                ] else if (_tab == SettingsTab.session)
-                  _SessionSection(
-                    controller: controller,
-                    settings: settings,
-                    kova: _kova,
-                    onOpenConnect: widget.onOpenConnect,
-                  )
-                else if (settings != null) ...[
+                ] else if (settings != null) ...[
                   _DisplaySection(settings: settings),
                   _LayerSection(settings: settings),
                   _ShowroomSection(settings: settings),
@@ -309,150 +302,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-const _noComma = '아직 찾은 콤마가 없어요';
-
-/// Current gateway session facts. Nothing here is stored on the car.
-class _SessionSection extends StatelessWidget {
-  const _SessionSection({
-    required this.controller,
-    required this.settings,
-    required this.kova,
-    this.onOpenConnect,
-  });
-
-  final GatewayController controller;
-  final SettingsController? settings;
-  final KovaParamsController kova;
-  final VoidCallback? onOpenConnect;
-
-  @override
-  Widget build(BuildContext context) {
-    final telemetry = switch (controller.mode) {
-      GatewayMode.demo => '데모 주행 중',
-      GatewayMode.connecting => '연결 중',
-      GatewayMode.live => '연결됨',
-      GatewayMode.disconnected => '연결 안 됨',
-      GatewayMode.error => '연결 끊김',
-    };
-    final kovaStatus = switch (kova.status) {
-      KovaLinkStatus.disconnected => '연결 안 됨',
-      KovaLinkStatus.connecting => '연결 중',
-      KovaLinkStatus.connected => '연결됨',
-      KovaLinkStatus.stale => '다시 연결하는 중',
-    };
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        const SizedBox(height: 12),
-        if (onOpenConnect case final open?) ...[
-          Card(
-            child: ListTile(
-              key: const ValueKey('settings-connect-entry'),
-              leading: const Icon(Icons.link_rounded),
-              title: const Text('장치 연결'),
-              subtitle: const Text('콤마 찾기·등록, VPN, 카메라'),
-              trailing: const Icon(Icons.chevron_right_rounded),
-              onTap: open,
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        Card(
-          key: const ValueKey('session-card'),
-          child: Column(
-            children: [
-              _StatusTile(
-                icon: Icons.speed_outlined,
-                title: '주행 정보',
-                status: telemetry,
-                address:
-                    controller.connectedEndpoint ??
-                    settings?.value.telemetryEndpoint ??
-                    _noComma,
-              ),
-              const Divider(height: 1, indent: 56),
-              _StatusTile(
-                icon: Icons.videocam_outlined,
-                title: '카메라',
-                status: '볼 때만 연결돼요',
-                address: settings?.value.signalingEndpoint ?? _noComma,
-              ),
-              const Divider(height: 1, indent: 56),
-              _StatusTile(
-                icon: Icons.tune_outlined,
-                title: 'kovapilot 설정',
-                status: kovaStatus,
-                address:
-                    kova.endpoint ??
-                    settings?.value.settingsEndpoint ??
-                    _noComma,
-              ),
-              const Divider(height: 1, indent: 56),
-              _StatusTile(
-                icon:
-                    controller.gatewayAuthenticated ||
-                        settings?.value.registeredComma != null
-                    ? Icons.verified_user_outlined
-                    : Icons.no_encryption_gmailerrorred_outlined,
-                title: '기기 등록',
-                status: controller.gatewayAuthenticated
-                    ? '등록됨 · 연결 토큰 확인됨'
-                    : settings?.value.registeredComma != null
-                    ? '등록됨'
-                    : '아직 등록 전이에요',
-              ),
-            ],
-          ),
-        ),
-        const Padding(
-          padding: EdgeInsets.fromLTRB(4, 10, 4, 0),
-          child: Text(
-            '주소는 자동 연결이 찾은 콤마에 맞춰져요.',
-            style: TextStyle(color: Color(0xFF62717F), fontSize: 12),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// One connection line: status, with the address small underneath.
-class _StatusTile extends StatelessWidget {
-  const _StatusTile({
-    required this.icon,
-    required this.title,
-    required this.status,
-    this.address,
-  });
-
-  final IconData icon;
-  final String title;
-  final String status;
-  final String? address;
-
-  @override
-  Widget build(BuildContext context) {
-    final address = this.address;
-    return ListTile(
-      leading: Icon(icon),
-      title: Text(title),
-      subtitle: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(status),
-          if (address != null)
-            Text(
-              address,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(color: Color(0xFF62717F), fontSize: 11.5),
-            ),
-        ],
       ),
     );
   }

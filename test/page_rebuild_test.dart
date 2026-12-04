@@ -136,11 +136,11 @@ void main() {
       await tester.tap(
         find.descendant(
           of: find.byKey(const ValueKey('settings-tabs')),
-          matching: find.text('연결 상태'),
+          matching: find.text('kovapilot'),
         ),
       );
       await _run(tester, const Duration(seconds: 1));
-      await tester.tap(find.byKey(const ValueKey('settings-connect-entry')));
+      await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await _run(tester, const Duration(seconds: 1));
       expect(find.byType(ConnectScreen), findsOneWidget);
       rebuilds.counts.clear();

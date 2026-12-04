@@ -4,10 +4,10 @@
 // opened. Only the drive screen at the bottom of the stack leaves the app.
 //
 //   /                          drive screen (always at the bottom)
-//   /connect                   장치 연결 (from 연결 상태 tab or 자동 연결 chip)  pushed
+//   /connect                   장치 연결 (from vehicle settings header or 자동 연결 chip)  pushed
 //   /connect/register          콤마 등록 (from 장치 연결)     pushed
 //   /settings/app              설정, 앱 탭                    pushed
-//   /settings/session          설정, 연결 상태 탭             replaces the tab shown
+//   /settings/session          legacy alias for /settings/kovapilot
 //   /settings/kovapilot        설정, kovapilot 탭             replaces the tab shown
 //   /settings/app/diagnostics  진단 (from the 앱 tab)         pushed
 //   /settings/kovapilot/version  kovapilot 버전 (from the kovapilot tab)  pushed

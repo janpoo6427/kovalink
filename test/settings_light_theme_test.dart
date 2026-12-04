@@ -78,6 +78,13 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       final context = tester.element(find.byType(SettingsScreen).last);
+      expect(
+        ModalRoute.of(context)?.settings.name,
+        route == KovaRoutes.settingsSession
+            ? KovaRoutes.settingsKovapilot
+            : route,
+      );
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
       expect(Theme.of(context).brightness, Brightness.light);
       expect(Theme.of(context).scaffoldBackgroundColor, HudColors.glass);
       expect(Theme.of(context).colorScheme.onSurface, HudColors.ink);

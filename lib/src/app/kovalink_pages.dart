@@ -52,14 +52,14 @@ class KovaLinkPages {
   static String settingsRoute(SettingsTab tab) => switch (tab) {
     SettingsTab.install => KovaRoutes.settingsInstall,
     SettingsTab.app => KovaRoutes.settingsApp,
-    SettingsTab.session => KovaRoutes.settingsSession,
+    SettingsTab.session => KovaRoutes.settingsKovapilot,
     SettingsTab.kovapilot => KovaRoutes.settingsKovapilot,
   };
 
   static SettingsTab? _tabOf(String? name) => switch (name) {
     KovaRoutes.settingsInstall => SettingsTab.install,
     KovaRoutes.settingsApp => SettingsTab.app,
-    KovaRoutes.settingsSession => SettingsTab.session,
+    KovaRoutes.settingsSession => SettingsTab.kovapilot,
     KovaRoutes.settingsKovapilot => SettingsTab.kovapilot,
     _ => null,
   };
@@ -87,7 +87,7 @@ class KovaLinkPages {
     };
   }
 
-  /// 장치 연결. Opened from the settings 연결 상태 tab ([fromSettings], back
+  /// 장치 연결. Opened from the vehicle settings header ([fromSettings], back
   /// returns to settings) or from the 자동 연결 chip on the drive screen.
   Route<void> connectPage({bool fromSettings = false}) => KovaPageRoute(
     name: KovaRoutes.connect,

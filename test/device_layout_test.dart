@@ -148,17 +148,15 @@ Future<List<String>> _checkDevice(
       checkBackButton(tester, report);
       await _scrollThrough(tester, report);
 
-      await tester.tap(find.descendant(of: tabs, matching: find.text('연결 상태')));
-      await _settle(tester);
-      await _scrollThrough(tester, report);
-
-      // 장치 연결 opens from the 연결 상태 tab.
-      await tester.tap(find.byKey(const ValueKey('settings-connect-entry')));
+      expect(
+        find.descendant(of: tabs, matching: find.text('연결 상태')),
+        findsNothing,
+      );
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
+      await tester.tap(find.descendant(of: tabs, matching: find.text('설치 안내')));
       await _settle(tester);
       checkBackButton(tester, report);
       await _scrollThrough(tester, report);
-      await tester.tap(find.byTooltip('설정으로 돌아가기'));
-      await _settle(tester);
 
       await tester.tap(
         find.descendant(of: tabs, matching: find.text('kovapilot')),
@@ -172,9 +170,11 @@ Future<List<String>> _checkDevice(
         find.byKey(const ValueKey('kova-open-connect')).hitTestable(),
         findsOneWidget,
       );
+      // 장치 연결 is still reachable from the kovapilot header at every size.
       await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
       await _settle(tester);
       checkBackButton(tester, report);
+      await _scrollThrough(tester, report);
       await tester.tap(find.byTooltip('설정으로 돌아가기'));
       await _settle(tester);
       await settingsKova.connect('http://127.0.0.1:18082');

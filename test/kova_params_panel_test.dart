@@ -578,7 +578,7 @@ void main() {
       );
     }
 
-    testWidgets('app, session and kovapilot settings are separate tabs', (
+    testWidgets('app, kovapilot and install are the only settings tabs', (
       tester,
     ) async {
       final settings = SettingsController(store: MemorySettingsStore());
@@ -586,10 +586,23 @@ void main() {
       expect(find.text('로드뷰 시점'), findsOneWidget);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
 
-      await tester.tap(find.text('연결 상태'));
-      await tester.pump();
-      expect(find.byKey(const ValueKey('session-card')), findsOneWidget);
-      expect(find.text('로드뷰 시점'), findsNothing);
+      final tabs = find.byKey(const ValueKey('settings-tabs'));
+      expect(
+        find.descendant(of: tabs, matching: find.byType(TextButton)),
+        findsNWidgets(3),
+      );
+      for (final label in ['앱', 'kovapilot', '설치 안내']) {
+        expect(
+          find.descendant(of: tabs, matching: find.text(label)),
+          findsOneWidget,
+        );
+      }
+      expect(find.text('연결 상태'), findsNothing);
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('settings-connect-entry')),
+        findsNothing,
+      );
 
       await tester.tap(find.text('kovapilot'));
       await tester.pump();
@@ -600,7 +613,16 @@ void main() {
       // No comma found yet: no address (there is no comma.local default).
       expect(find.byKey(const ValueKey('kova-empty')), findsOneWidget);
       expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
+      expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
       expect(find.text('로드뷰 시점'), findsNothing);
+
+      await tester.tap(find.text('설치 안내'));
+      await tester.pump();
+      expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
+      expect(find.byKey(const ValueKey('kova-settings-header')), findsNothing);
+      expect(find.text('로드뷰 시점'), findsNothing);
+      expect(find.byKey(const ValueKey('session-card')), findsNothing);
     });
   });
 
@@ -681,25 +703,26 @@ void main() {
       expect(find.text('저장값 3 단계 · 현재 적용값 4 단계'), findsOneWidget);
     });
 
-    testWidgets('gateway applyState is displayed without locally inferring dependency conditions', (
-      tester,
-    ) async {
-      level()
-        ..['applyPolicy'] = 'immediate'
-        ..['savePolicy'] = 'anytime'
-        ..['applyState'] = 'applied'
-        ..['dependencies'] = [
-          {
-            'title': {'ko': 'openpilot 종방향 제어 적용'},
-            'state': 'unsupported',
-          },
-        ];
-      gateway.values['e2e.level'] = 7;
-      await kova.connect('http://127.0.0.1:18082');
-      await _pumpPanel(tester, kova);
-      expect(find.text('저장됨 · 아래 조건이 맞아야 동작'), findsNothing);
-      expect(find.text('openpilot 종방향 제어 적용 · 이 차량에서 미지원'), findsOneWidget);
-    });
+    testWidgets(
+      'gateway applyState is displayed without locally inferring dependency conditions',
+      (tester) async {
+        level()
+          ..['applyPolicy'] = 'immediate'
+          ..['savePolicy'] = 'anytime'
+          ..['applyState'] = 'applied'
+          ..['dependencies'] = [
+            {
+              'title': {'ko': 'openpilot 종방향 제어 적용'},
+              'state': 'unsupported',
+            },
+          ];
+        gateway.values['e2e.level'] = 7;
+        await kova.connect('http://127.0.0.1:18082');
+        await _pumpPanel(tester, kova);
+        expect(find.text('저장됨 · 아래 조건이 맞아야 동작'), findsNothing);
+        expect(find.text('openpilot 종방향 제어 적용 · 이 차량에서 미지원'), findsOneWidget);
+      },
+    );
 
     testWidgets('a refused save starts with 저장 안 됨', (tester) async {
       gateway.offroad = false;

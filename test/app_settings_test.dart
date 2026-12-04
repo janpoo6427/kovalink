@@ -107,12 +107,15 @@ void main() {
         });
         final next = old.copyWith(lastSettingsTab: tab);
         final restored = AppSettings.fromJson(next.toJson());
-        expect(restored.lastSettingsTab, tab);
+        final expectedTab = tab == SettingsTab.session
+            ? SettingsTab.kovapilot
+            : tab;
+        expect(restored.lastSettingsTab, expectedTab);
         expect(restored.nativeVehicleOverlay, isTrue);
         expect(restored.showScenery, isFalse);
         expect(restored.favoriteSettingKeys, {"future.key"});
         expect(restored.viewpoint, SceneViewpoint.topDown);
-        expect(restored.copyWith(brightness: 0.7).lastSettingsTab, tab);
+        expect(restored.copyWith(brightness: 0.7).lastSettingsTab, expectedTab);
       }
     });
 

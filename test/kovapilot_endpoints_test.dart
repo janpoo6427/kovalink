@@ -131,34 +131,71 @@ void main() {
       await tester.pump();
     }
 
-    testWidgets('settings: no field in any tab, addresses shown as text', (
-      tester,
-    ) async {
-      await pump(
-        tester,
-        SettingsScreen(controller: gateway, settings: settings),
-      );
-      expect(find.byType(TextField), findsNothing);
-      expect(find.byType(EditableText), findsNothing);
-      expect(find.text('연결 주소'), findsNothing);
+    testWidgets(
+      'settings: no address field or legacy session card in any tab',
+      (tester) async {
+        await pump(
+          tester,
+          SettingsScreen(controller: gateway, settings: settings),
+        );
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byType(EditableText), findsNothing);
+        expect(find.text('연결 주소'), findsNothing);
 
-      await tester.tap(find.text('연결 상태'));
-      await tester.pump();
-      expect(find.byType(TextField), findsNothing);
-      expect(find.text('ws://192.168.0.40:8082/v1/telemetry'), findsOneWidget);
-      expect(find.text('http://192.168.0.40:8082/v1/stream'), findsOneWidget);
-      expect(find.text('http://192.168.0.40:8082'), findsOneWidget);
-      expect(find.text('주소는 앱 탭에서 바꿀 수 있어요.'), findsNothing);
+        expect(find.text('연결 상태'), findsNothing);
+        expect(find.byKey(const ValueKey('session-card')), findsNothing);
+        expect(
+          find.byKey(const ValueKey('settings-connect-entry')),
+          findsNothing,
+        );
+        expect(find.text('주소는 앱 탭에서 바꿀 수 있어요.'), findsNothing);
 
-      await tester.tap(find.text('kovapilot'));
-      await tester.pump();
-      expect(find.byType(TextField), findsNothing);
-      expect(find.byKey(const ValueKey('kova-edit-address')), findsNothing);
-      expect(find.byTooltip('주소 바꾸기'), findsNothing);
-      expect(find.text('http://192.168.0.40:8082'), findsNothing);
-      expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
-      expect(find.byKey(const ValueKey('kova-connection-card')), findsNothing);
-    });
+        await tester.tap(find.text('kovapilot'));
+        await tester.pump();
+        expect(find.byType(TextField), findsNothing);
+        expect(find.byKey(const ValueKey('kova-edit-address')), findsNothing);
+        expect(find.byTooltip('주소 바꾸기'), findsNothing);
+        expect(find.text('http://192.168.0.40:8082'), findsNothing);
+        expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey('kova-connection-card')),
+          findsNothing,
+        );
+        expect(find.byType(EditableText), findsNothing);
+        expect(find.text('ws://192.168.0.40:8082/v1/telemetry'), findsNothing);
+        expect(find.text('http://192.168.0.40:8082/v1/stream'), findsNothing);
+
+        await tester.tap(find.text('설치 안내'));
+        await tester.pump();
+        expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
+        expect(find.byType(TextField), findsNothing);
+        // The selectable installer URL is read-only, not an address input.
+        final selectableAddress = find.descendant(
+          of: find.byKey(const ValueKey('install-address')),
+          matching: find.byType(EditableText),
+        );
+        expect(selectableAddress, findsOneWidget);
+        expect(tester.widget<EditableText>(selectableAddress).readOnly, isTrue);
+        expect(
+          find.byWidgetPredicate(
+            (widget) => widget is EditableText && !widget.readOnly,
+          ),
+          findsNothing,
+        );
+        expect(find.text('http://192.168.0.40:8082'), findsNothing);
+        expect(find.byKey(const ValueKey('session-card')), findsNothing);
+        // Removing the status tab must not alter the actual endpoint mapping.
+        expect(settings.value.settingsEndpoint, 'http://192.168.0.40:8082');
+        expect(
+          settings.value.telemetryEndpoint,
+          'ws://192.168.0.40:8082/v1/telemetry',
+        );
+        expect(
+          settings.value.signalingEndpoint,
+          'http://192.168.0.40:8082/v1/stream',
+        );
+      },
+    );
 
     testWidgets('connect: found comma, status, 지금 찾기 and 데모 보기 only', (
       tester,

@@ -291,10 +291,13 @@ void main() {
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('연결 상태'));
+    expect(_tab('연결 상태'), findsNothing);
+    expect(find.byKey(const ValueKey('session-card')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-connect-entry')), findsNothing);
+    await tester.tap(_tab('설치 안내'));
     await _settle(tester);
-    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsSession]);
-    expect(find.byKey(const ValueKey('session-card')), findsOneWidget);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsInstall]);
+    expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
     await tester.tap(_tab('kovapilot'));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
@@ -318,27 +321,27 @@ void main() {
     final stack = await _pumpApp(tester);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('연결 상태'));
+    await tester.tap(_tab('kovapilot'));
     await _settle(tester);
     await tester.tap(find.byTooltip(KovaRoutes.backToDrive));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive]);
 
-    // 장치 연결 opens from the 연결 상태 tab: its back button returns there.
+    // 장치 연결 opens from the kovapilot header: its back button returns there.
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('연결 상태'));
+    await tester.tap(_tab('kovapilot'));
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('settings-connect-entry')));
+    await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [
       KovaRoutes.drive,
-      KovaRoutes.settingsSession,
+      KovaRoutes.settingsKovapilot,
       KovaRoutes.connect,
     ]);
     await tester.tap(find.byTooltip(KovaRoutes.backToSettings));
     await _settle(tester);
-    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsSession]);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     await tester.tap(find.byTooltip(KovaRoutes.backToDrive));
     await _settle(tester);
     expect(stack.pages, [KovaRoutes.drive]);
@@ -358,18 +361,18 @@ void main() {
     expect(find.byTooltip('장치 연결'), findsNothing);
     await tester.tap(find.byTooltip('설정'));
     await _settle(tester);
-    await tester.tap(_tab('연결 상태'));
+    await tester.tap(_tab('kovapilot'));
     await _settle(tester);
-    await tester.tap(find.byKey(const ValueKey('settings-connect-entry')));
+    await tester.tap(find.byKey(const ValueKey('kova-open-connect')));
     await _settle(tester);
     expect(stack.pages, [
       KovaRoutes.drive,
-      KovaRoutes.settingsSession,
+      KovaRoutes.settingsKovapilot,
       KovaRoutes.connect,
     ]);
     expect(find.byKey(const ValueKey('auto-connect-panel')), findsOneWidget);
     await _systemBack(tester);
-    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsSession]);
+    expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
     await _systemBack(tester);
     expect(stack.pages, [KovaRoutes.drive]);
 
@@ -503,9 +506,9 @@ void main() {
       final stack = await _pumpApp(tester);
       await tester.tap(find.byTooltip('설정'));
       await _settle(tester);
-      await tester.tap(_tab('연결 상태'));
+      await tester.tap(_tab('kovapilot'));
       await _settle(tester);
-      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsSession]);
+      expect(stack.pages, [KovaRoutes.drive, KovaRoutes.settingsKovapilot]);
 
       final gesture = await tester.startGesture(const Offset(5, 300));
       await gesture.moveBy(const Offset(40, 0));
