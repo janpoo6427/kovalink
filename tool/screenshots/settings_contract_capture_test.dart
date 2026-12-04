@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/app/kova_theme.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/settings/kova_params_panel.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
@@ -28,7 +29,7 @@ void main() {
       await c.connect('http://127.0.0.1:18082');
       final boundary = GlobalKey();
       Widget app(Widget child) => MaterialApp(
-        theme: ThemeData.dark(useMaterial3: true),
+        theme: KovaTheme.light(),
         builder: (context, child) => RepaintBoundary(
           key: boundary,
           child: MediaQuery(
