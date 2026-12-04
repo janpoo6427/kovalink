@@ -115,6 +115,15 @@ abstract final class SculptedVehicles {
     emissive: 0xFF3C3C3C,
     roughness: .5,
   );
+
+  /// Matte unpainted moulding (SUV arch flares, roof rails); a thin layer
+  /// above the body skin (`_Decal`: drawn after the paint under it).
+  static const cladding = MeshMaterial(
+    name: 'KL_Trim_Decal',
+    role: MeshRole.trim,
+    baseColor: 0xFF20252B,
+    roughness: .65,
+  );
   static const sunroof = MeshMaterial(
     name: 'KL_Sunroof_Decal',
     role: MeshRole.glass,
@@ -123,6 +132,14 @@ abstract final class SculptedVehicles {
   );
 
   static MeshBuilder build({required bool suv}) => _Car(suv).build();
+
+  /// Painted front fascia skin before intake/lamp recesses (x, metres).
+  /// Tests measure plate and cavity offsets against this exact surface.
+  static double frontSkinX({
+    required bool suv,
+    required double y,
+    required double z,
+  }) => _Car(suv).bodyX(_Car.length, y, z);
 }
 
 class _Car {
@@ -159,27 +176,52 @@ class _Car {
     return keys.last.$2;
   }
 
-  double shoulder(double x) => curve(
-    suv
-        ? [
-            (0, 1.02),
-            (.4, 1.075),
-            (2.85, 1.075),
-            (3.45, 1.065),
-            (4.18, 1.005),
-            (length, .89),
-          ]
-        : [
-            (0, .91),
-            (.4, .965),
-            (1.0, 1.005),
-            (2.9, .98),
-            (3.65, .93),
-            (4.3, .87),
-            (length, .76),
-          ],
-    x,
-  );
+  // C1 cubic Hermite through (x, value, slope) keys: the fender line and nose
+  // fall continuously instead of resting on flat smoothstep shelves.
+  double hermite(List<(double, double, double)> keys, double x) {
+    for (var i = 0; i < keys.length - 1; i++) {
+      if (x <= keys[i + 1].$1) {
+        final a = keys[i], c = keys[i + 1];
+        final h = c.$1 - a.$1, s = clamp((x - a.$1) / h);
+        final s2 = s * s, s3 = s2 * s;
+        return (2 * s3 - 3 * s2 + 1) * a.$2 +
+            (s3 - 2 * s2 + s) * h * a.$3 +
+            (3 * s2 - 2 * s3) * c.$2 +
+            (s3 - s2) * h * c.$3;
+      }
+    }
+    return keys.last.$2;
+  }
+
+  double get frontStart => suv ? 2.85 : 2.9;
+
+  // Rear and cabin keys are unchanged. Front: the sedan drops to a low nose
+  // (0.655 m), the SUV keeps a tall, nearly level hood to a 0.955 m nose.
+  double shoulder(double x) => x > frontStart
+      ? hermite(
+          suv
+              ? const [
+                  (2.85, 1.075, 0.0),
+                  (3.45, 1.07, -.02),
+                  (4.05, 1.045, -.07),
+                  (4.40, 1.005, -.22),
+                  (length, .955, -.33),
+                ]
+              : const [
+                  (2.90, .98, 0.0),
+                  (3.65, .925, -.12),
+                  (4.05, .862, -.20),
+                  (4.40, .762, -.42),
+                  (length, .655, -.66),
+                ],
+          x,
+        )
+      : curve(
+          suv
+              ? [(0, 1.02), (.4, 1.075), (2.85, 1.075)]
+              : [(0, .91), (.4, .965), (1.0, 1.005), (2.9, .98)],
+          x,
+        );
   double planWidth(double x) =>
       width *
       curve([
@@ -195,8 +237,23 @@ class _Car {
     final t = clamp((z - sill) / (h - sill));
     // Broad nearly vertical doors; shoulder roll and a restrained sill tuck.
     final cross = 1 - .20 * (t - .52) * (t - .52);
-    return planWidth(x) * cross;
+    return planWidth(x) * cross + flare(x, z);
   }
+
+  // Wheel-arch volume: a raised lip at each opening fading over a ring.
+  double get flareDepth => suv ? .040 : .018;
+  double get flareWidth => suv ? .14 : .11;
+  double archDistance(double x, double z) {
+    var d = double.infinity;
+    for (final axle in axles) {
+      final dx = x - axle, dz = z - radius;
+      d = math.min(d, math.sqrt(dx * dx + dz * dz) - arch);
+    }
+    return d;
+  }
+
+  double flare(double x, double z) =>
+      flareDepth * (1 - smooth(archDistance(x, z) / flareWidth));
 
   double cut(double x) {
     var z = sill;
@@ -209,8 +266,16 @@ class _Car {
     return z;
   }
 
+  // Front ends: the fender rolls over a convex fillet (frontRoll high,
+  // frontLedge wide) into a crowned hood (frontCrown) instead of a flat ledge.
+  double get frontRoll => suv ? .045 : .040;
+  double get frontCrown => suv ? .045 : .035;
+  double get frontLedge => suv ? .070 : .075;
+  double get frontRise => frontRoll + frontCrown;
+
   double cabinHeight(double x) {
-    if (x < rearBase || x > frontBase) return shoulder(x) + .032;
+    if (x < rearBase) return shoulder(x) + .032;
+    if (x > frontBase) return shoulder(x) + frontRise;
     if (x < rearTop) {
       final t = (x - rearBase) / (rearTop - rearBase);
       return mix(shoulder(rearBase) + .032, roof - .035, t) +
@@ -218,7 +283,7 @@ class _Car {
     }
     if (x > frontTop) {
       final t = (x - frontTop) / (frontBase - frontTop);
-      return mix(roof - .035, shoulder(frontBase) + .032, t) +
+      return mix(roof - .035, shoulder(frontBase) + frontRise, t) +
           .025 * math.sin(t * math.pi);
     }
     return roof -
@@ -227,7 +292,8 @@ class _Car {
   }
 
   double topWidth(double x) {
-    if (x < rearBase || x > frontBase) return sideY(x, shoulder(x)) - .06;
+    if (x < rearBase) return sideY(x, shoulder(x)) - .06;
+    if (x > frontBase) return sideY(x, shoulder(x)) - frontLedge;
     if (x < rearTop) {
       return mix(
         sideY(x, shoulder(x)) - .06,
@@ -238,7 +304,7 @@ class _Car {
     if (x > frontTop) {
       return mix(
         roofWidth,
-        sideY(x, shoulder(x)) - .06,
+        sideY(x, shoulder(x)) - frontLedge,
         (x - frontTop) / (frontBase - frontTop),
       );
     }
@@ -251,19 +317,40 @@ class _Car {
     return P3(bodyX(x, sign * sideY(x, z), z), sign * sideY(x, z), z);
   }
 
-  double crown(double x) {
-    final cabin = math.min(
-      clamp((x - rearBase) / .15),
-      clamp((frontBase - x) / .15),
-    );
-    return .032 + .023 * cabin;
+  // Outward door-skin normal in physical x/z (includes flares and nose wrap).
+  P3 skinNormal(double x, double z, double sign) {
+    P3 point(double xx, double zz) {
+      final y = sign * sideY(xx, zz);
+      return P3(bodyX(xx, y, zz), y, zz);
+    }
+
+    const e = .00001;
+    return (point(x + e, z) - point(x - e, z)).cross(
+          point(x, z + e) - point(x, z - e),
+        ) *
+        -sign;
   }
 
+  double cabinBlend(double x) =>
+      math.min(clamp((x - rearBase) / .15), clamp((frontBase - x) / .15));
+
+  double crown(double x) {
+    final end = x > (rearBase + frontBase) / 2 ? frontCrown : .032;
+    return end + (.055 - end) * cabinBlend(x);
+  }
+
+  // Front fender fillet weight: 0 along the side glass, 1 over the hood.
+  double fillet(double x) => x > frontBase - .15 ? 1 - cabinBlend(x) : 0.0;
+
   P3 greenhouse(double x, double t, double sign) {
-    final z = mix(shoulder(x), cabinHeight(x) - crown(x), t);
+    final open = fillet(x);
+    // Quarter-ellipse: leaves the door skin vertically, meets the hood level.
+    final tz = mix(t, math.sin(t * math.pi / 2), open);
+    final ty = mix(t, 1 - math.cos(t * math.pi / 2), open);
+    final z = mix(shoulder(x), cabinHeight(x) - crown(x), tz);
     final y =
-        mix(sideY(x, shoulder(x)), topWidth(x), t) +
-        .012 * math.sin(t * math.pi);
+        mix(sideY(x, shoulder(x)), topWidth(x), ty) +
+        .012 * math.sin(t * math.pi) * (1 - open);
     return P3(bodyX(x, sign * y, z), sign * y, z);
   }
 
@@ -277,12 +364,42 @@ class _Car {
 
   // The terminal body stations wrap around the grille instead of forming a
   // vertical rectangular slab. The deformation vanishes away from each end.
+  // Plan sweep: flat centre, bumper ends pulled back. Profile tuck: the face
+  // leans back above a body-specific nose point and the chin recedes below.
+  double get noseZ => suv ? .64 : .46;
+  double sweep(double y) {
+    final l = (y / width) * (y / width);
+    return (suv ? .27 : .23) * (.45 * l + .55 * l * l);
+  }
+
+  double tuckHigh(double z) {
+    final d = math.max(0.0, z - noseZ) / (suv ? .40 : .32);
+    final cap = suv ? .10 : .15;
+    return cap * _tanh((suv ? .07 : .17) * d * d / cap);
+  }
+
+  double tuckLow(double z) {
+    final d = math.max(0.0, noseZ - z) / (suv ? .34 : .18);
+    final cap = suv ? .08 : .07;
+    return cap * _tanh((suv ? .10 : .06) * d * d / cap);
+  }
+
+  static double _tanh(double v) {
+    final e = math.exp(-2 * v);
+    return (1 - e) / (1 + e);
+  }
+
   double bodyX(double x, double y, double z) {
-    final front = smooth((x - 4.08) / (length - 4.08));
+    // Sweep and chin start after the front wheel opening; the upper tuck may
+    // start earlier because it acts above the arch crown.
+    final front = smooth((x - 4.10) / (length - 4.10));
+    final upperFront = smooth((x - 3.95) / (length - 3.95));
     final rear = smooth((.30 - x) / .30);
     final lateral = math.pow(y / width, 2).toDouble();
-    final tuck = .065 * math.pow((z - .61) / .55, 2).toDouble();
-    return x - front * (.17 * lateral + tuck) + rear * .07 * lateral;
+    return x -
+        front * (sweep(y) + tuckLow(z)) -
+        upperFront * tuckHigh(z) +
+        rear * .07 * lateral;
   }
 
   void surface(
@@ -345,11 +462,33 @@ class _Car {
                     orientation,
         ];
         // Emit individual triangles: orientation is patch-wide, never flipped
-        // to conceal a folded cell. All three corner normals must agree.
-        for (final ids in [
-          [0, 1, 2],
-          [0, 2, 3],
-        ]) {
+        // to conceal a folded cell. All three corner normals must agree. A
+        // saddle cell (recess corner on a raked face) may use its other
+        // diagonal, but only when that split passes the same checks.
+        bool agrees(List<int> ids) {
+          final face =
+              (points[ids[1]] - points[ids[0]]).cross(
+                points[ids[2]] - points[ids[0]],
+              ) *
+              orientation;
+          if (face.length <= 1e-10) return true;
+          return face.dot(expected) > 0 &&
+              ids.every((k) => normals[k].dot(face) > 0);
+        }
+
+        final split =
+            !(agrees(const [0, 1, 2]) && agrees(const [0, 2, 3])) &&
+                agrees(const [0, 1, 3]) &&
+                agrees(const [1, 2, 3])
+            ? const [
+                [0, 1, 3],
+                [1, 2, 3],
+              ]
+            : const [
+                [0, 1, 2],
+                [0, 2, 3],
+              ];
+        for (final ids in split) {
           final face =
               (points[ids[1]] - points[ids[0]]).cross(
                 points[ids[2]] - points[ids[0]],
@@ -381,7 +520,10 @@ class _Car {
   ];
   MeshBuilder build() {
     final xs = <double>{
-      ...steps(0, length, 30),
+      // Base body stations (key, arch and nose stations are added below).
+      // Chosen so the automatic LOD1/LOD2 of both cars stay inside the
+      // 12-car scene budget and keep the far silhouette height.
+      ...steps(0, length, suv ? 16 : 18),
       rearBase,
       rearTop,
       frontTop,
@@ -395,6 +537,10 @@ class _Car {
       2.33,
       2.76,
       2.84,
+      // Rounded nose: denser stations where the fender line and tuck fall.
+      4.25,
+      4.40,
+      4.52,
     };
     for (final axle in axles) {
       // Exact cut edge at sill. Angle samples avoid polygonal fender corners.
@@ -411,6 +557,22 @@ class _Car {
     for (final x in sorted) {
       if (stations.isEmpty || x - stations.last > .004) stations.add(x);
     }
+    // Stations must stay ordered after the nose deformation (no folded skin).
+    for (final sign in [-1.0, 1.0]) {
+      for (final t in steps(0, 1, 12)) {
+        for (final f in [
+          (double x) => side(x, t, sign),
+          (double x) => greenhouse(x, t, sign),
+          (double x) => upper(x, sign * t),
+        ]) {
+          for (var i = 0; i < stations.length - 1; i++) {
+            if (f(stations[i + 1]).x <= f(stations[i]).x) {
+              throw StateError('Folded body station at ${stations[i]} t=$t');
+            }
+          }
+        }
+      }
+    }
     for (final sign in [-1.0, 1.0]) {
       surface(
         (x, t) => side(x, t, sign),
@@ -419,20 +581,9 @@ class _Car {
         (x, t) =>
             suv && t < .12 ? SculptedVehicles.trim : SculptedVehicles.paint,
         P3(0, sign, 0),
-        paramNormal: (x, t) {
-          // Differentiate in physical x/z, not the singular wheel-cut t.
-          final z = math.max(cut(x), mix(sill, shoulder(x), t));
-          P3 point(double xx, double zz) {
-            final y = sign * sideY(xx, zz);
-            return P3(bodyX(xx, y, zz), y, zz);
-          }
-
-          const e = .00001;
-          return (point(x + e, z) - point(x - e, z)).cross(
-                point(x, z + e) - point(x, z - e),
-              ) *
-              -sign;
-        },
+        // Differentiate in physical x/z, not the singular wheel-cut t.
+        paramNormal: (x, t) =>
+            skinNormal(x, math.max(cut(x), mix(sill, shoulder(x), t)), sign),
       );
       surface((x, t) => greenhouse(x, t, sign), stations, steps(0, 1, 3), (
         x,
@@ -486,6 +637,13 @@ class _Car {
         );
       }
       // Narrow crowned deck closes the end; not a rectangular roof cap.
+      P3 endNormal(P3 p) {
+        const e = .00001;
+        final dy = (bodyX(x, p.y + e, p.z) - bodyX(x, p.y - e, p.z)) / (2 * e);
+        final dz = (bodyX(x, p.y, p.z + e) - bodyX(x, p.y, p.z - e)) / (2 * e);
+        return P3(direction, -direction * dy, -direction * dz);
+      }
+
       surface(
         (u, v) {
           final p = upper(x, v);
@@ -497,15 +655,28 @@ class _Car {
         steps(-1, 1, 8),
         (u, v) => SculptedVehicles.paint,
         P3(direction, 0, 0),
-        normalAt: (p) {
-          const e = .00001;
-          final dy =
-              (bodyX(x, p.y + e, p.z) - bodyX(x, p.y - e, p.z)) / (2 * e);
-          final dz =
-              (bodyX(x, p.y, p.z + e) - bodyX(x, p.y, p.z - e)) / (2 * e);
-          return P3(direction, -direction * dy, -direction * dz);
-        },
+        normalAt: endNormal,
       );
+      if (fillet(x) > 0) {
+        // Close the end of each raised fender fillet down to the bumper top.
+        for (final sign in [-1.0, 1.0]) {
+          P3 curtain(double u, double t) {
+            final g = greenhouse(x, t, sign);
+            final z = mix(shoulder(x), g.z, u);
+            return P3(bodyX(x, g.y, z), g.y, z);
+          }
+
+          surface(
+            curtain,
+            steps(0, 1, 1),
+            steps(0, 1, 3),
+            (u, v) => SculptedVehicles.paint,
+            P3(direction, 0, 0),
+            // Orientation from the real polygon: the first cell is a wedge.
+            paramNormal: (u, t) => endNormal(curtain(u, t)),
+          );
+        }
+      }
     }
     b.box(
       P3(.25, -.63, .22),
@@ -518,7 +689,75 @@ class _Car {
     fascia();
     panels();
     mirrors();
+    if (suv) roofRails();
     return b;
+  }
+
+  // SUV: two low black roof rails resting on the crowned roof, inside the
+  // nominal height (top stays below the roof centre line).
+  void roofRails() {
+    b.part('Body');
+    final xs = steps(.95, 2.55, 8);
+    P3 roofAt(double x, double t, double lift) {
+      final y = topWidth(x) * t;
+      final z = cabinHeight(x) - crown(x) * t * t + lift;
+      return P3(bodyX(x, y, z), y, z);
+    }
+
+    for (final sign in [-1.0, 1.0]) {
+      const tIn = .80, tOut = .88, height = .026;
+      P3 at(double x, double t, bool top) {
+        final base = roofAt(x, t, -.004);
+        final topZ = roofAt(x, tIn, height).z;
+        return P3(base.x, sign * base.y, top ? topZ : base.z);
+      }
+
+      for (var i = 0; i < xs.length - 1; i++) {
+        final a = xs[i], c = xs[i + 1];
+        b.poly(
+          [
+            at(a, tIn, true),
+            at(c, tIn, true),
+            at(c, tOut, true),
+            at(a, tOut, true),
+          ],
+          SculptedVehicles.cladding,
+          const P3(0, 0, 1),
+        );
+        b.poly(
+          [
+            at(a, tOut, false),
+            at(c, tOut, false),
+            at(c, tOut, true),
+            at(a, tOut, true),
+          ],
+          SculptedVehicles.cladding,
+          P3(0, sign, .3),
+        );
+        b.poly(
+          [
+            at(a, tIn, false),
+            at(c, tIn, false),
+            at(c, tIn, true),
+            at(a, tIn, true),
+          ],
+          SculptedVehicles.cladding,
+          P3(0, -sign, .3),
+        );
+      }
+      for (final (x, d) in [(xs.first, -1.0), (xs.last, 1.0)]) {
+        b.poly(
+          [
+            at(x, tIn, false),
+            at(x, tOut, false),
+            at(x, tOut, true),
+            at(x, tIn, true),
+          ],
+          SculptedVehicles.cladding,
+          P3(d, 0, .2),
+        );
+      }
+    }
   }
 
   void arches() {
@@ -545,6 +784,34 @@ class _Car {
             ],
             SculptedVehicles.trim,
             P3(-math.cos(mid), 0, -math.sin(mid)),
+          );
+        }
+        if (suv) {
+          // Smooth black cladding arc over the raised flare (not cell steps).
+          (double, double) at(double s, double r) {
+            final start = math.asin(((sill - radius) / r).clamp(-1.0, 1.0));
+            final a = mix(start, math.pi - start, s);
+            return (axle + r * math.cos(a), radius + r * math.sin(a));
+          }
+
+          // Stands 14 mm proud so the faceted body skin under the flare
+          // never pierces it (a real bolt-on moulding has that thickness).
+          P3 clad(double s, double r) {
+            final (x, z) = at(s, r);
+            final y = sign * (sideY(x, z) + .014);
+            return P3(bodyX(x, y, z), y, z);
+          }
+
+          surface(
+            clad,
+            steps(0, 1, 16),
+            [arch, arch + flareWidth * .66],
+            (s, r) => SculptedVehicles.cladding,
+            P3(0, sign, 0),
+            paramNormal: (s, r) {
+              final (x, z) = at(s, r);
+              return skinNormal(x, z, sign);
+            },
           );
         }
       }
@@ -750,7 +1017,7 @@ class _Car {
   }
 
   double get grilleBottom => sill + .055;
-  double get grilleTop => suv ? .72 : .53;
+  double get grilleTop => suv ? .78 : .465;
   double get grilleHalf => suv ? .34 : .48;
   double get lampLow => shoulder(length) - (suv ? .20 : .14);
   double get lampHigh => shoulder(length) - .055;
@@ -782,7 +1049,11 @@ class _Car {
       suv ? .115 : .095,
     );
     final lamp = pocket(.40, .735, lampLow, lampHigh, .065);
-    return math.max(grille, lamp);
+    // Sedan: dark upper grille between the headlamps, above the low intake.
+    final upper = suv
+        ? 0.0
+        : pocket(-.04, .335, lampLow - .01, lampHigh - .015, .05);
+    return math.max(grille, math.max(lamp, upper));
   }
 
   P3 frontSkin(double y, double z) =>
@@ -800,6 +1071,10 @@ class _Car {
       lampHigh - .035,
       lampHigh,
       shoulder(length),
+      // Curved nose profile rows, kept off the recess wall bands.
+      ...suv
+          ? const [.52, .66]
+          : [.385, .628, lampLow - .01, lampLow + .025, lampHigh - .05],
     }.toList()..sort();
     final ys = <double>{
       -1,
@@ -812,6 +1087,7 @@ class _Car {
         sign * .435,
         sign * .700,
         sign * .735,
+        if (!suv) ...[sign * .30, sign * .335],
       ],
     }.toList()..sort();
     double lateral(double z, double v) => v.abs() <= .735
@@ -823,44 +1099,48 @@ class _Car {
       if (z < sill + .045) return SculptedVehicles.trim;
       return SculptedVehicles.paint;
     }, const P3(1, 0, 0));
-    // Lamp faces sit inside the physical recess. SUV gets tall modules;
-    // sedan a swept compact housing above a wide lower air intake.
+    // One swept lamp unit per side follows the corner wrap, set into the
+    // pocket at 60% of its local depth (never proud of the painted skin).
+    P3 inPocket(double y, double z) =>
+        frontSkin(y, z) + P3(.4 * recess(y, z), 0, 0);
     for (final sign in [-1.0, 1.0]) {
       final suffix = sign > 0 ? 'L' : 'R';
-      final z = (lampLow + lampHigh) / 2;
+      final mid = (lampLow + lampHigh) / 2;
+      final y0 = suv ? .42 : .43, y1 = .725;
+      double zc(double s) => mid + (suv ? 0 : .012) * s;
+      double half(double s) => suv ? mix(.045, .040, s) : mix(.028, .022, s);
       b.part('Head_$suffix');
-      for (final y in [.51, .65]) {
-        final yy = sign * y;
-        final h = suv ? .030 : .019;
+      const n = 6;
+      for (var i = 0; i < n; i++) {
+        final s0 = i / n, s1 = (i + 1) / n;
+        final ya = sign * mix(y0, y1, s0), yc = sign * mix(y0, y1, s1);
         b.poly(
           [
-            for (final q in [
-              (yy - .068, z - h),
-              (yy + .068, z - h),
-              (yy + .068, z + h),
-              (yy - .068, z + h),
-            ])
-              frontSkin(q.$1, q.$2) + const P3(.027, 0, 0),
+            inPocket(ya, zc(s0) - half(s0)),
+            inPocket(yc, zc(s1) - half(s1)),
+            inPocket(yc, zc(s1) + half(s1)),
+            inPocket(ya, zc(s0) + half(s0)),
           ],
           SculptedVehicles.head,
-          const P3(1, 0, 0),
+          P3(1, sign * .6 * s1, 0),
         );
       }
+      // Amber indicator strip under the outer end of the lamp.
       b.part('Turn_F$suffix');
-      final yy = sign * .70;
-      b.poly(
-        [
-          for (final q in [
-            (yy - .025, lampLow + .015),
-            (yy + .025, lampLow + .015),
-            (yy + .025, lampLow + .042),
-            (yy - .025, lampLow + .042),
-          ])
-            frontSkin(q.$1, q.$2) + const P3(.027, 0, 0),
-        ],
-        sign > 0 ? SculptedVehicles.left : SculptedVehicles.right,
-        const P3(1, 0, 0),
-      );
+      for (var i = 0; i < 2; i++) {
+        final ya = sign * mix(.60, .72, i / 2),
+            yc = sign * mix(.60, .72, (i + 1) / 2);
+        b.poly(
+          [
+            inPocket(ya, lampLow + .008),
+            inPocket(yc, lampLow + .008),
+            inPocket(yc, lampLow + .022),
+            inPocket(ya, lampLow + .022),
+          ],
+          sign > 0 ? SculptedVehicles.left : SculptedVehicles.right,
+          P3(1, sign * .6, 0),
+        );
+      }
     }
     b.part('Body');
     // Recessed grille ribs carry depth and cast occluding edge geometry.

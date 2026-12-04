@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/vehicle_mesh/builtin_vehicles.dart';
+import 'package:kovalink/src/vehicle_mesh/sculpted_vehicles.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh.dart';
 import 'package:kovalink/src/gpu_scene/vehicle_gpu_glb.dart';
 
@@ -9,7 +10,7 @@ void main() {
   test('front plate has depth separation from grille on SUV and sedan', () {
     for (final mesh in [BuiltinVehicles.suv, BuiltinVehicles.sedan]) {
       final plate = <double>[], grille = <double>[];
-      final width = identical(mesh, BuiltinVehicles.suv) ? .93 : .92;
+      final suv = identical(mesh, BuiltinVehicles.suv);
       for (var t = 0; t < mesh.triangleCount; t++) {
         final m = mesh.materials[mesh.triangleMaterials[t]];
         for (var k = 0; k < 3; k++) {
@@ -18,11 +19,9 @@ void main() {
           if (x < 4) continue;
           final y = mesh.positions[v * 3 + 1], z = mesh.positions[v * 3 + 2];
           // Compare local normal offsets from the same curved fascia, not x
-          // coordinates at unrelated lateral/height positions.
-          final skinX =
-              4.60 -
-              .17 * (y / width) * (y / width) -
-              .065 * ((z - .61) / .55) * ((z - .61) / .55);
+          // coordinates at unrelated lateral/height positions. The reference
+          // is the generator's own un-recessed skin (raked nose, swept ends).
+          final skinX = SculptedVehicles.frontSkinX(suv: suv, y: y, z: z);
           if (m.role == MeshRole.plate) plate.add(x - skinX);
           if (m.name == 'KL_Intake') grille.add(x - skinX);
         }
