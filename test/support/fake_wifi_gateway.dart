@@ -128,6 +128,18 @@ class FakeWifiGateway {
   /// network sees it.
   bool vpnDrop = false;
 
+  bool labInstalled = false;
+  bool labSshEnabled = false;
+  String? labHostname = 'comma-test-device';
+  bool labCanChange = true;
+  String? labState;
+  int labCode = 200;
+  Object? labResponse;
+  Duration labDelay = Duration.zero;
+  int labReads = 0;
+  final labWrites = <String>[];
+  final labBodies = <String>[];
+
   int get port => _server.port;
   String get origin => 'https://$address:$port';
 
@@ -222,6 +234,40 @@ class FakeWifiGateway {
             'message': 'the code does not match',
             'remainingAttempts': 4,
           },
+        });
+      case ('GET', '/v1/lab-access'):
+      case ('POST', '/v1/lab-access/install'):
+        if (!owner) return _error(request, 403, 'forbidden');
+        if (request.method == 'GET') {
+          labReads++;
+        } else {
+          labBodies.add(await utf8.decodeStream(request));
+          if (!offroad) return _error(request, 409, 'offroad_required');
+          labWrites.add(request.uri.path.split('/').last);
+        }
+        if (labDelay != Duration.zero) await Future<void>.delayed(labDelay);
+        if (labCode != 200) return _error(request, labCode, 'lab_error');
+        if (labResponse != null) return _json(request, 200, labResponse!);
+        if (request.method == 'POST') {
+          labInstalled = request.uri.path.endsWith('/install');
+          if (labInstalled) labSshEnabled = true;
+        }
+        return _json(request, 200, {
+          'key': {
+            'state': labState ?? (labInstalled ? 'installed' : 'missing'),
+            'comment': 'openclaw-kova-device',
+            'fingerprint': 'SHA256:test',
+          },
+          'ssh': {
+            'enabled': labSshEnabled,
+            'user': 'comma',
+            'willEnable': !labSshEnabled,
+          },
+          'hostname': labHostname,
+          'canChange': labCanChange,
+          'tailscale': {'state': 'connected', 'dnsName': null, 'ipv4': null},
+          if (request.method == 'POST')
+            'changed': {'added': true, 'replaced': 0, 'sshEnabled': true},
         });
       case ('GET', '/v1/vpn'):
         if (!owner) return _error(request, 403, 'forbidden');

@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/features/connect/lab_access_dialog.dart';
 import 'package:kovalink/src/network/tailscale_vpn.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -173,9 +174,26 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Tailscale VPN',
-              style: Theme.of(context).textTheme.titleMedium,
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    'Tailscale VPN',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('lab-access-open'),
+                  tooltip: canManage ? '실험실 접속 키' : '소유자 연결 후 실험실 키 관리',
+                  onPressed: canManage
+                      ? () => showDialog<void>(
+                          context: context,
+                          builder: (_) => LabAccessDialog(link: widget.link),
+                        )
+                      : null,
+                  icon: const Icon(Icons.key_outlined),
+                ),
+              ],
             ),
             const SizedBox(height: 8),
             Text(switch (status) {
