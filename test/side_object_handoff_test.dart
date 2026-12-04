@@ -25,6 +25,25 @@ TrackedObject sideCar(int source, double x, {bool left = true, int? radarId}) =>
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'estimated body blinks at 2Hz without hiding or changing observed cars',
+    () {
+      final raw = sideCar(1, -5.6);
+      final estimated = raw.atDisplayPosition(-6, 3.5, estimated: true);
+      const white = 0xFFF2F3F5;
+      for (final ms in [0, 100, 249, 500, 600]) {
+        final color = estimated.displayPaint(white, ms * 1000000);
+        expect(color, isNot(white));
+        expect(color >> 24, 255);
+        expect(color & 255, greaterThan(0));
+        expect(raw.displayPaint(white, ms * 1000000), white);
+      }
+      for (final ms in [250, 300, 499, 750]) {
+        expect(estimated.displayPaint(white, ms * 1000000), white);
+      }
+    },
+  );
+
   for (final left in [true, false]) {
     test(
       '${left ? "left" : "right"}: rear gap blind radar stays continuous with raw data intact',

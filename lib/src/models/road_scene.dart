@@ -359,6 +359,16 @@ class TrackedObject {
     this.displaySedan = false,
   });
 
+  /// Shared CPU/GPU body blink: 2Hz, never fully hidden. No text overlay.
+  int displayPaint(int argb, int monotonicNanos) {
+    if (!displayEstimated || (monotonicNanos ~/ 250000000).isOdd) return argb;
+    int channel(int shift) => (((argb >> shift) & 255) * .38).round();
+    return (argb & 0xFF000000) |
+        (channel(16) << 16) |
+        (channel(8) << 8) |
+        channel(0);
+  }
+
   /// Gap from the ego front bumper to the object's rear, meters.
   final double distanceMeters;
   final double leftMeters;

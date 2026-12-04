@@ -950,7 +950,12 @@ class GpuRoadRenderer {
       if (body == GpuBody.suv ||
           body == GpuBody.sedan ||
           body == GpuBody.truck) {
-        await slot.setPaint(_paintFor(o, identical(o, lead), look));
+        await slot.setPaint(
+          o.displayPaint(
+            _paintFor(o, identical(o, lead), look),
+            scene.monotonicTimeNanos,
+          ),
+        );
         await slot.setLamp(
           MeshRole.tail,
           GpuMaterials.lampStrength(MeshRole.tail, on: look.headlights),

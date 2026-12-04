@@ -415,8 +415,9 @@ No unmeasured forward motion is invented during a gap. Source replacement eases
 by following measured displacement and reducing the remaining offset at 12m/s
 longitudinal and 2m/s lateral. Continuing same-ID tracking extends past the
 initial handoff zone so it does not jump at its boundary.
-Held or displaced transition vehicles show an explicit Korean `추정` label on
-both CPU and GPU overlays. Linked appearance stays consistent rather than
+Held or displaced transition vehicles blink their body brightness at 2Hz
+(38% / 100%, never hidden) in both CPU and GPU renderers, per the user correction.
+There is no `추정` text label. Linked appearance stays consistent rather than
 switching sedan/SUV/color solely because the source ID changes. Display metadata
 is local only and is not accepted from telemetry. No vehicle control or source
 admission logic is changed. Ambiguous transitions remain visibly discontinuous.

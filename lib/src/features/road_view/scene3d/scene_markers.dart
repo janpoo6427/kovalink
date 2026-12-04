@@ -4,7 +4,6 @@ import 'dart:ui' as ui;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
-import 'package:kovalink/src/features/road_view/scene3d/scene_object_filter.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 
 /// In-scene marks drawn on top of either renderer with the same camera:
@@ -12,53 +11,6 @@ import 'package:kovalink/src/models/road_scene.dart';
 /// blind-spot warnings beside the ego. Display only.
 class SceneMarkers {
   const SceneMarkers._();
-
-  /// Explicitly distinguish held / source-transition positions from observations.
-  static void paintEstimates(
-    Canvas canvas,
-    SceneCamera camera,
-    RoadScene scene, {
-    String? fontFamily,
-    Iterable<TrackedObject>? objects,
-    SceneViewpoint viewpoint = SceneViewpoint.chase,
-  }) {
-    for (final o in (objects ?? scene.renderedObjects).where(
-      (o) => o.displayEstimated,
-    )) {
-      if (o.distanceMeters < -40 ||
-          o.distanceMeters > 200 ||
-          !SceneObjectFilter.draws(o, viewpoint, camera)) {
-        continue;
-      }
-      final anchor = camera.project(
-        V3(o.distanceMeters + o.length / 2, o.leftMeters, o.height + .5),
-      );
-      if (anchor == null) continue;
-      final text = TextPainter(
-        text: TextSpan(
-          text: '추정',
-          style: TextStyle(
-            fontFamily: fontFamily,
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
-            color: const Color(0xFFFFFFFF),
-          ),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
-      final rect = Rect.fromCenter(
-        center: anchor.offset + Offset(o.leftMeters > 0 ? -32 : 32, -12),
-        width: text.width + 12,
-        height: text.height + 6,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, const Radius.circular(5)),
-        Paint()..color = const Color(0xFF554637),
-      );
-      text.paint(canvas, rect.topLeft + const Offset(6, 3));
-      text.dispose();
-    }
-  }
 
   /// Bubble color for a lead tone 0 (calm) … 1 (close).
   static (Color, Color) bubbleColors(double tone) {
@@ -334,13 +286,6 @@ class SceneMarkersPainter extends CustomPainter {
       timeSeconds: scene.monotonicTimeNanos / 1e9,
     );
     if (showLead) {
-      SceneMarkers.paintEstimates(
-        canvas,
-        frame.camera,
-        scene,
-        fontFamily: fontFamily,
-        viewpoint: viewpoint,
-      );
       SceneMarkers.paintLeadBubble(
         canvas,
         frame.camera,

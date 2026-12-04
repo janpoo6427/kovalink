@@ -966,19 +966,14 @@ class RoadWorldPainter extends CustomPainter {
                   height: object.heightMeters ?? nh,
                   yaw: pose.yaw,
                 ),
-                paintArgb: body.toARGB32(),
+                paintArgb: object.displayPaint(
+                  body.toARGB32(),
+                  scene.monotonicTimeNanos,
+                ),
                 lamps: VehicleLamps(brake: object.brakeLights),
                 object: object,
               );
           }
-          SceneMarkers.paintEstimates(
-            f.canvas,
-            f.camera,
-            scene,
-            objects: [object],
-            viewpoint: viewpoint,
-            fontFamily: labelFontFamily,
-          );
         }),
       );
     }
