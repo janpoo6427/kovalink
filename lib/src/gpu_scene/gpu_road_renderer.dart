@@ -44,7 +44,7 @@ class GpuVehicleLibrary {
       GpuBody.cyclist => BuiltinFigures.cyclistBuilder(),
       GpuBody.cone => BuiltinFigures.coneBuilder(),
     };
-    if (body == GpuBody.suv) _roofDetails(builder, rails: true);
+    if (body == GpuBody.suv) _roofDetails(builder, rails: false);
     if (body == GpuBody.sedan) _roofDetails(builder, rails: false);
     return VehicleGpuGlb.build(
       builder,

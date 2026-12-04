@@ -228,19 +228,26 @@ void main() {
       );
       final scaleZ = profile.dimensions.height / BuiltinVehicles.suv.size.$3;
       final scaleY = profile.dimensions.width / BuiltinVehicles.suv.size.$2;
-      Offset at(double y, double z) =>
-          camera.project(V3(rear - 0.01, y * scaleY, z * scaleZ))!.offset;
+      Offset at(double y, double z) => camera
+          .project(
+            V3(
+              rear + .07 * (y / .93) * (y / .93) - .032,
+              y * scaleY,
+              z * scaleZ,
+            ),
+          )!
+          .offset;
       final off = await draw();
       final on = await draw(brake: true);
-      final lampOff = await _pixel(off, at(0.77, 0.76));
-      final lampOn = await _pixel(on, at(0.77, 0.76));
+      final lampOff = await _pixel(off, at(0.65, 0.87));
+      final lampOn = await _pixel(on, at(0.65, 0.87));
       expect(_c(lampOn.r), greaterThan(_c(lampOff.r) + 40));
       expect(_c(lampOn.r), greaterThan(_c(lampOn.g) + 120));
-      final plate = await _pixel(off, at(0, 0.555));
+      final plate = await _pixel(off, at(0, 0.67));
       expect(_c(plate.r), greaterThan(170));
       expect((_c(plate.r) - _c(plate.b)).abs(), lessThan(30));
       final blink = await draw(left: true);
-      final amber = await _pixel(blink, at(0.68, 0.87));
+      final amber = await _pixel(blink, at(0.7044, 0.80875));
       expect(_c(amber.r), greaterThan(200));
       expect(
         _c(amber.g),

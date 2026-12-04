@@ -23,7 +23,7 @@ class VehicleModelLoadResult {
     manifest: VehicleModelManifest(
       schemaVersion: 1,
       id: 'kovalink-basic',
-      displayName: 'KovaLink 기본 SUV',
+      displayName: 'KovaLink Sculpted SUV',
       asset: 'vehicle.glb',
       coordinateSystem: 'RH_Y_UP_Z_FORWARD',
       dimensions: VehicleDimensions(

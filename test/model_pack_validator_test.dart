@@ -158,7 +158,7 @@ void main() {
       expect(result.rejection, isNull);
       expect(result.warnings, isEmpty);
       expect(result.manifest!.id, 'kovalink-basic');
-      expect(result.glb!.triangles, lessThan(5000));
+      expect(result.glb!.triangles, lessThan(20000));
       expect(
         result.glb!.nodeNames,
         containsAll(['Body', 'Wheel_FL', 'Brake_C']),
@@ -443,7 +443,12 @@ void main() {
       expect(outcome.replaced, isFalse);
 
       final ids = (await library.list()).map((entry) => entry.id).toList();
-      expect(ids, ['khronos-toy-car', 'kovalink-basic', 'my-test-car']);
+      expect(ids, [
+        'khronos-toy-car',
+        'kovalink-basic',
+        'kovalink-sedan',
+        'my-test-car',
+      ]);
 
       final loaded = await library.load('my-test-car');
       expect(loaded.manifest.displayName, '내 시험 차');

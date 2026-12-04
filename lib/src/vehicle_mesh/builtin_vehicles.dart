@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'package:kovalink/src/vehicle_mesh/sculpted_vehicles.dart';
 
 import 'package:kovalink/src/vehicle_mesh/mesh_builder.dart';
 import 'package:kovalink/src/vehicle_mesh/vehicle_mesh.dart';
@@ -18,8 +19,12 @@ import 'package:kovalink/src/vehicle_mesh/vehicle_mesh.dart';
 class BuiltinVehicles {
   const BuiltinVehicles._();
 
-  static final VehicleMesh suv = _build(_suvSpec);
-  static final VehicleMesh sedan = _build(_sedanSpec);
+  static final VehicleMesh suv = SculptedVehicles.build(
+    suv: true,
+  ).build(nominalSize: (4.60, 1.86, 1.69));
+  static final VehicleMesh sedan = SculptedVehicles.build(
+    suv: false,
+  ).build(nominalSize: (4.60, 1.84, 1.485));
   static final VehicleMesh truck = _buildTruck();
 
   /// Rear axle of the SUV (pack origin rearAxleGround), meters from the
@@ -27,10 +32,9 @@ class BuiltinVehicles {
   static const suvRearAxleX = 0.95;
 
   /// Detail levels used by the road renderer (generated once).
-  static final suvSet = VehicleMeshSet.fromMesh(suv);
-  static final sedanSet = VehicleMeshSet.fromMesh(sedan);
+  static final suvSet = VehicleMeshSet.fromMesh(suv, symmetric: true);
+  static final sedanSet = VehicleMeshSet.fromMesh(sedan, symmetric: true);
   static final truckSet = VehicleMeshSet.fromMesh(truck);
-
   static VehicleMesh byKind(BuiltinBody body) => switch (body) {
     BuiltinBody.suv => suv,
     BuiltinBody.sedan => sedan,
@@ -39,8 +43,8 @@ class BuiltinVehicles {
 
   /// Builder for GLB export (keeps part names for nodes).
   static MeshBuilder builderFor(BuiltinBody body) => switch (body) {
-    BuiltinBody.suv => _builder(_suvSpec),
-    BuiltinBody.sedan => _builder(_sedanSpec),
+    BuiltinBody.suv => SculptedVehicles.build(suv: true),
+    BuiltinBody.sedan => SculptedVehicles.build(suv: false),
     BuiltinBody.truck => _truckBuilder(),
   };
 
@@ -178,160 +182,7 @@ class BuiltinVehicles {
 
   // ------------------------------------------------------------ specs
 
-  static final _suvSpec = _BodySpec(
-    length: 4.60,
-    halfWidth: 0.93,
-    wheelRadius: 0.36,
-    wheelWidth: 0.24,
-    axles: const [0.95, 3.75],
-    sill: 0.36,
-    rb: 0.10,
-    rs: 0.10,
-    rr: 0.10,
-    crown: 0.03,
-    cladding: true,
-    keys: const [
-      // x, zb, zt, ws, wb
-      _Key(0.00, 0.44, 1.00, 0.85, 0.81),
-      _Key(0.10, 0.40, 1.01, 0.905, 0.865),
-      _Key(0.30, 0.37, 1.02, 0.925, 0.885),
-      _Key(2.35, 0.36, 1.02, 0.93, 0.89),
-      _Key(3.10, 0.36, 1.03, 0.93, 0.89),
-      _Key(3.70, 0.37, 1.04, 0.92, 0.885),
-      _Key(4.20, 0.38, 0.98, 0.90, 0.87),
-      _Key(4.48, 0.40, 0.86, 0.86, 0.82),
-      _Key(4.60, 0.44, 0.74, 0.78, 0.74),
-    ],
-    extraStations: const [0.55, 1.20, 1.95, 2.08, 2.70],
-    rearGlassBase: 0.10,
-    cabinStart: 0.30,
-    cabinEnd: 3.10,
-    cowl: 3.70,
-    roof: const [
-      (0.30, 1.585),
-      (0.60, 1.63),
-      (1.50, 1.66),
-      (2.40, 1.655),
-      (3.10, 1.60),
-    ],
-    roofHalf: const [(0.30, 0.70), (1.50, 0.75), (3.10, 0.70)],
-    glassSpans: const [(0.55, 1.95), (2.08, 3.10)],
-    blackSpans: const [(1.95, 2.08)],
-    lampBand: (0.86, 0.96),
-    sunroof: (1.45, 2.65, 0.50),
-    rear: _RearDecals(
-      barZ: (0.905, 0.935),
-      barHalf: 0.62,
-      cornerY: (0.62, 0.80),
-      cornerZ: (0.84, 0.97),
-      stripY: (0.74, 0.80),
-      stripZ: (0.68, 0.84),
-      turnY: (0.64, 0.72),
-      turnZ: (0.85, 0.89),
-      reverseY: (0.64, 0.72),
-      reverseZ: (0.90, 0.95),
-      plateZ: (0.50, 0.61),
-      bumperZ: 0.54,
-      skidHalf: 0.46,
-    ),
-    mirrorX: (3.44, 3.62),
-    mirrorZ: (1.08, 1.19),
-  );
-
-  static final _sedanSpec = _BodySpec(
-    length: 4.60,
-    halfWidth: 0.92,
-    wheelRadius: 0.33,
-    wheelWidth: 0.23,
-    axles: const [0.95, 3.75],
-    sill: 0.32,
-    rb: 0.09,
-    rs: 0.09,
-    rr: 0.10,
-    crown: 0.035,
-    cladding: false,
-    keys: const [
-      _Key(0.00, 0.36, 0.96, 0.84, 0.80),
-      _Key(0.12, 0.33, 0.99, 0.90, 0.86),
-      _Key(0.40, 0.32, 1.00, 0.915, 0.875),
-      _Key(0.80, 0.32, 0.995, 0.92, 0.88),
-      _Key(3.05, 0.32, 0.97, 0.92, 0.88),
-      _Key(3.80, 0.33, 0.93, 0.91, 0.875),
-      _Key(4.30, 0.34, 0.84, 0.89, 0.86),
-      _Key(4.52, 0.38, 0.74, 0.85, 0.81),
-      _Key(4.60, 0.42, 0.66, 0.78, 0.74),
-    ],
-    extraStations: const [1.75, 2.30, 2.42],
-    rearGlassBase: 0.80,
-    cabinStart: 1.40,
-    cabinEnd: 3.05,
-    cowl: 3.80,
-    roof: const [(1.40, 1.385), (1.75, 1.43), (2.40, 1.45), (3.05, 1.39)],
-    roofHalf: const [(1.40, 0.62), (2.30, 0.66), (3.05, 0.62)],
-    glassSpans: const [(1.75, 2.30), (2.42, 3.05)],
-    blackSpans: const [(2.30, 2.42)],
-    lampBand: (0.80, 0.93),
-    rear: _RearDecals(
-      barZ: (0.86, 0.885),
-      barHalf: 0.60,
-      cornerY: (0.58, 0.82),
-      cornerZ: (0.80, 0.92),
-      stripY: (0.76, 0.82),
-      stripZ: (0.72, 0.80),
-      turnY: (0.60, 0.68),
-      turnZ: (0.81, 0.85),
-      reverseY: (0.60, 0.68),
-      reverseZ: (0.86, 0.905),
-      plateZ: (0.37, 0.48),
-      bumperZ: 0.405,
-      skidHalf: 0.0,
-    ),
-    mirrorX: (3.45, 3.62),
-    mirrorZ: (0.99, 1.11),
-  );
-
-  static VehicleMesh _build(_BodySpec spec) =>
-      _builder(spec).build(nominalSize: spec.nominal);
-
-  static MeshBuilder _builder(_BodySpec spec) {
-    final b = MeshBuilder();
-    _loftBody(b, spec);
-    _rearDecals(b, spec);
-    _frontDecals(b, spec);
-    _mirrors(b, spec);
-    _wheels(b, spec);
-    if (spec.sunroof case final roof?) _sunroof(b, spec, roof);
-    return b;
-  }
-
   // ------------------------------------------------------------ body loft
-
-  static List<_Station> _stations(_BodySpec spec) {
-    final xs = <double>{
-      for (final k in spec.keys) k.x,
-      ...spec.extraStations,
-      spec.cabinStart,
-      spec.cabinEnd,
-    };
-    final arch = spec.arch;
-    for (final axle in spec.axles) {
-      for (final d in const [
-        -0.52,
-        -0.43,
-        -0.30,
-        -0.15,
-        0,
-        0.15,
-        0.30,
-        0.43,
-        0.52,
-      ]) {
-        xs.add(axle + d * arch / 0.44);
-      }
-    }
-    final sorted = xs.where((x) => x >= 0 && x <= spec.length).toList()..sort();
-    return [for (final x in sorted) _station(spec, x)];
-  }
 
   static _Station _station(_BodySpec spec, double x) {
     final arch = spec.arch;
@@ -445,13 +296,32 @@ class BuiltinVehicles {
   static int _rowK(int row) =>
       row < _halfPoints - 1 ? row : _ringPoints - 2 - row;
 
-  static int _group(int k) => k == 0
-      ? 0
-      : k <= 8
-      ? 1
-      : k <= 10
-      ? 2
-      : 3;
+  static List<_Station> _stations(_BodySpec spec) {
+    final xs = <double>{
+      for (final k in spec.keys) k.x,
+      ...spec.extraStations,
+      spec.cabinStart,
+      spec.cabinEnd,
+    };
+    final arch = spec.arch;
+    for (final axle in spec.axles) {
+      for (final d in const [
+        -0.52,
+        -0.43,
+        -0.30,
+        -0.15,
+        0,
+        0.15,
+        0.30,
+        0.43,
+        0.52,
+      ]) {
+        xs.add(axle + d * arch / 0.44);
+      }
+    }
+    final sorted = xs.where((x) => x >= 0 && x <= spec.length).toList()..sort();
+    return [for (final x in sorted) _station(spec, x)];
+  }
 
   static MeshMaterial _material(
     _BodySpec spec,
@@ -487,93 +357,6 @@ class BuiltinVehicles {
     return paint; // roof
   }
 
-  static void _loftBody(MeshBuilder b, _BodySpec spec) {
-    final stations = _stations(spec);
-    final rings = [for (final s in stations) _ring(spec, s)];
-    final spans = stations.length - 1;
-    const rows = _ringPoints - 1;
-    // Face normals for smoothing.
-    final faces = List.generate(
-      spans,
-      (i) => List.generate(rows, (r) {
-        final a = rings[i][r], bb = rings[i + 1][r];
-        final c = rings[i + 1][r + 1], d = rings[i][r + 1];
-        final n = (c - a).cross(d - bb);
-        final mid = (a + bb + c + d) * 0.25;
-        final zc = (stations[i].zb + stations[i].zt) / 2;
-        final hint = P3((mid.x - spec.length / 2) * 0.3, mid.y, mid.z - zc);
-        return n.dot(hint) < 0 ? n * -1 : n;
-      }),
-    );
-    // Hood→windshield and roof→glass edges stay sharp.
-    final edges = [
-      ?spec.rearGlassBase,
-      spec.cabinStart,
-      spec.cabinEnd,
-      ?spec.cowl,
-    ];
-    final creaseStations = <int>{
-      for (var i = 1; i < stations.length - 1; i++)
-        if (edges.any((x) => (stations[i].x - x).abs() < 1e-9)) i,
-    };
-    P3 normalAt(int station, int j, int span, int row) {
-      final group = _group(_rowK(row));
-      var sum = const P3(0, 0, 0);
-      for (final si in [station - 1, station]) {
-        if (si < 0 || si >= spans) continue;
-        if (creaseStations.contains(station) && si != span) continue;
-        for (final rj in [j - 1, j]) {
-          if (rj < 0 || rj >= rows) continue;
-          if (_group(_rowK(rj)) != group) continue;
-          sum = sum + faces[si][rj];
-        }
-      }
-      return sum.length < 1e-12 ? faces[span][row].unit : sum.unit;
-    }
-
-    for (var i = 0; i < spans; i++) {
-      for (var r = 0; r < rows; r++) {
-        final face = faces[i][r];
-        if (face.length < 1e-12) continue;
-        final k = _rowK(r);
-        final side = r < _halfPoints - 1 ? -1 : 1;
-        final m = _material(spec, stations[i], stations[i + 1], k, side);
-        b.smoothQuad(
-          [rings[i][r], rings[i + 1][r], rings[i + 1][r + 1], rings[i][r + 1]],
-          [
-            normalAt(i, r, i, r),
-            normalAt(i + 1, r, i, r),
-            normalAt(i + 1, r + 1, i, r),
-            normalAt(i, r + 1, i, r),
-          ],
-          m,
-          face,
-        );
-      }
-    }
-    // End caps: horizontal strips across the section.
-    for (final (index, outward) in [(0, -1.0), (stations.length - 1, 1.0)]) {
-      final ring = rings[index];
-      for (var k = 0; k < _halfPoints - 1; k++) {
-        final m = k == 0
-            ? underbody
-            : (spec.cladding && k <= 2 && outward < 0)
-            ? trim
-            : paint;
-        b.poly(
-          [
-            ring[k],
-            ring[k + 1],
-            ring[_ringPoints - 2 - k],
-            ring[_ringPoints - 1 - k],
-          ],
-          m,
-          P3(outward, 0, 0),
-        );
-      }
-    }
-  }
-
   // ------------------------------------------------------------ details
 
   static void _rect(
@@ -594,205 +377,6 @@ class BuiltinVehicles {
       m,
       P3(facing, 0, 0),
     );
-  }
-
-  static void _rearDecals(MeshBuilder b, _BodySpec spec) {
-    final r = spec.rear;
-    const x = -0.006;
-    const x2 = -0.009;
-    // Lamp groups are separate nodes (Brake_L, Turn_RL, …) so packs can
-    // bind lamps by node name as well as by material.
-    for (final side in const [1.0, -1.0]) {
-      final s = side > 0 ? 'L' : 'R';
-      (double, double) ys((double, double) v) =>
-          side > 0 ? (v.$1, v.$2) : (-v.$2, -v.$1);
-      b.part('Brake_$s');
-      _rect(b, x, ys(r.cornerY), r.cornerZ, brake, -1);
-      _rect(b, x, ys(r.stripY), r.stripZ, brake, -1);
-      b.part('Turn_R$s');
-      _rect(b, x2, ys(r.turnY), r.turnZ, side > 0 ? turnLeft : turnRight, -1);
-      b.part('Reverse_$s');
-      _rect(b, x2, ys(r.reverseY), r.reverseZ, reverse, -1);
-    }
-    b.part('Tail');
-    _rect(b, x, (-r.barHalf, r.barHalf), r.barZ, tail, -1);
-    b.part('Body');
-    _rect(b, x, (-0.26, 0.26), r.plateZ, plate, -1);
-    final zb = spec.keys.first.zb;
-    _rect(
-      b,
-      x,
-      (-spec.keys.first.wb + 0.02, spec.keys.first.wb - 0.02),
-      (zb + 0.002, r.bumperZ),
-      trimDecal,
-      -1,
-    );
-    if (r.skidHalf > 0) {
-      _rect(
-        b,
-        x2,
-        (-r.skidHalf, r.skidHalf),
-        (zb + 0.01, zb + 0.045),
-        chromeDecal,
-        -1,
-      );
-    }
-    // High-mounted stop lamp at the top of the rear glass.
-    final glassBase = spec.rearGlassBase;
-    if (glassBase == null) return;
-    final a = _ring(spec, _station(spec, glassBase))[_halfPoints - 1];
-    final c = _ring(spec, _station(spec, spec.cabinStart))[_halfPoints - 1];
-    final dir = (c - a).unit;
-    final outward = P3(-dir.z, 0, dir.x); // rear/up
-    P3 at(double t, double y) {
-      final p = P3.lerp(a, c, t) + outward * 0.012;
-      // Follow the crowned roof line toward the sides.
-      return P3(p.x, y, p.z - spec.crown * (y.abs() / 0.7) * 0.6);
-    }
-
-    b.part('Brake_C');
-    b.poly(
-      [at(0.90, -0.24), at(0.90, 0.24), at(0.95, 0.24), at(0.95, -0.24)],
-      brake,
-      outward,
-    );
-    b.part('Body');
-  }
-
-  static void _frontDecals(MeshBuilder b, _BodySpec spec) {
-    final front = spec.keys.last;
-    final x = spec.length + 0.006;
-    final zb = front.zb;
-    _rect(b, x, (-0.46, 0.46), (zb + 0.03, zb + 0.20), grille, 1);
-    for (final side in const [1.0, -1.0]) {
-      final ys = side > 0 ? (0.46, front.ws - 0.06) : (-front.ws + 0.06, -0.46);
-      _rect(b, x, ys, (front.zt - 0.10, front.zt - 0.04), headlight, 1);
-      b.part(side > 0 ? 'Turn_FL' : 'Turn_FR');
-      final turn = side > 0
-          ? (front.ws - 0.20, front.ws - 0.07)
-          : (-front.ws + 0.07, -front.ws + 0.20);
-      _rect(
-        b,
-        x + 0.003,
-        turn,
-        (front.zt - 0.155, front.zt - 0.12),
-        side > 0 ? turnLeft : turnRight,
-        1,
-      );
-      b.part('Body');
-    }
-    // Keep the plate in front of the grille instead of coplanar triangles.
-    _rect(b, x + 0.004, (-0.26, 0.26), (zb + 0.06, zb + 0.17), plate, 1);
-  }
-
-  static void _mirrors(MeshBuilder b, _BodySpec spec) {
-    final x1 = spec.cabinEnd + .02;
-    final x0 = x1 - (spec.mirrorX.$2 - spec.mirrorX.$1);
-    final shoulderZ = _station(spec, (x0 + x1) / 2).zt;
-    final z0 = shoulderZ - .025;
-    final z1 = z0 + (spec.mirrorZ.$2 - spec.mirrorZ.$1);
-    final ws = spec.halfWidth - 0.02;
-    for (final side in const [1.0, -1.0]) {
-      final yIn = side * (ws - 0.08), yOut = side * (ws + 0.11);
-      // Anchor the housing to the actual sloping body section, not the
-      // nominal full width (the windshield narrows inward at this height).
-      final section = _half(spec, _station(spec, (x0 + x1) / 2));
-      final mountZ = z0 + (z1 - z0) * .35;
-      var mountY = 0.0;
-      for (var i = 0; i < section.length - 1; i++) {
-        final a = section[i], c = section[i + 1];
-        if (mountZ >= math.min(a.$2, c.$2) &&
-            mountZ <= math.max(a.$2, c.$2) &&
-            (c.$2 - a.$2).abs() > 1e-9) {
-          final t = (mountZ - a.$2) / (c.$2 - a.$2);
-          mountY = math.max(mountY, a.$1 + (c.$1 - a.$1) * t);
-        }
-      }
-      final inner = side * math.max(0.0, mountY - .025);
-      final outer = side * (ws - .04);
-      final shoulder = _station(spec, (x0 + x1) / 2);
-      // A short pedestal also overlaps the door shoulder. The thin lateral
-      // stalk alone can disappear behind the sloping glass in the CPU view.
-      b.box(
-        P3(
-          x0 + .025,
-          math.min(inner, outer),
-          math.min(shoulder.zt - .035, mountZ - .025),
-        ),
-        P3(x1 - .025, math.max(inner, outer), mountZ + .025),
-        paint,
-      );
-      final min = P3(x0, math.min(yIn, yOut), z0);
-      final max = P3(x1, math.max(yIn, yOut), z1);
-      b.box(min, max, paint);
-      // Dark lower housing.
-      b.poly(
-        [
-          P3(x0 - 0.002, min.y, z0),
-          P3(x0 - 0.002, max.y, z0),
-          P3(x0 - 0.002, max.y, z0 + 0.035),
-          P3(x0 - 0.002, min.y, z0 + 0.035),
-        ],
-        trimDecal,
-        const P3(-1, 0, 0),
-      );
-    }
-  }
-
-  static void _wheels(MeshBuilder b, _BodySpec spec) {
-    final names = [
-      ['Wheel_RR', 'Wheel_RL'],
-      ['Wheel_FR', 'Wheel_FL'],
-    ];
-    for (final (index, axle) in spec.axles.indexed) {
-      for (final side in const [-1, 1]) {
-        b.part(names[index][side > 0 ? 1 : 0]);
-        // Fit each axle to its own fender; front and rear widths can differ.
-        final outer = _station(spec, axle).wb - 0.025;
-        b.wheel(
-          center: P3(
-            axle,
-            side * (outer - spec.wheelWidth / 2),
-            spec.wheelRadius,
-          ),
-          radius: spec.wheelRadius,
-          width: spec.wheelWidth,
-          outerSign: side,
-          tire: tire,
-          rim: rim,
-          hub: hub,
-        );
-      }
-    }
-    b.part('Body');
-  }
-
-  static void _sunroof(
-    MeshBuilder b,
-    _BodySpec spec,
-    (double, double, double) roof,
-  ) {
-    final (x0, x1, half) = roof;
-    double zAt(double x, double y) {
-      final zr = _piecewise(spec.roof, x);
-      final wr = _piecewise(spec.roofHalf, x) - spec.rr;
-      return zr + spec.crown * (1 - (y.abs() / wr).clamp(0.0, 1.0)) + 0.009;
-    }
-
-    for (final (ya, yb) in [(-half, 0.0), (0.0, half)]) {
-      for (final (xa, xb) in [(x0, (x0 + x1) / 2), ((x0 + x1) / 2, x1)]) {
-        b.poly(
-          [
-            P3(xa, ya, zAt(xa, ya)),
-            P3(xb, ya, zAt(xb, ya)),
-            P3(xb, yb, zAt(xb, yb)),
-            P3(xa, yb, zAt(xa, yb)),
-          ],
-          sunroof,
-          const P3(0, 0, 1),
-        );
-      }
-    }
   }
 
   // ------------------------------------------------------------ truck
@@ -1100,14 +684,12 @@ class _BodySpec {
     required this.rear,
     required this.mirrorX,
     required this.mirrorZ,
-    this.sunroof,
-    this.rearGlassBase,
     this.cowl,
   });
 
   /// Where the rear glass meets the tailgate/trunk and where the
   /// windshield meets the hood (null = no such glass).
-  final double? rearGlassBase;
+  final double? rearGlassBase = null;
   final double? cowl;
 
   double get arch => axles.isEmpty ? 0 : wheelRadius + 0.08;
@@ -1149,5 +731,4 @@ class _BodySpec {
   final _RearDecals rear;
   final (double, double) mirrorX;
   final (double, double) mirrorZ;
-  final (double, double, double)? sunroof;
 }

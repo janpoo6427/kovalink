@@ -9,20 +9,35 @@ void main() {
   test('front plate has depth separation from grille on SUV and sedan', () {
     for (final mesh in [BuiltinVehicles.suv, BuiltinVehicles.sedan]) {
       final plate = <double>[], grille = <double>[];
+      final width = identical(mesh, BuiltinVehicles.suv) ? .93 : .92;
       for (var t = 0; t < mesh.triangleCount; t++) {
         final m = mesh.materials[mesh.triangleMaterials[t]];
         for (var k = 0; k < 3; k++) {
           final v = mesh.indices[t * 3 + k];
           final x = mesh.positions[v * 3];
           if (x < 4) continue;
-          if (m.role == MeshRole.plate) plate.add(x);
-          if (m.name == 'KL_Grille_Decal') grille.add(x);
+          final y = mesh.positions[v * 3 + 1], z = mesh.positions[v * 3 + 2];
+          // Compare local normal offsets from the same curved fascia, not x
+          // coordinates at unrelated lateral/height positions.
+          final skinX =
+              4.60 -
+              .17 * (y / width) * (y / width) -
+              .065 * ((z - .61) / .55) * ((z - .61) / .55);
+          if (m.role == MeshRole.plate) plate.add(x - skinX);
+          if (m.name == 'KL_Intake') grille.add(x - skinX);
         }
       }
       expect(plate, isNotEmpty);
       expect(grille, isNotEmpty);
-      expect(plate.first - grille.first, closeTo(.004, .00001));
-      expect(mesh.triangleCount, lessThan(5000));
+      expect(plate.every((p) => p > .0229), isTrue);
+      expect(grille.every((g) => g < .00001), isTrue);
+      expect(grille.reduce((a, b) => a < b ? a : b), lessThan(-.09));
+      expect(
+        plate.reduce((a, b) => a < b ? a : b) -
+            grille.reduce((a, b) => a > b ? a : b),
+        greaterThan(.0229),
+      );
+      expect(mesh.triangleCount, lessThan(VehicleMeshSet.renderTriangleBudget));
     }
   });
   test('GPU cabin stays below roof and behind sloping windshield', () {

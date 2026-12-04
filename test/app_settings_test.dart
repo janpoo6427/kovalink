@@ -370,8 +370,11 @@ void main() {
       await tester.tap(find.text('확인'));
       await _settle(tester);
       expect(find.byKey(const ValueKey('model-my-import-car')), findsOneWidget);
-      expect(find.byType(VehicleModelPreview), findsNWidgets(3));
+      expect(find.byType(VehicleModelPreview), findsNWidgets(4));
 
+      await tester.tap(find.byKey(const ValueKey('model-kovalink-sedan')));
+      await tester.pump();
+      expect(settings.value.vehicleModelId, 'kovalink-sedan');
       await tester.tap(find.byKey(const ValueKey('model-kovalink-basic')));
       await tester.pump();
       expect(settings.value.vehicleModelId, 'kovalink-basic');

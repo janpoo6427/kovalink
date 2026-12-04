@@ -243,21 +243,21 @@ class VehicleMesh {
   /// Vertices are merged per grid cell, per material and per dominant
   /// normal direction, so hard edges and material borders survive.
   /// Returns this mesh when it is already small enough.
-  VehicleMesh simplified(int maxTriangles) {
+  VehicleMesh simplified(int maxTriangles, {bool symmetric = false}) {
     if (triangleCount <= maxTriangles) return this;
     final b = bounds;
     final longest = math.max(b.length, math.max(b.width, b.height));
     var cells = 96;
     VehicleMesh? result;
     while (cells >= 2) {
-      result = _cluster(longest / cells);
+      result = _cluster(longest / cells, symmetric: symmetric);
       if (result.triangleCount <= maxTriangles) return result;
       cells = (cells * 0.78).floor();
     }
     return result ?? this;
   }
 
-  VehicleMesh _cluster(double cell) {
+  VehicleMesh _cluster(double cell, {bool symmetric = false}) {
     final b = bounds;
     final vm = vertexMaterials;
     final clusterOf = Int32List(vertexCount);
@@ -269,7 +269,9 @@ class VehicleMesh {
       final nx = normals[v * 3], ny = normals[v * 3 + 1];
       final nz = normals[v * 3 + 2];
       final ix = ((x - b.minX) / cell).floor();
-      final iy = ((y - b.minY) / cell).floor();
+      final iy = symmetric
+          ? (y.abs() / cell).floor() * 2 + (y < 0 ? 0 : 1)
+          : ((y - b.minY) / cell).floor();
       final iz = ((z - b.minZ) / cell).floor();
       final ax = nx.abs(), ay = ny.abs(), az = nz.abs();
       final bucket = ax >= ay && ax >= az
@@ -328,6 +330,21 @@ class VehicleMesh {
             (sums[o + 8] / k).round();
       }
     }
+    if (symmetric) {
+      // Original cars only: preserve contact plane and roof after clustering.
+      // Averaging a roof cap downward otherwise shrinks distant silhouettes.
+      var minZ = double.infinity, maxZ = -double.infinity;
+      for (var v = 0; v < count; v++) {
+        minZ = math.min(minZ, p[v * 3 + 2]);
+        maxZ = math.max(maxZ, p[v * 3 + 2]);
+      }
+      if (maxZ > minZ) {
+        for (var v = 0; v < count; v++) {
+          p[v * 3 + 2] =
+              b.minZ + (p[v * 3 + 2] - minZ) / (maxZ - minZ) * b.height;
+        }
+      }
+    }
     final outIndices = <int>[];
     final outMaterials = <int>[];
     final seen = <int>{};
@@ -374,13 +391,20 @@ class VehicleMeshSet {
     double? width,
     double? height,
     int budget = renderTriangleBudget,
+    bool symmetric = false,
   }) {
     final fitted = length == null
         ? mesh
         : mesh.fittedTo(length, width ?? mesh.size.$2, height ?? mesh.size.$3);
-    final lod0 = fitted.simplified(budget);
-    final lod1 = lod0.simplified(math.min(lod1Triangles, budget));
-    final lod2 = lod1.simplified(math.min(lod2Triangles, budget));
+    final lod0 = fitted.simplified(budget, symmetric: symmetric);
+    final lod1 = lod0.simplified(
+      math.min(lod1Triangles, budget),
+      symmetric: symmetric,
+    );
+    final lod2 = lod1.simplified(
+      math.min(lod2Triangles, budget),
+      symmetric: symmetric,
+    );
     return VehicleMeshSet(lod0: lod0, lod1: lod1, lod2: lod2);
   }
 

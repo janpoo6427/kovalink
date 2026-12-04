@@ -62,9 +62,9 @@ void main() {
       });
     }
 
-    test('SUV has the reference details and stays low-poly', () {
+    test('SUV has the reference details and respects road triangle budget', () {
       final suv = BuiltinVehicles.suv;
-      expect(suv.triangleCount, inInclusiveRange(1500, 5000));
+      expect(suv.triangleCount, inInclusiveRange(6500, VehicleMeshSet.renderTriangleBudget));
       expect(
         _roles(suv),
         containsAll([

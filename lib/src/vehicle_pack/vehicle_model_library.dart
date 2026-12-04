@@ -54,6 +54,7 @@ class VehicleModelLibrary {
   static const builtInPacks = {
     'khronos-toy-car': 'assets/vehicles/toy_car/',
     'kovalink-basic': 'assets/vehicles/kovalink_basic/',
+    'kovalink-sedan': 'assets/vehicles/kovalink_sedan/',
   };
 
   /// App storage root (path_provider application support directory).
