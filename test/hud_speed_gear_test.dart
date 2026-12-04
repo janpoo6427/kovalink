@@ -14,6 +14,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
@@ -133,6 +134,62 @@ void main() {
   });
 
   group('speed box and readability (real font)', skip: !_realFonts, () {
+    testWidgets(
+      'floating stale speed and object warning read on any backdrop',
+      (tester) async {
+        await tester.runAsync(loadReviewFonts);
+        _useView(tester, const Size(412, 915));
+        for (final backdrop in HudBackdrop.values) {
+          for (final scene in [
+            RoadScene.unavailable,
+            RoadScene.fromJson({
+              'monotonicTimeNanos': 1000000000,
+              'speedMps': 10,
+              'engaged': true,
+            }),
+          ]) {
+            await tester.pumpWidget(
+              hudOn(backdrop, scene, boundary: _key, compact: true),
+            );
+            await tester.pump();
+            final pixels = await HudPixels.capture(tester, _key);
+            final glyphs = speedGlyphs(
+              tester,
+              scene.telemetryFresh ? '36' : '—',
+            );
+            // A dash occupies under 5% of its font line box; the shared
+            // digit percentile probe would sample background at both ends.
+            final luminance = pixels.luminances(glyphs)..sort();
+            final ratio = scene.telemetryFresh
+                ? pixels.contrastIn(glyphs).ratio
+                : (luminance[(luminance.length * .995).floor()] + .05) /
+                      (luminance[(luminance.length * .005).floor()] + .05);
+            expect(
+              ratio,
+              greaterThanOrEqualTo(4.5),
+              reason: 'stale/current ${backdrop.name}',
+            );
+            expect(
+              pixels.contrastIn(unitGlyphs(tester)).ratio,
+              greaterThanOrEqualTo(4.5),
+            );
+            if (scene.telemetryFresh) {
+              final warning = find.byKey(const ValueKey('objects-unavailable'));
+              final paragraph = tester.renderObject<RenderParagraph>(
+                find.descendant(of: warning, matching: find.byType(RichText)),
+              );
+              expect(
+                pixels.contrastIn(glyphRect(paragraph)).ratio,
+                greaterThanOrEqualTo(4.5),
+                reason: 'warning ${backdrop.name}',
+              );
+            }
+            expect(tester.takeException(), isNull);
+          }
+        }
+      },
+    );
+
     for (final device in allDevices) {
       testWidgets('${device.id}: parts stay put from 0 to 199 km/h', (
         tester,

@@ -53,6 +53,76 @@ Future<void> _pumpDesign(
 }
 
 void main() {
+  testWidgets("hidden numbers do not restore a full HUD card", (t) async {
+    await t.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: DriveHud(
+            scene: RoadScene.unavailable,
+            compact: true,
+            showNumbers: false,
+          ),
+        ),
+      ),
+    );
+    expect(find.byKey(const ValueKey("drive-cockpit-plate")), findsNothing);
+    expect(find.byType(SpeedCluster), findsNothing);
+    expect(find.byType(SignalPill), findsOneWidget);
+    expect(find.text("주행 정보 수신 지연"), findsOneWidget);
+    expect(t.takeException(), isNull);
+  });
+  testWidgets(
+    "floating HUD has no shared painted panel and retains text halo",
+    (t) async {
+      await t.runAsync(loadReviewFonts);
+      addTearDown(t.view.reset);
+      for (final size in [
+        const Size(320, 640),
+        const Size(412, 915),
+        const Size(915, 412),
+      ]) {
+        for (final fresh in [true, false]) {
+          await _pumpDesign(
+            t,
+            fresh
+                ? RoadScene.fromJson({
+                    ...fixture.frame(),
+                    "objects": <Object>[],
+                  })
+                : RoadScene.unavailable,
+            size: size,
+          );
+          expect(
+            find.byKey(const ValueKey("drive-cockpit-plate")),
+            findsNothing,
+          );
+          final reservation = find.byKey(
+            const ValueKey("drive-instrument-area"),
+          );
+          expect(t.widget(reservation), isA<SizedBox>());
+          expect(_paintedBoxes(reservation), findsNothing);
+          // No replacement panel may span the separate instruments.
+          for (final box in _paintedBoxes(find.byType(DriveHud)).evaluate()) {
+            final rect = t.getRect(find.byWidget(box.widget));
+            expect(rect.width > size.width * .8 && rect.height > 100, isFalse);
+          }
+          final digits = find.descendant(
+            of: find.byKey(const ValueKey("speed-number")),
+            matching: find.byType(Text),
+          );
+          expect(t.widget<Text>(digits).style!.shadows, HudColors.textHalo);
+          final speed = t.getRect(find.byKey(const ValueKey("speed-number")));
+          final signs = t.getRect(
+            find.byKey(const ValueKey("drive-speed-pair")),
+          );
+          expect(speed.left, greaterThanOrEqualTo(HudLayout.margin));
+          expect(speed.top, greaterThanOrEqualTo(HudLayout.speedTop));
+          expect(signs.right, lessThanOrEqualTo(size.width - HudLayout.margin));
+          expect(t.takeException(), isNull);
+        }
+      }
+    },
+  );
   testWidgets(
     "small portrait preserves full-scale status and cannot share signal row",
     (t) async {
@@ -102,7 +172,7 @@ void main() {
         );
         final signal = t.getRect(find.byType(SignalPill));
         final plate = t.getRect(
-          find.byKey(const ValueKey("drive-cockpit-plate")),
+          find.byKey(const ValueKey("drive-instrument-area")),
         );
         final signs = t.getRect(find.byKey(const ValueKey("drive-speed-pair")));
         final visual = find.byKey(const ValueKey("drive-support-visual"));
@@ -144,7 +214,7 @@ void main() {
     },
   );
 
-  testWidgets("cockpit hugs instruments without consuming the road corridor", (
+  testWidgets("floating instrument reservation preserves road corridor", (
     t,
   ) async {
     await t.runAsync(loadReviewFonts);
@@ -160,7 +230,7 @@ void main() {
         size: size,
       );
       final plate = t.getRect(
-        find.byKey(const ValueKey("drive-cockpit-plate")),
+        find.byKey(const ValueKey("drive-instrument-area")),
       );
       final support = t.getRect(
         find.byKey(const ValueKey("drive-vehicle-support-chip")),

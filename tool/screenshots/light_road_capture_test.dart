@@ -156,7 +156,7 @@ void main() {
             final hudOrigin = t.getTopLeft(find.byType(DriveHud));
             final ego = hud.projectedEgo!.shift(hudOrigin);
             final cockpit = t.getRect(
-              find.byKey(const ValueKey("drive-cockpit-plate")),
+              find.byKey(const ValueKey("drive-instrument-area")),
             );
             expect(
               ego.overlaps(cockpit),

@@ -6,7 +6,7 @@ import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 
-/// Opaque graphite-on-paper cockpit palette, also legible over a camera feed.
+/// Floating instruments with local sign/chip backings, not a full HUD card.
 abstract final class HudColors {
   static const ink = Color(0xFF14202B);
   static const muted = Color(0xFF62717F);
@@ -19,8 +19,14 @@ abstract final class HudColors {
   static const signalRed = Color(0xFFD9303E);
   static const signalYellow = Color(0xFFE69A10);
   static const blue = Color(0xFF087E8B);
-  // Compatibility name; text now has an opaque plate instead of a halo.
-  static const halo = glass;
+  // Tight glyph-only halo keeps unbacked text legible over road/camera scenes.
+  static const halo = Color(0xFFFFFFFF);
+  static const textHalo = <Shadow>[
+    Shadow(color: halo, blurRadius: 2, offset: Offset(-1, 0)),
+    Shadow(color: halo, blurRadius: 2, offset: Offset(1, 0)),
+    Shadow(color: halo, blurRadius: 2, offset: Offset(0, -1)),
+    Shadow(color: halo, blurRadius: 2, offset: Offset(0, 1)),
+  ];
   static const unit = Color(0xFF536574);
   static const gearPlate = Color(0xFF14202B);
   static const gearPlateEdge = Color(0xFF14202B);
@@ -164,18 +170,12 @@ class DriveHud extends StatelessWidget {
     return Stack(
       fit: StackFit.expand,
       children: [
-        // Fixed cockpit footprint independent of telemetry changes.
+        // Layout-only reservation: preserve camera and control clearances without
+        // painting a panel over the road between the floating instruments.
         Positioned.fromRect(
           rect: layout.cockpitArea,
-          child: IgnorePointer(
-            child: DecoratedBox(
-              key: const ValueKey('drive-cockpit-plate'),
-              decoration: BoxDecoration(
-                color: HudColors.glass,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(color: HudColors.faint),
-              ),
-            ),
+          child: const IgnorePointer(
+            child: SizedBox(key: ValueKey('drive-instrument-area')),
           ),
         ),
         if (VehicleLaneGuidance.visible(scene) &&
@@ -189,14 +189,22 @@ class DriveHud extends StatelessWidget {
             child: const Text(
               '주변 차량 정보 확인 중',
               key: ValueKey('objects-unavailable'),
-              style: TextStyle(fontSize: 12, color: HudColors.unit),
+              style: TextStyle(
+                fontSize: 12,
+                color: HudColors.unit,
+                shadows: HudColors.textHalo,
+              ),
             ),
           ),
         if (!showNumbers && !scene.telemetryFresh)
           const Positioned(
             left: HudLayout.margin,
             top: HudLayout.speedTop,
-            child: Text('주행 정보 수신 지연', key: ValueKey('telemetry-unavailable')),
+            child: Text(
+              '주행 정보 수신 지연',
+              key: ValueKey('telemetry-unavailable'),
+              style: TextStyle(shadows: HudColors.textHalo),
+            ),
           ),
         if (showNumbers)
           Positioned(
@@ -244,7 +252,11 @@ class DriveHud extends StatelessWidget {
             child: const Text(
               "주변 차량 정보 확인 중",
               key: ValueKey("objects-unavailable"),
-              style: TextStyle(fontSize: 12, color: HudColors.unit),
+              style: TextStyle(
+                fontSize: 12,
+                color: HudColors.unit,
+                shadows: HudColors.textHalo,
+              ),
             ),
           ),
         Positioned.fromRect(
@@ -469,7 +481,7 @@ class HudLayout {
     return math.min(560, size.width - 2 * margin);
   }
 
-  /// Unified instrument surface replaces detached speed and status bubbles.
+  /// Logical instrument bounds for camera/control clearance; never a painted card.
   Rect get cockpitArea {
     if (!showNumbers) return signalRow.inflate(8);
     if (lowHeightRail) {
@@ -639,8 +651,8 @@ class SpeedCluster extends StatelessWidget {
   /// Space between the speed number and the unit / gear column.
   static const unitGap = 8.0;
 
-  static const _speedHalo = <Shadow>[];
-  static const _unitHalo = <Shadow>[];
+  static const _speedHalo = HudColors.textHalo;
+  static const _unitHalo = HudColors.textHalo;
 
   /// The speed digits. Tabular figures give every digit the same width.
   static TextStyle numberStyle({required bool compact}) => TextStyle(
@@ -719,7 +731,7 @@ class SpeedCluster extends StatelessWidget {
               style: numberStyle(compact: true).copyWith(
                 fontSize: 46,
                 color: scene.telemetryFresh ? HudColors.ink : HudColors.unit,
-                shadows: scene.telemetryFresh ? _speedHalo : const [],
+                shadows: _speedHalo,
                 fontWeight: scene.telemetryFresh
                     ? FontWeight.w600
                     : FontWeight.w400,
@@ -794,7 +806,7 @@ class SpeedCluster extends StatelessWidget {
                                     ? numberStyle(compact: compact)
                                     : numberStyle(compact: compact).copyWith(
                                         color: HudColors.unit,
-                                        shadows: const [],
+                                        shadows: _speedHalo,
                                         fontWeight: FontWeight.w400,
                                       ),
                               ),
@@ -903,7 +915,11 @@ class SpeedCluster extends StatelessWidget {
         child: const Text(
           '주변 차량 정보 확인 중',
           key: ValueKey('objects-unavailable'),
-          style: TextStyle(fontSize: 12, color: HudColors.unit),
+          style: TextStyle(
+            fontSize: 12,
+            color: HudColors.unit,
+            shadows: HudColors.textHalo,
+          ),
         ),
       ),
     ],
