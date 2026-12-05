@@ -141,11 +141,8 @@ class KovaGitController extends ChangeNotifier {
   String? historyBranch;
 
   /// Bumped when the screen should ask to restart after an in-place change:
-  /// the change just finished, or the comma came to Park with it waiting
-  /// (janpoo6427 2026-11-30, decision 1 A). [restartAskParked] says which
-  /// question.
+  /// the change just finished, or the server enabled restart with it waiting.
   int restartAsk = 0;
-  bool restartAskParked = false;
 
   String? get endpoint => _endpoint;
   bool get hasMoreLog => nextCursor != null;
@@ -322,7 +319,7 @@ class KovaGitController extends ChangeNotifier {
       status?.maintenance?.phase == KovaGitMaintenancePhase.queued;
 
   /// An in-place change waits for a restart or is checked after one: read
-  /// the status again soon to see Park and the result.
+  /// the status again soon to see restart permission and the result.
   bool get _watchingInPlace {
     final current = status;
     if (current == null || !current.inPlace) return false;
@@ -344,9 +341,8 @@ class KovaGitController extends ChangeNotifier {
         prior?.phase == KovaGitMaintenancePhase.staged &&
         prior?.commit == m.commit &&
         prior?.branch == m.branch;
-    final parked = after.parked ?? false;
-    if (!wasStaged || (parked && !(before.parked ?? false))) {
-      restartAskParked = parked;
+    final enabled = after.restartEnabled;
+    if (!wasStaged || (enabled && !before.restartEnabled)) {
       restartAsk++;
     }
   }
@@ -412,6 +408,21 @@ class KovaGitController extends ChangeNotifier {
     sending = true;
     _notify();
     try {
+      // Never reuse stale permission, including for a same-branch pull.
+      final current = await client.status();
+      if (_disposed || client != _client) {
+        return const KovaGitException(
+          KovaGitFailure.transport,
+          KovaGitText.transport,
+        );
+      }
+      status = current;
+      if (!current.mutationEnabled || !plan.mutationEnabled) {
+        return const KovaGitException(
+          KovaGitFailure.mutationDisabled,
+          KovaGitText.mutationDisabled,
+        );
+      }
       await client.apply(plan.planDigest, request: request);
     } on KovaGitException catch (error) {
       return error;
@@ -439,6 +450,21 @@ class KovaGitController extends ChangeNotifier {
     restartState = KovaGitRestart.sending;
     _notify();
     try {
+      // Check again after confirmation; missing/failed reads stay closed.
+      final current = await client.status();
+      if (_disposed || client != _client) {
+        throw const KovaGitException(
+          KovaGitFailure.transport,
+          KovaGitText.transport,
+        );
+      }
+      status = current;
+      if (!current.restartEnabled) {
+        throw const KovaGitException(
+          KovaGitFailure.restartBlocked,
+          KovaGitText.restartBlocked,
+        );
+      }
       await client.restart();
     } on KovaGitException catch (error) {
       restartState = KovaGitRestart.idle;

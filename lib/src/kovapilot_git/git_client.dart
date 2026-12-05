@@ -32,14 +32,17 @@ enum KovaGitFailure {
   /// 400 `invalid_git_request`: unknown branch, bad or unreachable commit.
   invalidRequest,
 
+  /// 409 `vehicle_not_stopped`: the vehicle moved before apply.
+  vehicleNotStopped,
+
   /// 403 `git_mutation_disabled`: apply is not allowed right now.
   mutationDisabled,
 
   /// 409 `git_plan_changed`: the comma's state moved since the preview.
   planChanged,
 
-  /// 403 `git_apply_blocked`: the updater got busy or the checkout is not
-  /// known to be clean.
+  /// 403 `git_apply_blocked`: conditions changed before enqueue, or the
+  /// checkout cannot be applied.
   applyBlocked,
 
   /// 403 `restart_blocked`: the comma does not take a restart right now.
@@ -97,12 +100,16 @@ abstract final class KovaGitText {
   static const busy = '콤마가 다른 확인을 하고 있어요. 잠시 뒤 다시 해 주세요.';
   static const unavailable = '콤마에서 kovapilot 버전 정보를 읽지 못했어요. 잠시 뒤 다시 해 주세요.';
   static const invalidRequest = '콤마가 이 요청을 받지 않았어요. 브랜치나 커밋을 다시 골라 주세요.';
-  static const mutationDisabled = '콤마에서 아직 바꾸기를 허용하지 않아요.';
-  static const planChanged = '미리 본 뒤에 콤마나 브랜치가 바뀌었어요. 다시 미리 보고 적용해 주세요.';
-  static const applyBlocked = '콤마가 다른 업데이트를 하고 있거나 수정된 파일이 있어서 바꾸지 못했어요.';
+  static const mutationDisabled =
+      '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.';
+  static const vehicleNotStopped =
+      '차량이 완전히 정차하지 않아 변경하지 않았어요. 안전하게 정차한 뒤 다시 미리 보고 적용해 주세요.';
+  static const planChanged = '미리 본 뒤에 차량 상태나 콤마·브랜치가 바뀌었어요. 다시 미리 보고 적용해 주세요.';
+  static const applyBlocked =
+      '적용 직전 정차 상태나 업데이트·파일 조건이 달라져 변경하지 않았어요. 완전히 정차한 뒤 다시 미리 보고 적용해 주세요.';
   static const unsupported = '콤마의 kovapilot이 아직 이 기능을 지원하지 않아요.';
   static const restartBlocked =
-      '콤마가 다시 켜기를 받지 않았어요. 등록한 휴대폰으로 연결했는지 확인해 주세요. 예전 kovapilot은 시동을 꺼야 다시 켤 수 있어요.';
+      '콤마가 다시 켜기를 허용하지 않아요. 안전하게 완전히 정차하고 등록한 휴대폰으로 연결했는지 확인한 뒤 다시 시도해 주세요.';
   static const restartUnavailable = '콤마가 다시 켜기를 받지 못했어요. 잠시 뒤 다시 해 주세요.';
   static const format = '콤마에서 받은 내용을 읽을 수 없어요.';
   static const http = '콤마에서 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.';
@@ -132,6 +139,12 @@ KovaGitException kovaGitError(int statusCode, String? code) =>
       (403, 'git_mutation_disabled') => KovaGitException(
         KovaGitFailure.mutationDisabled,
         KovaGitText.mutationDisabled,
+        statusCode: statusCode,
+        code: code,
+      ),
+      (409, 'vehicle_not_stopped') => KovaGitException(
+        KovaGitFailure.vehicleNotStopped,
+        KovaGitText.vehicleNotStopped,
         statusCode: statusCode,
         code: code,
       ),

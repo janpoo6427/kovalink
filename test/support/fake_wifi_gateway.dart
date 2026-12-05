@@ -110,6 +110,10 @@ class FakeWifiGateway {
   /// Vehicle off (owner pairing needs it).
   bool offroad = true;
 
+  /// Explicit server pairing decision for client contract tests; legacy default.
+  bool? ownerPairingAllowed;
+  String ownerPairingBlockedCode = 'owner_pairing_not_stopped';
+
   /// Answer like a kovapilot without owner pairing (no owner fields).
   bool ownerPairingSupported = true;
   int pairRequests = 0;
@@ -123,6 +127,7 @@ class FakeWifiGateway {
 
   /// Last `POST /v1/vpn/<action>` and what the state becomes after it.
   String? vpnPosted;
+  bool vpnMutationAllowed = true;
 
   /// Drop `GET /v1/vpn` without an answer, as a phone that left the
   /// network sees it.
@@ -213,17 +218,24 @@ class FakeWifiGateway {
             'owner': owner,
             'ownerRegistered': !localNetwork || ownerToken != null,
             'ownerPairing': localNetwork,
+            if (ownerPairingAllowed != null)
+              'ownerPairingAllowed': ownerPairingAllowed,
           },
         });
       case ('POST', '/v1/owner/pair')
           when localNetwork && ownerPairingSupported:
         await utf8.decodeStream(request);
-        if (!offroad) return _error(request, 409, 'owner_pairing_offroad');
+        if (!(ownerPairingAllowed ?? offroad)) {
+          return _error(request, 409, ownerPairingBlockedCode);
+        }
         pairRequests++;
         return _json(request, 200, {'expiresIn': 120});
       case ('POST', '/v1/owner/confirm')
           when localNetwork && ownerPairingSupported:
         final body = jsonDecode(await utf8.decodeStream(request));
+        if (!(ownerPairingAllowed ?? offroad)) {
+          return _error(request, 409, ownerPairingBlockedCode);
+        }
         if (body is Map && body['code'] == pairCode) {
           ownerToken = issuedToken;
           return _json(request, 200, {'token': issuedToken});
@@ -279,11 +291,19 @@ class FakeWifiGateway {
           return socket.destroy();
         }
         return _json(request, 200, {'state': vpnState, ...vpnExtra});
-      case ('POST', '/v1/vpn/connect' || '/v1/vpn/stop'):
+      case (
+        'POST',
+        '/v1/vpn/connect' || '/v1/vpn/stop' || '/v1/vpn/disconnect',
+      ):
         if (!owner) return _error(request, 403, 'forbidden');
         await utf8.decodeStream(request);
+        if (!vpnMutationAllowed) return _error(request, 409, 'vpn_offroad');
         vpnPosted = request.uri.path.split('/').last;
-        vpnState = vpnPosted == 'stop' ? 'stopped' : 'authorizing';
+        vpnState = switch (vpnPosted) {
+          'stop' => 'stopped',
+          'disconnect' => 'needsLogin',
+          _ => 'authorizing',
+        };
         vpnExtra = {};
         return _json(request, 200, {'state': vpnState});
       case ('GET', '/v1/kova-params'):

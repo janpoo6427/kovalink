@@ -2,7 +2,7 @@
 // (kovapilot `docs/kovapilot/KOVALINK_GATEWAY.md`; apply at
 // `master@bccedd3ab`). The gateway inspects the device checkout and
 // previews a branch switch or a reset. When it says `mutationEnabled`
-// (registered phone, Park and disengaged or offroad, updater idle), `POST /v1/git/apply`
+// (registered phone, fully stopped or offroad, updater idle), `POST /v1/git/apply`
 // hands the previewed change to the comma's updater, which downloads and
 // stages it; the comma moves to it on its next start.
 
@@ -251,39 +251,35 @@ class KovaGitStatus {
   final bool mutationEnabled;
 
   /// Why apply is off: `authorization` (not the registered phone),
-  /// `parkedOrUpdaterBusy` (not stopped in Park with control released, updates
-  /// off, or the updater busy; `offroadOrUpdaterBusy` from a kovapilot before
-  /// 2026-11-27, which needs the car off), or null (on, or a gateway without
-  /// apply).
+  /// `updaterBusy` (current servers: not stopped/offroad or updater busy),
+  /// legacy `parkedOrUpdaterBusy` / `offroadOrUpdaterBusy`, or null.
+  /// The code alone does not prove which condition blocked the action.
   final String? mutationBlock;
 
   /// The last apply request and how far it got, or null.
   final KovaGitMaintenance? maintenance;
 
-  /// The comma takes a restart from this phone now (registered phone; a
-  /// kovapilot before 2026-11-27 also needs the car off and no update being
-  /// written).
+  /// Current server permission: registered phone, fully stopped or offroad.
+  /// Missing or malformed permission stays false.
   final bool restartEnabled;
 
   /// This kovapilot has the restart API (it reports `restartEnabled`).
   final bool restartSupported;
 
-  /// The comma takes a pull (the newest commit of the branch it is on) now,
-  /// at any vehicle state (janpoo6427 2026-11-28): registered phone, updates
-  /// on, no update waiting, updater idle.
+  /// Compatibility field for a pull. Apply still requires mutationEnabled.
   final bool pullEnabled;
 
-  /// This kovapilot takes a pull while driving (it reports `pullEnabled`).
+  /// This kovapilot reports the pull compatibility field.
   final bool pullSupported;
 
   /// A kovapilot from 2026-11-30 (janpoo6427): a change from here runs in
-  /// the comma's folder right away, at any vehicle state, and removes local
+  /// the comma's folder when mutationEnabled is true, and removes local
   /// edits; the comma runs it after a restart and goes back to the previous
   /// commit by itself when it does not build or come up.
   final bool inPlace;
 
-  /// Offroad, or stopped in Park with openpilot released; null when the
-  /// comma does not say. A restart after a change is offered only then.
+  /// Offroad, or stopped in Park; D+brake remains false. Informational only:
+  /// restart permission is restartEnabled, not this compatibility field.
   final bool? parked;
 
   /// How many files the comma has changed or added (null: not reported).
@@ -567,8 +563,7 @@ class KovaGitPlan {
   /// A reset to an older commit than the branch head.
   bool get behindBranchHead => commit != branchHead;
 
-  /// A pull: the newest commit of the branch the comma is on. A kovapilot
-  /// that reports `pullEnabled` takes it at any vehicle state.
+  /// A pull: the newest commit of the current branch. Uses mutationEnabled.
   bool get isPull =>
       operation == KovaGitOperation.switchBranch &&
       beforeBranch != null &&

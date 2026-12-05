@@ -366,7 +366,7 @@ class _KovaSafetyNotices extends StatelessWidget {
                 : KovaParamsController.writeLockReason(lock),
           ),
           if (document.deviceOffroad == false &&
-              document.deviceParked != true &&
+              !document.stoppedForUserAction &&
               document.settings.values.any(
                 (s) =>
                     !s.hidden &&
@@ -381,7 +381,7 @@ class _KovaSafetyNotices extends StatelessWidget {
               key: ValueKey('kova-onroad-banner'),
               color: _warn,
               icon: Icons.directions_car_filled_outlined,
-              text: '일부 설정은 P에 두고 완전히 정차해야 바꿀 수 있어요.',
+              text: '일부 설정은 완전히 정차하고 주행보조를 해제해야 바꿀 수 있어요.',
             ),
           ],
         ],
@@ -1054,7 +1054,11 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
             ),
           if (widget.detail) ...[
             const SizedBox(height: 16),
-            _Details(setting: s, locale: _locale),
+            _Details(
+              setting: s,
+              locale: _locale,
+              modernStop: controller.document?.deviceUserActionAllowed != null,
+            ),
           ],
           // Connection-wide locks are explained once on the connection card.
           if (lock != null &&
@@ -1137,9 +1141,9 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
         '저장값 · 적용 상태 확인 안 됨',
         _muted,
       ),
-      (KovaApplyPolicy.offroad, _) when !s.saveAnytime => ('P 정차 중 변경', _warn),
+      (KovaApplyPolicy.offroad, _) when !s.saveAnytime => ('정차 중 변경', _warn),
       (KovaApplyPolicy.parked, _) => (
-        s.saveAnytime ? 'P 정차 시 적용' : 'P 정차 중 변경',
+        s.saveAnytime ? 'P 정차 시 적용' : '정차 중 변경',
         _warn,
       ),
       (KovaApplyPolicy.offroad || KovaApplyPolicy.restart, _) => null,
@@ -1287,7 +1291,13 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
 }
 
 class _Details extends StatelessWidget {
-  const _Details({required this.setting, required this.locale});
+  const _Details({
+    required this.setting,
+    required this.locale,
+    required this.modernStop,
+  });
+
+  final bool modernStop;
 
   final KovaParamSetting setting;
   final String? locale;
@@ -1299,11 +1309,18 @@ class _Details extends StatelessWidget {
       '기본값: ${s.describe(s.defaultValue, defaultLocale: locale)}',
       if (s.hasRange)
         '범위: ${s.describe(s.minimum, defaultLocale: locale)} – ${s.describe(s.maximum, defaultLocale: locale)}',
+      if (!s.saveAnytime &&
+          (s.applyPolicy == KovaApplyPolicy.offroad ||
+              s.applyPolicy == KovaApplyPolicy.restart ||
+              s.applyPolicy == KovaApplyPolicy.parked))
+        modernStop && s.saveParkedOnly
+            ? '저장: 시동이 켜져 있어도 완전히 정차(P 또는 D+브레이크)하고 주행보조를 해제하면 저장할 수 있어요.'
+            : '저장: 시동이 켜져 있어도 P단 정차 중 저장할 수 있어요. 정차 저장을 지원하는 콤마 버전이 필요해요.',
       '적용: ${switch (s.applyPolicy) {
         KovaApplyPolicy.immediate => '즉시 적용 방식이에요. 현재 적용 여부는 위 상태를 확인해 주세요.',
-        KovaApplyPolicy.offroad => s.saveAnytime ? '언제든 값을 저장할 수 있어요.' : 'P에 두고 완전히 정차했을 때 바꿀 수 있고, 다음 시동부터 적용돼요.',
-        KovaApplyPolicy.parked => s.saveAnytime ? '값은 언제든 저장할 수 있고, P에 두고 완전히 정차하면 반영돼요.' : 'P에 두고 완전히 정차했을 때 바꿀 수 있어요.',
-        KovaApplyPolicy.restart => s.saveAnytime ? '언제든 저장할 수 있고, 다음 시동부터 적용돼요.' : 'P에 두고 완전히 정차했을 때 바꿀 수 있고, 다음 시동부터 적용돼요.',
+        KovaApplyPolicy.offroad => s.saveAnytime ? '언제든 값을 저장할 수 있어요.' : '다음 시동부터 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
+        KovaApplyPolicy.parked => s.saveAnytime ? '값은 언제든 저장할 수 있고, P에 두고 완전히 정차하면 반영돼요.' : 'P단 정차 중 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
+        KovaApplyPolicy.restart => s.saveAnytime ? '언제든 저장할 수 있고, 다음 시동부터 적용돼요.' : '다음 시동부터 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
         KovaApplyPolicy.unknown => '언제 적용되는지 알 수 없어 앱에서는 바꿀 수 없어요.',
       }}',
       if (s.applyState == 'pendingRestart' && s.appliedValue != null)

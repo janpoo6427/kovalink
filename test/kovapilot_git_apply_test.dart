@@ -417,7 +417,7 @@ void main() {
           ..applyEnabled = false
           ..mutationBlock = 'offroadOrUpdaterBusy',
       );
-      const reason = '시동을 끄고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.';
+      const reason = '이 콤마 버전은 시동 꺼짐 조건 또는 진행 중인 업데이트 때문에 변경을 거부했어요. 시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요. 시동을 켠 채 변경하려면 정차 변경을 지원하는 kovapilot 버전이 필요해요.';
       expect(find.text('지금은 미리보기만 할 수 있어요. $reason'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('git-branch-$_shadow')));
       await tester.pumpAndSettle();

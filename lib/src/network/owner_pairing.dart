@@ -45,11 +45,15 @@ class OwnerCodeFailed extends OwnerCodeResult {
 }
 
 abstract final class OwnerPairingText {
-  static const offroad = '시동을 끈 상태에서 등록해 주세요.';
+  static const offroad =
+      '이 버전에서는 시동을 끈 상태에서 등록해 주세요. 시동을 켠 채 등록하려면 정차 등록을 지원하는 kovapilot 버전이 필요해요.';
+  static const notStopped = '완전히 정차(P 또는 D+브레이크)하고 주행보조를 해제한 뒤 등록해 주세요.';
+  static const blocked =
+      '콤마가 현재 상태에서 등록을 허용하지 않았어요. 완전히 정차하고 주행보조를 해제한 뒤 콤마 상태를 확인해 주세요.';
   static const busy = '방금 코드를 받았어요. 잠시 뒤 다시 눌러 주세요.';
   static const unsupported =
       '이 콤마의 kovapilot은 앱에서 소유자 등록을 할 수 없어요. kovapilot을 업데이트해 주세요.';
-  static const expired = '코드 시간이 지났어요. 새 코드를 받아 주세요.';
+  static const expired = '코드가 만료됐어요. 출발하거나 시간이 지나면 무효가 돼요. 정차한 뒤 새 코드를 받아 주세요.';
   static const failed = '콤마에 연결하지 못했어요. 같은 Wi-Fi인지 확인하고 다시 해 주세요.';
 }
 
@@ -78,6 +82,26 @@ class OwnerPairingClient {
     }
   }
 
+  // Known contract codes use Korean guidance; unknown details remain secondary.
+  static String _blockedReason(String body) {
+    switch (_code(body)) {
+      case 'owner_pairing_offroad':
+        return OwnerPairingText.offroad;
+      case 'owner_pairing_not_stopped':
+        return OwnerPairingText.notStopped;
+    }
+    const fallback = OwnerPairingText.blocked;
+    try {
+      final json = jsonDecode(body);
+      final error = json is Map ? json['error'] : null;
+      final message = error is Map ? error['message'] : null;
+      if (message is! String || message.trim().isEmpty) return fallback;
+      return '$fallback\n${message.trim()}';
+    } on FormatException {
+      return fallback;
+    }
+  }
+
   Future<OwnerCodeRequest> requestCode() async {
     try {
       final response = await session.transport.postJson(
@@ -91,7 +115,7 @@ class OwnerPairingClient {
         return OwnerCodeShown(seconds is int && seconds > 0 ? seconds : 120);
       }
       return OwnerCodeRefused(switch (response.statusCode) {
-        409 => OwnerPairingText.offroad,
+        409 => _blockedReason(response.body),
         429 => OwnerPairingText.busy,
         404 || 405 => OwnerPairingText.unsupported,
         _ => OwnerPairingText.failed,
@@ -126,7 +150,7 @@ class OwnerPairingClient {
       }
       return OwnerCodeFailed(switch (response.statusCode) {
         410 => OwnerPairingText.expired,
-        409 => OwnerPairingText.offroad,
+        409 => _blockedReason(response.body),
         404 || 405 => OwnerPairingText.unsupported,
         _ => OwnerPairingText.failed,
       });

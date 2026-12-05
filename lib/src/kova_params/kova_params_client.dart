@@ -134,6 +134,7 @@ class KovaGatewayHealth {
     this.owner,
     this.ownerRegistered,
     this.ownerPairing,
+    this.ownerPairingAllowed,
   });
   final String status;
   final int schemaVersion;
@@ -149,6 +150,9 @@ class KovaGatewayHealth {
 
   /// Wi-Fi: the comma can show an owner code (automatic Wi-Fi).
   final bool? ownerPairing;
+
+  /// Request-time server decision; consumers must expire it after 10 seconds.
+  final bool? ownerPairingAllowed;
 }
 
 sealed class KovaUpdateOutcome {
@@ -195,9 +199,12 @@ class KovaUpdateFailed extends KovaUpdateOutcome {
 String kovaRejectionReason(String code, String message) {
   final lower = message.toLowerCase();
   return switch (code) {
+    'update_forbidden' when lower.contains('parked and disengaged') =>
+      '완전히 정차(P 또는 D+브레이크)하고 주행보조를 해제한 뒤 다시 해 주세요.',
     'update_forbidden' when lower.contains('parked') =>
       'P에 두고 완전히 정차한 뒤 다시 해 주세요.',
-    'update_forbidden' when lower.contains('offroad') => '시동을 끈 뒤 다시 해 주세요.',
+    'update_forbidden' when lower.contains('offroad') =>
+      '연결된 콤마가 시동 OFF 조건으로 저장을 거부했어요. 시동을 끄지 않고 정차 중 저장하려면 정차 저장을 지원하는 kovapilot 버전이 필요해요.',
     'update_forbidden' when lower.contains('read-only') =>
       '읽기 전용 항목이라 바꿀 수 없어요.',
     'update_forbidden' => '차에서 이 변경을 막았어요.',
@@ -371,6 +378,9 @@ class KovaParamsClient {
       owner: json['owner'] is bool ? json['owner'] as bool : null,
       ownerRegistered: json['ownerRegistered'] is bool
           ? json['ownerRegistered'] as bool
+          : null,
+      ownerPairingAllowed: json['ownerPairingAllowed'] is bool
+          ? json['ownerPairingAllowed'] as bool
           : null,
       ownerPairing: json['ownerPairing'] is bool
           ? json['ownerPairing'] as bool

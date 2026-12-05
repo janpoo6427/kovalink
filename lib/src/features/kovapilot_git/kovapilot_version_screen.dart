@@ -4,13 +4,11 @@ import 'package:kovalink/src/model_selection/screen.dart';
 // tracked branch, modified files, updater), the branches it has fetched and
 // the commit history, plus switch/reset previews. 적용 in a preview hands
 // that change to the comma's updater when the comma allows it (registered
-// phone, stopped in Park with steering and longitudinal control released or
-// the car off, updater idle); otherwise it stays off with its reason. A pull
-// (the newest commit of the branch the comma is on) needs no Park on a
-// kovapilot that reports `pullEnabled` (janpoo6427 2026-11-28).
+// phone, fully stopped or offroad, updater idle); otherwise it stays off
+// with its reason. Every apply, including a pull, uses mutationEnabled.
 // The comma downloads the change and moves to it on its next start; the
 // screen follows the download and says when to restart. 콤마 다시 켜기 asks
-// the comma to restart at any time (janpoo6427 2026-11-27) and follows it
+// the comma to restart when restartEnabled is true and follows it
 // until it answers again.
 //
 // Branch first: the history is the current branch's, and a reset stays
@@ -59,34 +57,23 @@ String kovaCommitTimeLabel(DateTime? time, {DateTime? now}) {
 /// Why the comma does not allow 적용 now, from its `mutationBlock`.
 String kovaMutationBlockText(String? block) => switch (block) {
   'authorization' => '등록한 휴대폰으로 연결해야 바꿀 수 있어요.',
-  // A kovapilot from 2026-11-30 has no vehicle condition.
-  'updaterBusy' => '콤마가 다른 업데이트나 바꾸기를 하고 있어요. 끝난 뒤 바꿀 수 있어요.',
+  // Current servers use this for either vehicle state or updater busy.
+  'updaterBusy' => '완전히 정차하고, 진행 중인 업데이트나 바꾸기가 끝난 뒤 다시 미리 봐 주세요.',
   'parkedOrUpdaterBusy' =>
     'P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
   // A kovapilot before 2026-11-27 takes a change only with the car off.
-  'offroadOrUpdaterBusy' => '시동을 끄고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
+  'offroadOrUpdaterBusy' =>
+    '이 콤마 버전은 시동 꺼짐 조건 또는 진행 중인 업데이트 때문에 변경을 거부했어요. 시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요. 시동을 켠 채 변경하려면 정차 변경을 지원하는 kovapilot 버전이 필요해요.',
   _ => KovaGitText.mutationDisabled,
 };
-
-/// Why a pull is off: the phone, or the updater (no vehicle condition).
-String kovaPullBlockText(String? block) => block == 'authorization'
-    ? '등록한 휴대폰으로 연결해야 받을 수 있어요.'
-    : '콤마가 다른 업데이트를 하지 않을 때 받을 수 있어요.';
 
 /// Why 적용 is off for [plan] (or for the screen when [plan] is null), or
 /// null when it can be pressed.
 String? kovaApplyBlockReason(KovaGitStatus? status, KovaGitPlan? plan) {
   if (status?.applying ?? false) return '콤마가 이미 다른 바꾸기를 하고 있어요.';
-  // A pull on a kovapilot that takes it while driving: its own answer.
-  final pull = plan != null && plan.isPull && (status?.pullSupported ?? false);
-  final enabled = pull
-      ? status!.pullEnabled && plan.mutationEnabled
-      : (status?.mutationEnabled ?? false) && (plan?.mutationEnabled ?? true);
-  if (!enabled) {
-    return pull
-        ? kovaPullBlockText(status!.mutationBlock)
-        : kovaMutationBlockText(status?.mutationBlock);
-  }
+  final enabled =
+      (status?.mutationEnabled ?? false) && (plan?.mutationEnabled ?? true);
+  if (!enabled) return kovaMutationBlockText(status?.mutationBlock);
   if (plan == null) return null;
   if (plan.inPlace) {
     // Local edits are removed by the change (janpoo6427 2026-11-30); the
@@ -102,16 +89,13 @@ String? kovaApplyBlockReason(KovaGitStatus? status, KovaGitPlan? plan) {
   return null;
 }
 
-/// Why 콤마 다시 켜기 is off, or null when it can be pressed. The button
-/// stays on at any time (janpoo6427 2026-11-27); only a phone that is not
-/// the registered one is told why. A kovapilot before that refuses with the
-/// car on, and the refusal says so when pressed.
+/// Restart permission comes from the server, never from Park alone.
 String? kovaRestartBlockReason(KovaGitStatus status) {
   if (status.restartEnabled) return null;
   if (status.mutationBlock == 'authorization') {
     return '등록한 휴대폰으로 연결해야 다시 켤 수 있어요.';
   }
-  return null;
+  return KovaGitText.restartBlocked;
 }
 
 /// Why the updater stopped, from the maintenance `reason`.
@@ -261,9 +245,7 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
     super.dispose();
   }
 
-  /// After an in-place change: show what changed and ask to restart in Park,
-  /// or say to restart in Park and ask again there (janpoo6427 2026-11-30,
-  /// decision 1 A).
+  /// Ask again when restartEnabled becomes true, including D+brake.
   void _maybeAskRestart() {
     if (!mounted || _git.restartAsk == _restartAsked) return;
     _restartAsked = _git.restartAsk;
@@ -275,9 +257,9 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
   Future<void> _askRestartAfterChange() async {
     final m = _git.status?.maintenance;
     if (m == null || m.phase != KovaGitMaintenancePhase.staged) return;
-    final parked = _git.restartAskParked;
+    final enabled = _git.status?.restartEnabled ?? false;
     final canRestart =
-        parked &&
+        enabled &&
         !_git.restartBusy &&
         kovaRestartBlockReason(_git.status!) == null;
     final ok = await showDialog<bool>(
@@ -288,9 +270,9 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
         content: Text(
           canRestart
               ? '지금 재부팅할까요? 다시 켜면 새 버전으로 돌아요. 다시 켜는 1~2분 동안 연결이 끊겨요.'
-              : parked
+              : enabled
               ? '콤마를 다시 켜면 새 버전으로 돌아요.'
-              : 'P단에서 재부팅하세요. 주행 중에는 다시 켜지 않아요. P단에 두면 다시 물어볼게요.',
+              : '완전히 정차한 뒤 다시 켜 주세요. 콤마가 재시작을 허용하면 다시 물어볼게요.',
           key: const ValueKey('git-changed-text'),
           style: const TextStyle(height: 1.45),
         ),
@@ -310,14 +292,29 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
       ),
     );
     if (ok != true || !mounted) return;
-    // Ask the comma once more right before: it may have left Park.
+    // Ask the comma once more right before: it may have started moving.
     await _git.refresh();
     if (!mounted) return;
-    if (_git.status?.parked != true) {
+    // A failed read retains the previous status; it is not fresh permission.
+    if (_git.load != KovaGitLoad.ready) {
       ScaffoldMessenger.maybeOf(context)
         ?..hideCurrentSnackBar()
         ..showSnackBar(
-          const SnackBar(content: Text('P단에서 재부팅하세요. P단에 두면 다시 물어볼게요.')),
+          const SnackBar(
+            content: Text(
+              '콤마의 현재 상태를 확인하지 못해 재부팅하지 않았어요. 연결을 확인한 뒤 다시 시도해 주세요.',
+            ),
+          ),
+        );
+      return;
+    }
+    if (_git.status?.restartEnabled != true) {
+      ScaffoldMessenger.maybeOf(context)
+        ?..hideCurrentSnackBar()
+        ..showSnackBar(
+          const SnackBar(
+            content: Text('콤마가 지금 재시작을 허용하지 않아요. 완전히 정차한 뒤 다시 시도해 주세요.'),
+          ),
         );
       return;
     }
@@ -430,11 +427,8 @@ class _KovapilotVersionScreenState extends State<KovapilotVersionScreen> {
                 maintenance: maintenance,
                 updaterState: current.updaterState,
                 inPlace: current.inPlace,
-                parked: current.parked,
-                onRestart:
-                    canRestart && (!current.inPlace || current.parked == true)
-                    ? _restart
-                    : null,
+                restartEnabled: current.restartEnabled,
+                onRestart: canRestart ? _restart : null,
               );
         if (box.maxWidth < kovapilotVersionWideWidth) {
           return ReadableListView(
@@ -678,7 +672,6 @@ class _ApplyNotice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final reason = kovaApplyBlockReason(status, null);
-    final pullOnly = reason != null && status.pullEnabled;
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Container(
@@ -702,11 +695,9 @@ class _ApplyNotice extends StatelessWidget {
             Expanded(
               child: Text(
                 status.inPlace && reason == null
-                    ? '브랜치나 커밋을 골라 미리 본 뒤 적용하면, 콤마 폴더가 바로 그 버전으로 바뀌어요(주행 중에도). 다시 켜면 새 버전으로 돌아요.'
+                    ? '브랜치나 커밋을 골라 미리 본 뒤 적용하면, 콤마 폴더가 바로 그 버전으로 바뀌어요(완전히 정차했을 때). 다시 켜면 새 버전으로 돌아요.'
                     : reason == null
                     ? '브랜치나 커밋을 골라 미리 본 뒤 적용할 수 있어요. 콤마가 새 버전을 받아 두고, 다시 켤 때 바뀌어요.'
-                    : pullOnly
-                    ? '지금은 지금 쓰는 브랜치의 최신 버전만 받을 수 있어요. 다른 브랜치나 커밋은 $reason'
                     : '지금은 미리보기만 할 수 있어요. $reason',
                 style: const TextStyle(fontSize: 13, height: 1.4),
               ),
@@ -788,7 +779,7 @@ class _MaintenanceCard extends StatelessWidget {
     required this.maintenance,
     this.updaterState,
     this.inPlace = false,
-    this.parked,
+    this.restartEnabled = false,
     this.onRestart,
   });
 
@@ -797,7 +788,7 @@ class _MaintenanceCard extends StatelessWidget {
 
   /// A kovapilot that changes its folder in place (2026-11-30).
   final bool inPlace;
-  final bool? parked;
+  final bool restartEnabled;
 
   /// Restarts the comma now (staged only); null when it cannot.
   final VoidCallback? onRestart;
@@ -822,9 +813,9 @@ class _MaintenanceCard extends StatelessWidget {
         Icons.restart_alt_rounded,
         _accent,
         '바뀜: $changed',
-        parked == true
+        restartEnabled
             ? '다시 켜면 새 버전으로 돌아요. 여기서 바로 다시 켤 수 있어요.'
-            : 'P단에서 재부팅하세요. 다시 켜면 새 버전으로 돌아요. P단에 두면 다시 물어볼게요.',
+            : '완전히 정차한 뒤 다시 켜 주세요. 다시 켜면 새 버전으로 돌아요. 콤마가 재시작을 허용하면 다시 물어볼게요.',
       ),
       KovaGitMaintenancePhase.verifying => (
         null,
@@ -1568,7 +1559,9 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
   @override
   void initState() {
     super.initState();
-    _ask();
+    Future.microtask(() {
+      if (mounted) _ask();
+    });
   }
 
   Future<void> _ask() async {
@@ -1577,6 +1570,21 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
       _preview = null;
       _applyFailure = null;
     });
+    // Re-preview also refreshes permission after stopping or a refusal.
+    await widget.controller.refresh();
+    if (!mounted || ticket != _asked) return;
+    if (widget.controller.load != KovaGitLoad.ready) {
+      setState(
+        () => _preview = KovaGitPreview.failed(
+          widget.controller.failure ??
+              const KovaGitException(
+                KovaGitFailure.transport,
+                KovaGitText.transport,
+              ),
+        ),
+      );
+      return;
+    }
     final preview = await widget.controller.preview(_request);
     if (!mounted || ticket != _asked) return;
     setState(() => _preview = preview);
@@ -1737,14 +1745,14 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
                 key: const ValueKey('git-apply-ready'),
                 icon: Icons.system_update_alt_rounded,
                 text: plan.inPlace
-                    ? '적용하면 콤마 폴더가 바로 이 버전으로 바뀌어요(주행 중에도). 다시 켜면 새 버전으로 돌고, 빌드가 안 되거나 3분 안에 제대로 켜지지 않으면 이전 판으로 되돌려요.'
+                    ? '적용하면 콤마 폴더가 바로 이 버전으로 바뀌어요(완전히 정차했을 때). 다시 켜면 새 버전으로 돌고, 빌드가 안 되거나 3분 안에 제대로 켜지지 않으면 이전 판으로 되돌려요.'
                     : '적용하면 콤마가 새 버전을 받아 두고, 콤마를 다시 켤 때 바뀌어요.',
               ),
           ],
         ),
       ),
       actions: [
-        if (preview?.failure != null || applyFailure != null)
+        if (preview?.failure != null || applyFailure != null || blocked != null)
           TextButton(
             onPressed: _sending ? null : _ask,
             child: const Text('다시 물어보기'),
@@ -1755,7 +1763,11 @@ class _KovaGitPreviewDialogState extends State<KovaGitPreviewDialog> {
         ),
         FilledButton(
           key: const ValueKey('git-apply'),
-          onPressed: plan == null || blocked != null || _sending
+          onPressed:
+              plan == null ||
+                  blocked != null ||
+                  _sending ||
+                  applyFailure != null
               ? null
               : () => _apply(plan),
           child: _sending

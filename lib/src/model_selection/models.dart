@@ -170,6 +170,70 @@ class ModelSnapshot {
         'verifying',
       ].contains(job?['phase']) ||
       ['loading', 'trial', 'reverting'].contains(apply['state']);
+  // A scheduled download is a reservation even before `next` exists. A
+  // cancelled/failed/download-only job is not evidence of a reservation.
+  bool get hasScheduledDownload =>
+      job?['scheduleOnComplete'] == true &&
+      ['queued', 'paused', 'downloading', 'verifying'].contains(job?['phase']);
+
+  String _modelName(Object? id) =>
+      models
+          .where((model) => model.id == id)
+          .map((model) => model.name)
+          .firstOrNull ??
+      (id is String ? id : '모델 미확인');
+
+  String get reservationText {
+    final lines = <String>[];
+    if (next case final scheduled?) {
+      lines.add(
+        '${scheduled['displayName'] ?? _modelName(scheduled['modelId'])} · '
+        '${scheduled['kind'] == 'revert' ? '이전 모델 복귀 예정' : '예약됨'} · 다음 시동 적용 대기',
+      );
+    }
+    if (hasScheduledDownload) {
+      final phase = switch (job!['phase']) {
+        'paused'
+            when job!['pause'] is Map && job!['pause']['reason'] == 'onroad' =>
+          ['loading', 'trial', 'reverting'].contains(apply['state'])
+              ? '새 모델 검사 중 다운로드 대기 · 검사 후 서버가 허용하면 자동 재개'
+              : '다운로드 일시정지 · 완전히 정차하고 주행보조를 해제하면 자동 재개',
+        'paused' => '다운로드 일시정지 · 검증 후 다음 시동 적용',
+        'downloading' => '받는 중(출발하면 멈춤) · 검증 후 시동 끄면 다음 시동부터',
+        'verifying' => '파일 검증 중 · 다음 시동 적용 대기',
+        _ => '다운로드 대기 · 정차 중 받기 가능 · 시동 끄면 다음 시동부터',
+      };
+      lines.add(
+        '${_modelName(job!['modelId'])} · 예약됨 · $phase · 적용은 시동 끈 뒤 다음 시동부터',
+      );
+    }
+    // At the next ignition after the offroad swap, next is cleared while
+    // loading/trial is unconfirmed. Running evidence is not an applied verdict.
+    if (lines.isEmpty &&
+        ['pending', 'pending_confirm'].contains(apply['verdict'])) {
+      final phase = switch (apply['state']) {
+        'loading' => '모델 불러오는 중 · 아직 적용 완료 아님',
+        'trial' => '첫 주행 검사 중 · 아직 적용 완료 아님',
+        'pending' => '다음 시동 적용 대기',
+        _ => '적용 확인 대기 · 아직 적용 완료 아님',
+      };
+      lines.add('${_modelName(apply['modelId'])} · 예약됨 · $phase');
+    }
+    return lines.isEmpty ? '예약 없음' : lines.join('\n');
+  }
+
+  String get applicationVerdictText {
+    if (hasScheduledDownload || next?['kind'] == 'switch') {
+      if (apply['verdict'] == 'none') {
+        return '예약됨 · 아직 적용 완료 아님';
+      }
+      if (apply['verdict'] == 'applied') {
+        return '이전 모델 적용됨 · 새 예약 모델은 아직 적용 완료 아님';
+      }
+    }
+    return verdictText(apply['verdict']);
+  }
+
   bool permits(String action) => ModelAction(actions[action]).allowed;
 }
 
@@ -207,7 +271,7 @@ String reasonText(Object? code) => switch (code) {
   'job_running' => '다른 모델을 받는 중',
   'insufficient_space' => '저장 공간 부족',
   'metered_network' => '데이터 요금 망에서는 허락이 필요함',
-  'onroad' => '시동이 켜져 있어 일시정지',
+  'onroad' => '차량 상태 또는 새 모델 검사로 일시정지 · 서버 허용 시 자동 재개',
   'no_network' => '망 연결을 기다림',
   'not_authorized' => '등록한 운전자 권한 필요',
   'revert_not_cancellable' => '실패 복귀 예약은 취소할 수 없음',

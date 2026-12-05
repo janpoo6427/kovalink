@@ -115,7 +115,7 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
       if (!await confirm(
         schedule ? "다음 시동에 ${m.name} 사용" : "${m.name} 받기만",
         schedule
-            ? "이번 주행 모델은 바뀌지 않습니다. 파일 검증 후 다음 시동에 적용합니다. 실패 시 이전 모델로 복귀할 수 있습니다."
+            ? "이번 주행 모델은 바뀌지 않습니다. 완전히 정차하고 주행보조를 해제하면 받을 수 있고 출발하면 멈춥니다. 새 모델 첫 주행 검사 중에는 받기를 기다립니다. 파일 검증 후 시동을 끄면 다음 시동에 적용하고 첫 주행 검사가 끝나야 적용 완료됩니다. 실패 시 이전 모델로 복귀할 수 있습니다."
             : "받기만 하며 적용 예약은 하지 않습니다. 현재 모델을 유지합니다.",
       )) {
         return;
@@ -206,18 +206,13 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                 '이번 시동',
                 '작은 모델로 전환됨 · ${reasonText((s.current['fallback'] as Map)['reason'])}',
               ),
-            section(
-              '다음 시동 모델',
-              s.next == null
-                  ? '예약 없음'
-                  : '${s.next!['displayName'] ?? s.next!['modelId']} · ${s.next!['kind'] == 'revert' ? '이전 모델 복귀 예정' : '변경 예약'}',
-            ),
+            section('다음 시동 모델', s.reservationText),
             if (s.data['previous'] case final Map previous)
               section(
                 '이전 모델',
                 '${previous['displayName'] ?? previous['modelId'] ?? '미확인'}',
               ),
-            section('적용 판정', verdictText(s.apply['verdict'])),
+            section('적용 판정', s.applicationVerdictText),
             if (s.apply['trial'] case final Map trial)
               Text(
                 '검사 ${trial['passedSeconds']} / ${trial['requiredSeconds']}초 · ${trial['ignitions']}회 시동',

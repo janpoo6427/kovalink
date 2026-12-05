@@ -78,6 +78,8 @@ void main() {
     );
     expect(find.text('안 됨'), findsOneWidget);
     expect(find.textContaining('소유자로 등록하면'), findsOneWidget);
+    expect(find.textContaining('콤마가 허용한 상태'), findsOneWidget);
+    expect(find.textContaining('시동을 끄고 눌러'), findsNothing);
 
     await tester.tap(find.byKey(const ValueKey('owner-pairing-start')));
     await until(

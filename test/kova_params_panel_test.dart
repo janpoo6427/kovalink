@@ -552,7 +552,7 @@ void main() {
     await kova.refresh();
     await kova.setValue('steering.always_on', true);
     await tester.pump();
-    expect(find.textContaining('시동을 끈 뒤 다시 해 주세요.'), findsOneWidget);
+    expect(find.textContaining('시동 OFF 조건으로 저장을 거부'), findsOneWidget);
   });
 
   group('settings screen', () {

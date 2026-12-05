@@ -160,7 +160,7 @@ void main() {
         );
         expect(
           kova.notices['steering.always_on']!.message,
-          contains('시동을 끈 뒤'),
+          contains('시동 OFF 조건으로 저장을 거부'),
         );
         expect(kova.document!.setting('steering.always_on')!.value, isFalse);
       },

@@ -536,6 +536,7 @@ class KovaParamsDocument {
     required this.settings,
     this.deviceOffroad,
     this.deviceParked,
+    this.deviceUserActionAllowed,
     this.conditions = const [],
   });
 
@@ -557,6 +558,12 @@ class KovaParamsDocument {
 
   /// True when the Gateway verified P, standstill and disengagement.
   final bool? deviceParked;
+
+  /// Server decision: fresh offroad or stopped P / D+brake, disengaged.
+  /// Null retains the legacy server's P-based contract, never overrides false.
+  final bool? deviceUserActionAllowed;
+  bool get stoppedForUserAction =>
+      deviceUserActionAllowed ?? deviceParked == true;
 
   KovaParamSetting? setting(String key) => settings[key];
 
@@ -788,6 +795,10 @@ class KovaParamsDocument {
       settings: settings,
       deviceOffroad: offroad,
       deviceParked: parked,
+      deviceUserActionAllowed:
+          device is Map && device['userActionAllowed'] is bool
+          ? device['userActionAllowed'] as bool
+          : null,
       conditions: [
         if (json['conditions'] case final List raw)
           for (final item in raw)

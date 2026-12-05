@@ -76,7 +76,9 @@ void main() {
     final head = h.gateway.commitOf('master').sha;
     expect(find.text('kovapilot 버전'), findsOneWidget);
     expect(
-      find.textContaining('지금은 미리보기만 할 수 있어요. 콤마에서 아직 바꾸기를 허용하지 않아요.'),
+      find.textContaining(
+        '지금은 미리보기만 할 수 있어요. 콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+      ),
       findsOneWidget,
     );
     final status = find.byKey(const ValueKey('git-status-card'));
@@ -194,7 +196,9 @@ void main() {
     expect(
       find.descendant(
         of: find.byKey(const ValueKey('git-apply-locked')),
-        matching: find.text('콤마에서 아직 바꾸기를 허용하지 않아요.'),
+        matching: find.text(
+          '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+        ),
       ),
       findsOneWidget,
     );
@@ -708,7 +712,10 @@ void main() {
       '2025년 3월 2일',
     );
     expect(kovaCommitTimeLabel(null), '');
-    expect(kovaMutationBlockText(null), '콤마에서 아직 바꾸기를 허용하지 않아요.');
+    expect(
+      kovaMutationBlockText(null),
+      '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+    );
     // Was '이 앱에서는 아직 바꾸기를 할 수 없어요.': the app applies now.
     expect(
       kovaApplyBlockReason(

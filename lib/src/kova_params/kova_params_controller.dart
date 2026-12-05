@@ -185,10 +185,13 @@ class KovaParamsController extends ChangeNotifier {
       }
       return '읽기 전용 항목이에요.';
     }
-    if (setting.saveParkedOnly && document?.deviceParked != true) {
-      return 'P에 두고 완전히 정차한 뒤 제어를 해제해 주세요.';
+    if (setting.saveParkedOnly && document?.stoppedForUserAction != true) {
+      return document?.deviceUserActionAllowed != null
+          ? '완전히 정차(P 또는 D+브레이크)하고 주행보조를 해제해 주세요.'
+          : 'P에 두고 완전히 정차한 뒤 제어를 해제해 주세요.';
     }
     if (!setting.saveAnytime &&
+        !setting.saveParkedOnly &&
         setting.applyPolicy == KovaApplyPolicy.parked &&
         document?.deviceParked != true &&
         document?.deviceOffroad != true) {

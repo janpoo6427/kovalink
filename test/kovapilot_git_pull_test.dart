@@ -1,6 +1,5 @@
-// Pull (the newest commit of the branch the comma is on) at any vehicle state
-// (janpoo6427 2026-11-28 20:06): a kovapilot that reports `pullEnabled` takes
-// it while driving; a branch switch or a reset still waits for Park.
+// Pull uses the same mutationEnabled gate as switch/reset. A legacy
+// pullEnabled flag cannot override a current mutation denial.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
@@ -70,9 +69,9 @@ void main() {
   });
 
   group('why 적용 is off', () {
-    test('pull while driving is on, a switch or a reset is not', () {
+    test('all applies need mutationEnabled even with legacy pullEnabled', () {
       final status = _driving();
-      expect(kovaApplyBlockReason(status, _plan()), isNull);
+      expect(kovaApplyBlockReason(status, _plan()), _park);
       expect(
         kovaApplyBlockReason(
           status,
@@ -96,14 +95,14 @@ void main() {
           _driving(pullEnabled: false, block: 'authorization'),
           _plan(mutationEnabled: false),
         ),
-        '등록한 휴대폰으로 연결해야 받을 수 있어요.',
+        '등록한 휴대폰으로 연결해야 바꿀 수 있어요.',
       );
       expect(
         kovaApplyBlockReason(
           _driving(pullEnabled: false),
           _plan(mutationEnabled: false),
         ),
-        '콤마가 다른 업데이트를 하지 않을 때 받을 수 있어요.',
+        _park,
       );
     });
 
@@ -163,14 +162,11 @@ void main() {
       ..pullEnabled = true
       ..head = g.commitOf('master').parents.first;
 
-    testWidgets('while driving the installed branch can be pulled', (
+    testWidgets('pull is blocked while driving, then repreviewed at a stop', (
       tester,
     ) async {
       final (gateway, controller) = await open(tester, setup: driving);
-      expect(
-        find.text('지금은 지금 쓰는 브랜치의 최신 버전만 받을 수 있어요. 다른 브랜치나 커밋은 $_park'),
-        findsOneWidget,
-      );
+      expect(find.text('지금은 미리보기만 할 수 있어요. $_park'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('git-branch-$_shadow')));
       await tester.pumpAndSettle();
       expect(applyButton(tester).onPressed, isNull);
@@ -178,6 +174,11 @@ void main() {
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const ValueKey('git-branch-master')));
+      await tester.pumpAndSettle();
+      expect(applyButton(tester).onPressed, isNull);
+      expect(gateway.applyCalls, 0);
+      gateway.applyEnabled = true;
+      await tester.tap(find.text('다시 물어보기'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-apply-ready')), findsOneWidget);
       expect(applyButton(tester).onPressed, isNotNull);

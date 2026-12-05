@@ -391,12 +391,10 @@ void main() {
       expect(gateway.restartCalls, 1);
     });
 
-    testWidgets('car on with an older kovapilot: the button stays on', (
-      tester,
-    ) async {
+    testWidgets('restart disabled: the button stays off', (tester) async {
       await open(tester, setup: (g) => g.restartEnabled = false);
-      expect(button(tester, 'git-restart').onPressed, isNotNull);
-      expect(find.byKey(const ValueKey('git-restart-reason')), findsNothing);
+      expect(button(tester, 'git-restart').onPressed, isNull);
+      expect(find.text(KovaGitText.restartBlocked), findsOneWidget);
     });
 
     testWidgets('not the registered phone: the button is off with the reason', (
@@ -476,7 +474,7 @@ void main() {
       gateway.restartEnabled = false;
       await tester.tap(find.byKey(const ValueKey('git-restart-confirm')));
       await tester.pumpAndSettle();
-      expect(find.text(KovaGitText.restartBlocked), findsOne);
+      expect(find.text(KovaGitText.restartBlocked), findsWidgets);
       expect(controller.restartState, KovaGitRestart.idle);
     });
   });
@@ -498,19 +496,26 @@ void main() {
       kovaRestartBlockReason(status(block: 'authorization')),
       '등록한 휴대폰으로 연결해야 다시 켤 수 있어요.',
     );
-    // Since 2026-11-27 the button stays on with the car on and while an
-    // update is written; an older kovapilot refuses when it is pressed.
+    // Only an explicit restartEnabled grants permission.
     expect(
       kovaRestartBlockReason(status(updater: 'finalizing update...')),
-      isNull,
+      KovaGitText.restartBlocked,
     );
-    expect(kovaRestartBlockReason(status()), isNull);
+    expect(kovaRestartBlockReason(status()), KovaGitText.restartBlocked);
     // 적용 with the car on: Park and released control since 2026-11-27, the
     // car off on an older kovapilot.
     expect(
       kovaMutationBlockText('parkedOrUpdaterBusy'),
       'P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
     );
-    expect(kovaMutationBlockText('offroadOrUpdaterBusy'), startsWith('시동을 끄고'));
+    expect(kovaMutationBlockText('offroadOrUpdaterBusy'), contains('변경을 거부'));
+    expect(
+      kovaMutationBlockText('offroadOrUpdaterBusy'),
+      contains('정차 변경을 지원하는'),
+    );
+    expect(
+      kovaMutationBlockText('offroadOrUpdaterBusy'),
+      contains('시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요'),
+    );
   });
 }

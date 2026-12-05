@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:flutter/services.dart';
 import 'package:kovalink/src/network/owner_pairing.dart';
 import 'package:kovalink/src/services/comma_link.dart';
@@ -17,6 +19,97 @@ class OwnerPairingCard extends StatefulWidget {
 class _OwnerPairingCardState extends State<OwnerPairingCard> {
   bool _busy = false;
   String? _message;
+  Timer? _pollTimer;
+  Timer? _expiryTimer;
+  GatewaySession? _permissionSession;
+  bool? _pairingAllowed;
+  bool _permissionFresh = false;
+  int _generation = 0;
+  bool _reading = false;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.link.addListener(_linkChanged);
+    _pollTimer = Timer.periodic(
+      const Duration(seconds: 5),
+      (_) => _readPermission(),
+    );
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _readPermission();
+    });
+  }
+
+  @override
+  void didUpdateWidget(covariant OwnerPairingCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.link, widget.link)) {
+      oldWidget.link.removeListener(_linkChanged);
+      widget.link.addListener(_linkChanged);
+      _resetPermission();
+      _readPermission();
+    }
+  }
+
+  void _resetPermission() {
+    _generation++;
+    _reading = false;
+    _permissionFresh = false;
+    _pairingAllowed = null;
+    _permissionSession = widget.link.session;
+    _expiryTimer?.cancel();
+  }
+
+  void _linkChanged() {
+    if (!mounted) return;
+    if (!identical(_permissionSession, widget.link.session)) {
+      _resetPermission();
+      _readPermission();
+    }
+    setState(() {});
+  }
+
+  Future<void> _readPermission() async {
+    if (!mounted) return;
+    final session = widget.link.session;
+    if (!identical(_permissionSession, session)) _resetPermission();
+    if (_reading || session == null || session.isClosed) return;
+    _reading = true;
+    final generation = _generation;
+    try {
+      final checked = await widget.link.check(session);
+      if (!mounted ||
+          generation != _generation ||
+          !identical(session, widget.link.session)) {
+        return;
+      }
+      if (checked.problem == null && checked.health != null) {
+        _expiryTimer?.cancel();
+        setState(() {
+          _pairingAllowed = checked.health!.ownerPairingAllowed;
+          _permissionFresh = true;
+        });
+        // Failed reads never renew this deadline. Missing/expired permission
+        // leaves the request enabled: the POST remains authoritative.
+        _expiryTimer = Timer(const Duration(seconds: 10, milliseconds: 1), () {
+          if (mounted && generation == _generation) {
+            setState(() => _permissionFresh = false);
+          }
+        });
+      }
+    } finally {
+      if (mounted && generation == _generation) _reading = false;
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    widget.link.removeListener(_linkChanged);
+    _pollTimer?.cancel();
+    _expiryTimer?.cancel();
+    super.dispose();
+  }
 
   Future<void> _pair() async {
     setState(() {
@@ -73,13 +166,17 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
     final link = widget.link;
     final owner = link.isOwner;
     final available = link.health?.ownerPairing == true;
+    final blocked =
+        _permissionFresh &&
+        identical(_permissionSession, link.session) &&
+        _pairingAllowed == false;
     const muted = Color(0xFF8E9DA9);
     final text = owner
         ? '이 휴대폰이 콤마의 소유자로 등록돼 있어요. 버전 바꾸기, 콤마 다시 켜기, Tailscale을 쓸 수 있어요.'
         : link.ownerRejected
         ? '소유자 등록이 바뀌었어요. 다른 휴대폰이 새로 등록했을 수 있어요. 이 휴대폰을 쓰려면 다시 등록해 주세요.'
         : available
-        ? '소유자로 등록하면 이 휴대폰에서 버전 바꾸기, 콤마 다시 켜기, Tailscale을 쓸 수 있어요. 시동을 끄고 눌러 주세요.'
+        ? '소유자로 등록하면 이 휴대폰에서 버전 바꾸기, 콤마 다시 켜기, Tailscale을 쓸 수 있어요. 완전히 정차하고 주행보조를 해제한 뒤 눌러 주세요. 콤마가 허용한 상태에서 화면의 인증번호로 등록해요.'
         : '콤마의 kovapilot을 업데이트하면 앱에서 소유자로 등록할 수 있어요.';
     return Card(
       key: const ValueKey('owner-pairing-card'),
@@ -112,6 +209,14 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
               text,
               style: const TextStyle(color: muted, fontSize: 12, height: 1.4),
             ),
+            if (blocked)
+              const Padding(
+                padding: EdgeInsets.only(top: 8),
+                child: Text(
+                  OwnerPairingText.notStopped,
+                  key: ValueKey('owner-pairing-stop-guidance'),
+                ),
+              ),
             if (_message case final message?) ...[
               const SizedBox(height: 8),
               Text(
@@ -132,13 +237,13 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
                   if (available && owner)
                     OutlinedButton(
                       key: const ValueKey('owner-pairing-start'),
-                      onPressed: _busy ? null : _pair,
+                      onPressed: _busy || blocked ? null : _pair,
                       child: Text(_busy ? '코드를 요청하는 중' : '다시 등록'),
                     )
                   else if (available)
                     FilledButton(
                       key: const ValueKey('owner-pairing-start'),
-                      onPressed: _busy ? null : _pair,
+                      onPressed: _busy || blocked ? null : _pair,
                       child: Text(_busy ? '코드를 요청하는 중' : '소유자로 등록'),
                     ),
                   if (owner)
