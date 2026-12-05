@@ -238,6 +238,15 @@ class DemoDriveScenario {
       gear: VehicleGear.drive,
       leftBlinker: changingLanes || turning,
       rightBlinker: false,
+      // Explicit scripted demo starting stage, not live availability.
+      clusterLaneChange: ClusterLaneChange(
+        leftArrow: changingLanes || turning,
+        rightArrow: false,
+        leftTargetLane: city ? t >= 53 && t < 55 : t >= 51 && t < 53,
+        rightTargetLane: false,
+        leftAvailable: city ? t >= 52 && t < 55 : t >= 50 && t < 53,
+        rightAvailable: false,
+      ),
       brakeActive: braking,
       speedLimitKph: city ? (t < 66 ? 50 : 40) : 100,
       roadType: city ? RoadType.city : RoadType.highway,

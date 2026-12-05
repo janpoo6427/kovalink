@@ -1,3 +1,4 @@
+import 'package:kovalink/src/models/target_lane_floor.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -514,6 +515,25 @@ class RoadWorldPainter extends CustomPainter {
 
   void _paintLanes(_Frame f, List<double> xs) {
     final p = f.palette;
+    for (final floor in TargetLaneFloor.forScene(scene)) {
+      final samples = <double>[
+        floor.start,
+        ...xs.where((x) => x > floor.start && x < floor.end),
+        floor.end,
+      ];
+      // One translucent polygon avoids alpha-dark seams from overlapping
+      // road-strip quads. Boundary paint is drawn separately above it.
+      final polygon = f.camera.projectPolygon([
+        for (final x in samples) V3(x, floor.leftAt(x), 0.005),
+        for (final x in samples.reversed) V3(x, floor.rightAt(x), 0.005),
+      ]);
+      if (polygon != null) {
+        f.canvas.drawPath(
+          Path()..addPolygon(polygon, true),
+          Paint()..color = Color(floor.argb).withValues(alpha: floor.opacity),
+        );
+      }
+    }
     for (final line in scene.laneLines) {
       if (line.points.length < 2) continue;
       final base = switch (line.color) {

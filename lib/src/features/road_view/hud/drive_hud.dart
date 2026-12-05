@@ -1034,46 +1034,90 @@ class SignalPill extends StatelessWidget {
       builder: (context, box) => SizedBox(
         width: math.min(width, box.maxWidth),
         height: math.min(height, box.maxHeight),
-        child: Row(
+        child: Column(
           children: [
-            _BlinkerTile(
-              child: Icon(
-                Icons.arrow_back_rounded,
-                key: const ValueKey('blinker-left'),
-                color: arrow(scene.leftBlinker),
-                size: 24,
-              ),
-            ),
-            const SizedBox(width: 6),
             Expanded(
-              child: showSignal
-                  ? _Pill(
-                      key: const ValueKey('traffic-light-slot'),
-                      radius: 8,
-                      padding: const EdgeInsets.symmetric(horizontal: 12),
-                      child: SizedBox.expand(
-                        child: FittedBox(
-                          fit: BoxFit.scaleDown,
-                          child: _TrafficLightRow(signal: signal),
-                        ),
-                      ),
-                    )
-                  : const SizedBox.shrink(),
-            ),
-            const SizedBox(width: 6),
-            _BlinkerTile(
-              child: Icon(
-                Icons.arrow_forward_rounded,
-                key: const ValueKey('blinker-right'),
-                color: arrow(scene.rightBlinker),
-                size: 24,
+              child: Row(
+                children: [
+                  _BlinkerTile(
+                    child: Icon(
+                      Icons.arrow_back_rounded,
+                      key: const ValueKey('blinker-left'),
+                      color: arrow(scene.leftBlinker),
+                      size: 24,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: showSignal
+                        ? _Pill(
+                            key: const ValueKey('traffic-light-slot'),
+                            radius: 8,
+                            padding: const EdgeInsets.symmetric(horizontal: 12),
+                            child: SizedBox.expand(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                child: _TrafficLightRow(signal: signal),
+                              ),
+                            ),
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                  const SizedBox(width: 6),
+                  _BlinkerTile(
+                    child: Icon(
+                      Icons.arrow_forward_rounded,
+                      key: const ValueKey('blinker-right'),
+                      color: arrow(scene.rightBlinker),
+                      size: 24,
+                    ),
+                  ),
+                ],
               ),
             ),
+            if (scene.telemetryFresh && scene.clusterLaneChange != null)
+              LaneChangeStatusLabel(scene: scene),
           ],
         ),
       ),
     );
   }
+}
+
+/// Readable eligibility/progress is independent of floor color and blinkers.
+class LaneChangeStatusLabel extends StatelessWidget {
+  const LaneChangeStatusLabel({required this.scene, super.key});
+  final RoadScene scene;
+  static const help =
+      '시스템 차선 변경 상태 · 안전 보장 아님\n차선 바닥색 (화살표는 기존 방향지시등)\n'
+      '연녹색: 조건 충족 · 진녹색: 변경 중\n미충족·정보 없음: 바닥 강조 없음\n'
+      '미충족은 장애물 여부를 뜻하지 않으며 —는 정보 없음';
+  String label(LaneChangeSide side) => scene.targetLaneSide == side
+      ? '변경 중'
+      : switch (scene.laneChangeAvailable(side)) {
+          true => '가능',
+          false => '미충족',
+          null => '—',
+        };
+  @override
+  Widget build(BuildContext context) => Tooltip(
+    message: help,
+    child: FittedBox(
+      fit: BoxFit.scaleDown,
+      child: ColoredBox(
+        color: HudColors.glass,
+        child: Text(
+          '좌 ${label(LaneChangeSide.left)} · 우 ${label(LaneChangeSide.right)} · 안전 보장 아님',
+          key: const ValueKey('lane-change-system-status'),
+          style: const TextStyle(
+            fontSize: 10,
+            height: 1.2,
+            color: HudColors.ink,
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 class _BlinkerTile extends StatelessWidget {

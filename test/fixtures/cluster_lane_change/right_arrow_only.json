@@ -1,0 +1,33 @@
+{
+  "schemaVersion": 2,
+  "monotonicTimeNanos": 1000000000000,
+  "speedMps": 16.7,
+  "gear": "drive",
+  "leftBlinker": false,
+  "rightBlinker": true,
+  "brakeActive": false,
+  "steeringAngleDegrees": -2.5,
+  "setSpeedMps": 22.22222222222222,
+  "engaged": true,
+  "modelFrameId": 0,
+  "plannedPath": [],
+  "laneLines": [],
+  "autoLaneChange": {
+    "setting": "on",
+    "mode": "auto",
+    "laneChange": "preLaneChange",
+    "direction": "right",
+    "auto": "none",
+    "blindSpotFresh": null,
+    "blindSpotLeft": false,
+    "blindSpotRight": false
+  },
+  "clusterLaneChange": {
+    "leftArrow": false,
+    "rightArrow": true,
+    "leftTargetLane": false,
+    "rightTargetLane": false,
+    "leftAvailable": false,
+    "rightAvailable": false
+  }
+}

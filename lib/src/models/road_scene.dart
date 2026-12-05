@@ -500,6 +500,59 @@ double? _positive(Object? value) {
   return number != null && number.isFinite && number > 0 ? number : null;
 }
 
+/// Fresh producer-confirmed cluster display state; not a safety guarantee.
+/// Arrows are retained as metadata; existing driver blinker UI is unchanged.
+class ClusterLaneChange {
+  const ClusterLaneChange({
+    required this.leftArrow,
+    required this.rightArrow,
+    required this.leftTargetLane,
+    required this.rightTargetLane,
+    this.leftAvailable,
+    this.rightAvailable,
+  });
+
+  final bool leftArrow;
+  final bool rightArrow;
+  final bool leftTargetLane;
+  final bool rightTargetLane;
+  final bool? leftAvailable;
+  final bool? rightAvailable;
+
+  static ClusterLaneChange? fromJson(Map<String, dynamic> json) {
+    const keys = [
+      'leftArrow',
+      'rightArrow',
+      'leftTargetLane',
+      'rightTargetLane',
+    ];
+    final validProgress =
+        keys.every((key) => json[key] is bool) &&
+        !(json['leftTargetLane'] == true && json['rightTargetLane'] == true);
+    bool? available(String key) => json[key] is bool ? json[key] as bool : null;
+    final left = available('leftAvailable'),
+        right = available('rightAvailable');
+    // Only genuinely absent optional availability keys are backward compatible.
+    // A malformed present value or contradictory progression invalidates the
+    // whole observation, never allowing the other side to retain emphasis.
+    if (!validProgress ||
+        [
+          'leftAvailable',
+          'rightAvailable',
+        ].any((key) => json.containsKey(key) && json[key] is! bool)) {
+      return null;
+    }
+    return ClusterLaneChange(
+      leftArrow: json['leftArrow'] == true,
+      rightArrow: json['rightArrow'] == true,
+      leftTargetLane: validProgress && json['leftTargetLane'] == true,
+      rightTargetLane: validProgress && json['rightTargetLane'] == true,
+      leftAvailable: left,
+      rightAvailable: right,
+    );
+  }
+}
+
 class RoadScene {
   const RoadScene({
     required this.monotonicTimeNanos,
@@ -534,6 +587,7 @@ class RoadScene {
     this.laneGuidance = const [],
     this.navigation,
     this.autoLaneChange,
+    this.clusterLaneChange,
     this.drivingModel,
     this.roadEdgeStds = const [],
     this.modelFrameId,
@@ -566,6 +620,26 @@ class RoadScene {
   /// e.g. the demo). Turn-by-turn is drawn only from a connected app.
   final NavigationLink? navigation;
   final AutoLaneChangeStatus? autoLaneChange;
+  final ClusterLaneChange? clusterLaneChange;
+
+  /// Display truth expires independently of cached/smoothed lane geometry.
+  LaneChangeSide? get targetLaneSide {
+    final state = clusterLaneChange;
+    if (!telemetryFresh ||
+        state == null ||
+        state.leftTargetLane == state.rightTargetLane) {
+      return null;
+    }
+    return state.leftTargetLane ? LaneChangeSide.left : LaneChangeSide.right;
+  }
+
+  /// Independent upstream eligibility; false does not identify a blocker.
+  bool? laneChangeAvailable(LaneChangeSide side) => !telemetryFresh
+      ? null
+      : side == LaneChangeSide.left
+      ? clusterLaneChange?.leftAvailable
+      : clusterLaneChange?.rightAvailable;
+
   final DrivingModel? drivingModel;
   final double speedMps;
   final double setSpeedMps;
@@ -668,6 +742,7 @@ class RoadScene {
     laneGuidance: laneGuidance,
     navigation: navigation,
     autoLaneChange: autoLaneChange,
+    clusterLaneChange: clusterLaneChange,
     drivingModel: drivingModel,
     modelFrameId: modelFrameId,
     roadEdgeStds: roadEdgeStds,
@@ -800,6 +875,10 @@ class RoadScene {
         VehicleGear.values,
         json['gear'] as String?,
         VehicleGear.unknown,
+      ),
+      clusterLaneChange: optional(
+        'clusterLaneChange',
+        ClusterLaneChange.fromJson,
       ),
       leftBlinker: json['leftBlinker'] as bool? ?? false,
       rightBlinker: json['rightBlinker'] as bool? ?? false,

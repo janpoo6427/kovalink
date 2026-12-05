@@ -1,3 +1,4 @@
+import 'package:kovalink/src/models/target_lane_floor.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -107,11 +108,26 @@ class RoadWorldGeometryKey {
           layers.path,
         ]);
         points(scene.plannedPath); // RoadGeometry fallback.
+        if (layers.lanes) {
+          values.addAll([
+            scene.targetLaneSide,
+            scene.laneChangeAvailable(LaneChangeSide.left),
+            scene.laneChangeAvailable(LaneChangeSide.right),
+          ]);
+        }
         final lines = scene.laneLines;
         values.add(lines.length);
         for (final line in lines) {
           points(line.points); // Surface tire tracks also use hidden lanes.
-          if (layers.lanes) values.addAll([line.color, line.style, line.fade]);
+          if (layers.lanes) {
+            values.addAll([
+              line.color,
+              line.style,
+              line.fade,
+              line.index,
+              line.probability,
+            ]);
+          }
         }
         values.add(scene.roadEdges.length);
         for (final edge in scene.roadEdges) {
@@ -612,6 +628,32 @@ class _WorldBuilder {
   }
 
   void _lanes() {
+    for (final floor in TargetLaneFloor.forScene(scene)) {
+      final material = _mat(
+        'KL_TargetLaneFloor_${floor.side.name}',
+        GltfSceneBuilder.linear(floor.argb),
+        alpha: floor.opacity,
+        blend: true,
+        // Status tint must not imply different eligibility under streetlights.
+        unlit: true,
+      );
+      final buffer = PrimitiveBuffer();
+      final samples = <double>[
+        floor.start,
+        ...xs.where((x) => x > floor.start && x < floor.end),
+        floor.end,
+      ];
+      for (var i = 0; i < samples.length - 1; i++) {
+        final a = samples[i], b = samples[i + 1];
+        _quadUp(buffer, [
+          toFilament(a, floor.leftAt(a), 0.006),
+          toFilament(a, floor.rightAt(a), 0.006),
+          toFilament(b, floor.rightAt(b), 0.006),
+          toFilament(b, floor.leftAt(b), 0.006),
+        ]);
+      }
+      _emit('TargetLaneFloor_${floor.side.name}', buffer, material);
+    }
     final white = _mat(
       'KL_LaneWhite',
       GltfSceneBuilder.linear(0xFFEDEFF1),
