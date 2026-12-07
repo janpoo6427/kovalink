@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/models/target_lane_floor.dart';
+import 'package:kovalink/src/models/road_lane_color.dart';
 import 'package:kovalink/src/models/road_geometry_smoother.dart';
 import 'package:kovalink/src/gpu_scene/road_world_glb.dart';
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
@@ -312,7 +313,7 @@ void main() {
     final unavailable = smoother.apply(RoadScene.unavailable);
     expect(unavailable.targetLaneSide, isNull);
   });
-  test('state-only GPU key and mesh changes; neutral removes floor', () {
+  test('state-only GPU key and boundary paint changes; no floor', () {
     final look = SceneLook.resolve(SceneTheme.clear, RoadType.unknown);
     final neutral = scene();
     for (final side in [state(left: true), state(right: true)]) {
@@ -321,14 +322,35 @@ void main() {
         RoadWorldGeometryKey.capture(active, look),
         isNot(RoadWorldGeometryKey.capture(neutral, look)),
       );
-      final mesh = RoadWorldGlb.build(active, look).geometry.meshes.singleWhere(
-        (m) => m.name.startsWith('TargetLaneFloor_'),
+      final world = RoadWorldGlb.build(active, look).geometry;
+      expect(
+        world.meshes.where((m) => m.name.startsWith('TargetLaneFloor_')),
+        isEmpty,
+      );
+      final material = world.materials.indexWhere(
+        (m) => m['name'] == 'KL_LaneChanging',
+      );
+      final mesh = world.meshes.singleWhere(
+        (m) => m.primitives.single.material == material,
       );
       final positions = mesh.primitives.single.positions;
       final xs = [for (var i = 0; i < positions.length; i += 3) positions[i]];
+      final expected = side['leftTargetLane'] == true ? -1.8 : 1.8;
+      expect(xs.every((x) => (x - expected).abs() < .08), true);
       expect(
-        xs.every((x) => side['leftTargetLane'] == true ? x < -1.8 : x > 1.8),
-        true,
+        active.laneLines.map((l) => RoadLaneColor.overrideArgb(active, l)),
+        [
+          null,
+          if (side['leftTargetLane'] == true)
+            RoadLaneColor.changingArgb
+          else
+            null,
+          if (side['rightTargetLane'] == true)
+            RoadLaneColor.changingArgb
+          else
+            null,
+          null,
+        ],
       );
     }
     expect(

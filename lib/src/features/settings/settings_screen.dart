@@ -1,3 +1,4 @@
+import "package:kovalink/src/features/settings/app_version_footer.dart";
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'dart:io';
 import 'package:kovalink/src/app/kova_theme.dart';
@@ -298,6 +299,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                         vehicleModel?.value ??
                         VehicleModelLoadResult.bundledDefault,
                   ),
+                if (_tab == SettingsTab.app) const AppVersionFooter(),
               ],
             ),
           ),
@@ -564,7 +566,7 @@ class _LayerSection extends StatelessWidget {
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
           child: Text(
-            '차선·주변 객체·경로는 주행 로드뷰에만 적용됩니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
+            '차선·주변 객체·모델 예측 경로는 주행 로드뷰에만 적용됩니다. 차선 변경 조건은 좌우 차선의 색으로 표시하며 안전을 보장하지 않습니다. 경로는 모델의 예측이며 제어 명령이나 안전 통로를 뜻하지 않습니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
           ),
         ),
         Card(
@@ -584,7 +586,7 @@ class _LayerSection extends StatelessWidget {
               ),
               toggle(
                 'path',
-                '주행 경로',
+                '모델 예측 경로',
                 value.showPath,
                 (s, on) => s.copyWith(showPath: on),
               ),

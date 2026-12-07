@@ -1,4 +1,4 @@
-import 'package:kovalink/src/models/target_lane_floor.dart';
+import 'package:kovalink/src/models/road_lane_color.dart';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 
@@ -126,6 +126,8 @@ class RoadWorldPainter extends CustomPainter {
   final String? labelFontFamily;
 
   static const pathHalfWidth = 0.85;
+  static const modelPathHalfWidth = 0.045;
+  static const modelPathArgb = 0xFF58F2D1;
   static const laneHalfWidth = 0.075;
   static const dashLength = 3.0;
   static const dashPeriod = 9.0;
@@ -186,7 +188,10 @@ class RoadWorldPainter extends CustomPainter {
       _paintRoad(frame, road, xs);
       if (layers.lanes) _paintLanes(frame, xs);
       if (nightLights) _paintHeadlightPools(frame, look);
-      if (layers.path) _paintPath(frame);
+      if (layers.path) {
+        _paintPath(frame);
+        _paintModelCenterline(frame);
+      }
       if (viewpoint != SceneViewpoint.driver && scene.brakeActive) {
         _paintBrakePool(frame);
       }
@@ -517,32 +522,16 @@ class RoadWorldPainter extends CustomPainter {
 
   void _paintLanes(_Frame f, List<double> xs) {
     final p = f.palette;
-    for (final floor in TargetLaneFloor.forScene(scene)) {
-      final samples = <double>[
-        floor.start,
-        ...xs.where((x) => x > floor.start && x < floor.end),
-        floor.end,
-      ];
-      // One translucent polygon avoids alpha-dark seams from overlapping
-      // road-strip quads. Boundary paint is drawn separately above it.
-      final polygon = f.camera.projectPolygon([
-        for (final x in samples) V3(x, floor.leftAt(x), 0.005),
-        for (final x in samples.reversed) V3(x, floor.rightAt(x), 0.005),
-      ]);
-      if (polygon != null) {
-        f.canvas.drawPath(
-          Path()..addPolygon(polygon, true),
-          Paint()..color = Color(floor.argb).withValues(alpha: floor.opacity),
-        );
-      }
-    }
     for (final line in scene.laneLines) {
       if (line.points.length < 2) continue;
-      final base = switch (line.color) {
-        LaneLineColor.yellow => p.laneYellow,
-        LaneLineColor.blue => p.laneBlue,
-        _ => p.laneWhite,
-      };
+      final status = RoadLaneColor.overrideArgb(scene, line);
+      final base = status != null
+          ? Color(status)
+          : switch (line.color) {
+              LaneLineColor.yellow => p.laneYellow,
+              LaneLineColor.blue => p.laneBlue,
+              _ => p.laneWhite,
+            };
       final color = base.withValues(
         alpha: (0.25 + 0.75 * line.probability) * line.fade.clamp(0.0, 1.0),
       );
@@ -568,6 +557,23 @@ class RoadWorldPainter extends CustomPainter {
           _ribbon(f, lineXs, at, laneHalfWidth, color);
       }
     }
+  }
+
+  /// Narrow model prediction, independent of the lead-clipped display ribbon.
+  /// Use only received sample extents, not a safe corridor or extrapolation.
+  void _paintModelCenterline(_Frame f) {
+    final points = scene.plannedPath;
+    if (points.length < 2) return;
+    double center(double x) => RoadScene.interpolateLeft(points, x);
+    _ribbon(
+      f,
+      points.map((p) => p.forwardMeters).toList(),
+      center,
+      modelPathHalfWidth,
+      const Color(modelPathArgb),
+      z: 0.045,
+      overlap: 0,
+    );
   }
 
   /// Rainbow planned-path ribbon (청록 → 파랑 → 보라), one soft-edged
@@ -1208,22 +1214,24 @@ class RoadWorldPainter extends CustomPainter {
     List<double> xs,
     double Function(double x) center,
     double halfWidth,
-    Color color,
-  ) {
+    Color color, {
+    double z = 0.006,
+    double overlap = 0.05,
+  }) {
     // Offsets across the line's own direction (constant width in curves).
     for (var index = 0; index < xs.length - 1; index++) {
       final x0 = xs[index];
-      final x1 = xs[index + 1] + 0.05;
+      final x1 = xs[index + 1] + overlap;
       final (ax, ay) = normalOffset(center, x0, halfWidth);
       final (bx, by) = normalOffset(center, x0, -halfWidth);
       final (cx, cy) = normalOffset(center, x1, -halfWidth);
       final (dx, dy) = normalOffset(center, x1, halfWidth);
       _quad(
         f,
-        V3(ax, ay, 0.006),
-        V3(bx, by, 0.006),
-        V3(cx, cy, 0.006),
-        V3(dx, dy, 0.006),
+        V3(ax, ay, z),
+        V3(bx, by, z),
+        V3(cx, cy, z),
+        V3(dx, dy, z),
         color,
       );
     }

@@ -5,7 +5,7 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/models/target_lane_floor.dart';
-import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
+import 'package:flutter/widgets.dart';
 import 'telemetry_freshness_test.dart' as transport;
 
 const hashes = {
@@ -71,18 +71,23 @@ void main() {
       expect(absent.laneChangeAvailable(LaneChangeSide.right), isNull);
     },
   );
-  testWidgets(
-    'producer outputs give truthful HUD labels without inventing lanes',
-    (tester) async {
-      await transport.pump(tester, parse('left_lane_change'));
-      expect(find.text('좌 변경 중 · 우 미충족 · 안전 보장 아님'), findsOneWidget);
-      await transport.pump(tester, parse('right_arrow_only'));
-      expect(find.text('좌 미충족 · 우 미충족 · 안전 보장 아님'), findsOneWidget);
-      await transport.pump(tester, parse('no_field'));
-      expect(find.byType(LaneChangeStatusLabel), findsNothing);
-      expect(tester.takeException(), isNull);
-    },
-  );
+  testWidgets('producer statuses do not add text over road view', (
+    tester,
+  ) async {
+    await transport.pump(tester, parse('left_lane_change'));
+    expect(
+      find.byKey(const ValueKey('lane-change-system-status')),
+      findsNothing,
+    );
+    await transport.pump(tester, parse('right_arrow_only'));
+    expect(find.text('좌 미충족 · 우 미충족 · 안전 보장 아님'), findsNothing);
+    await transport.pump(tester, parse('no_field'));
+    expect(
+      find.byKey(const ValueKey('lane-change-system-status')),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
+  });
   test(
     'exact producer bytes traverse WebSocket and clear on omission, timeout, disconnect',
     () async {

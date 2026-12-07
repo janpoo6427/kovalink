@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
+import 'package:kovalink/src/models/road_lane_color.dart';
 
 class RoadScenePainter extends CustomPainter {
   const RoadScenePainter(
@@ -28,9 +29,33 @@ class RoadScenePainter extends CustomPainter {
       _paintBackground(canvas, size);
       _paintRoadGrid(canvas, size);
     }
-    _paintPolyline(canvas, size, scene.leftLane, const Color(0xB8EEF5F8), 2.2);
-    _paintPolyline(canvas, size, scene.rightLane, const Color(0xB8EEF5F8), 2.2);
+    for (final line in scene.laneLines) {
+      final status = RoadLaneColor.overrideArgb(scene, line);
+      final base = status != null
+          ? Color(status)
+          : switch (line.color) {
+              LaneLineColor.yellow => const Color(0xFFE0A417),
+              LaneLineColor.blue => const Color(0xFF3E7BE0),
+              _ => const Color(0xFFEEF5F8),
+            };
+      _paintPolyline(
+        canvas,
+        size,
+        line.points,
+        base.withValues(
+          alpha: (0.25 + 0.75 * line.probability) * line.fade.clamp(0.0, 1.0),
+        ),
+        2.2,
+      );
+    }
     _paintPath(canvas, size);
+    _paintPolyline(
+      canvas,
+      size,
+      scene.plannedPath,
+      const Color(0xFF58F2D1),
+      1.4,
+    );
     for (final object in scene.objects.reversed) {
       _paintObject(canvas, size, object);
     }
@@ -519,7 +544,7 @@ class RoadScenePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant RoadScenePainter oldDelegate) =>
-      oldDelegate.scene.monotonicTimeNanos != scene.monotonicTimeNanos ||
+      oldDelegate.scene != scene ||
       oldDelegate.drawEnvironment != drawEnvironment ||
       oldDelegate.cameraAligned != cameraAligned ||
       oldDelegate.drawEgoVehicle != drawEgoVehicle ||

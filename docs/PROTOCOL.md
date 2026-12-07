@@ -450,3 +450,21 @@ localized guides; only supported rows count toward the total. No support is
 inferred from settings dependencies when `/v1/vehicle-info` is unavailable.
 Runtime activity requires fresh explicit `runtimeStates` evidence, not a saved
 preference. Device installation and real-vehicle behavior are separate checks.
+
+
+### Road-view lane colors and model prediction (2026-12-07)
+
+Fresh `clusterLaneChange` state is displayed on the actual ego lane boundaries
+(model indices 1 left / 2 right), not as adjacent-lane floor fills or a
+`좌 미충족 · 우 미충족` HUD label. Available is light green; the active target
+boundary is green. False, absent or stale status retains the received lane
+color, not a red obstacle warning. Outer or ambiguous/unindexed boundaries are
+not assigned an invented status. Blinkers and safety warnings are unchanged.
+
+`plannedPath` originates from modelV2.position in the Gateway, not a separate
+control-command trajectory. The road-view model prediction layer keeps the
+existing ribbon and adds a thin centerline over the supplied path extent so
+the prediction remains visible beyond the ribbon lead cutoff. Neither path
+is proof of safe/free space. No points beyond the received/smoothed model path
+are extrapolated. The existing path visibility preference remains respected;
+its UI label is now `모델 예측 경로`. Raw telemetry, lead and control are unchanged.

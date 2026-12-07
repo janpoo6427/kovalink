@@ -56,7 +56,7 @@ void main() {
             greaterThanOrEqualTo(old.navigationArea.bottom),
           );
         } else {
-          // The shell now moves its mode key above the portrait route dock.
+          // The shell reserves the mode key with its other footer actions.
           expect(external.navigationArea.bottom, size.height - 12);
           expect(
             external.navigationArea.bottom,

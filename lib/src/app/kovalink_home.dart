@@ -19,10 +19,10 @@ import 'package:kovalink/src/widgets/glass_nav_button.dart';
 import 'package:kovalink/src/widgets/while_shown_builder.dart';
 
 /// The drive screen ([KovaRoutes.drive]), at the bottom of the route stack.
-/// Its one button pushes the settings route (장치 연결 and 차량 모델
-/// 가져오기 live in settings); the 자동 연결 chip pushes the connect route.
+/// The footer switches the road mode, opens connection status, and pushes
+/// settings (장치 연결 and 차량 모델 가져오기 live in settings).
 /// System back here leaves the app.
-class KovaLinkHome extends StatelessWidget {
+class KovaLinkHome extends StatefulWidget {
   const KovaLinkHome({
     required this.controller,
     this.vehicleModel,
@@ -60,16 +60,29 @@ class KovaLinkHome extends StatelessWidget {
   final GpuViewHost? gpuViewHost;
   final SceneDirector? director;
 
+  @override
+  State<KovaLinkHome> createState() => _KovaLinkHomeState();
+}
+
+class _KovaLinkHomeState extends State<KovaLinkHome> {
+  final _roadMode = ValueNotifier(RoadViewMode.scene);
+
+  @override
+  void dispose() {
+    _roadMode.dispose();
+    super.dispose();
+  }
+
   KovaLinkPages get _pages => KovaLinkPages(
-    controller: controller,
-    vehicleSupport: vehicleSupport,
-    vehicleModel: vehicleModel,
-    settings: settings,
-    library: library,
-    modelPicker: modelPicker,
-    kovaParams: kovaParams,
-    autoConnect: autoConnect,
-    link: link,
+    controller: widget.controller,
+    vehicleSupport: widget.vehicleSupport,
+    vehicleModel: widget.vehicleModel,
+    settings: widget.settings,
+    library: widget.library,
+    modelPicker: widget.modelPicker,
+    kovaParams: widget.kovaParams,
+    autoConnect: widget.autoConnect,
+    link: widget.link,
   );
 
   @override
@@ -98,17 +111,31 @@ class KovaLinkHome extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
       child: Row(
         key: const ValueKey('home-action-row'),
-        mainAxisAlignment: MainAxisAlignment.end,
+        mainAxisAlignment: MainAxisAlignment.start,
         children: [
-          if (autoConnect case final auto?) ...[
-            Flexible(
-              child: AutoConnectStatusChip(
-                controller: auto,
-                onTap: openConnect,
+          ValueListenableBuilder<RoadViewMode>(
+            valueListenable: _roadMode,
+            builder: (context, mode, _) => RoadViewModeButton(
+              key: const ValueKey("road-view-mode-button"),
+              mode: mode,
+              onPressed: () => _roadMode.value = RoadViewMode
+                  .values[(mode.index + 1) % RoadViewMode.values.length],
+            ),
+          ),
+          const SizedBox(width: 8),
+          if (widget.autoConnect case final auto?) ...[
+            Expanded(
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: AutoConnectStatusChip(
+                  controller: auto,
+                  onTap: openConnect,
+                ),
               ),
             ),
             const SizedBox(width: 8),
-          ],
+          ] else
+            const Spacer(),
           SizedBox(
             width: 48,
             height: 48,
@@ -119,7 +146,7 @@ class KovaLinkHome extends StatelessWidget {
               onPressed: () => KovaRoutes.open(
                 context,
                 _pages.settingsPage(
-                  settings?.value.lastSettingsTab ?? SettingsTab.app,
+                  widget.settings?.value.lastSettingsTab ?? SettingsTab.app,
                 ),
               ),
             ),
@@ -131,16 +158,16 @@ class KovaLinkHome extends StatelessWidget {
       backgroundColor: const Color(0xFFE7EDF1),
       body: SafeArea(
         child: WhileShownBuilder(
-          listenable: controller,
+          listenable: widget.controller,
           builder: (context, _) => LayoutBuilder(
             builder: (context, box) {
               final low =
                   box.maxWidth <= 680 &&
                   box.maxWidth > box.maxHeight &&
                   box.maxHeight < 340 &&
-                  (controller.mode == GatewayMode.demo ||
-                      controller.mode == GatewayMode.live) &&
-                  controller.scene.speedMps > 0;
+                  (widget.controller.mode == GatewayMode.demo ||
+                      widget.controller.mode == GatewayMode.live) &&
+                  widget.controller.scene.speedMps > 0;
               if (!low) {
                 return Column(
                   children: [
@@ -153,7 +180,7 @@ class KovaLinkHome extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   _roadView(lowHeightRail: true),
-                  Positioned(left: 0, bottom: 0, width: 282, child: actions),
+                  Positioned(left: 0, bottom: 0, width: 374, child: actions),
                 ],
               );
             },
@@ -164,18 +191,19 @@ class KovaLinkHome extends StatelessWidget {
   }
 
   Widget _roadView({bool lowHeightRail = false}) {
-    final settings = this.settings;
+    final settings = widget.settings;
     if (settings == null) {
       return RoadViewScreen(
         bottomControlsReserved: true,
+        modeController: _roadMode,
         lowHeightRail: lowHeightRail,
-        vehicleSupport: vehicleSupport,
-        controller: controller,
-        kovaParams: kovaParams,
-        vehicleModel: vehicleModel,
-        gpuSurfaceBuilder: gpuSurfaceBuilder,
-        gpuViewHost: gpuViewHost,
-        director: director,
+        vehicleSupport: widget.vehicleSupport,
+        controller: widget.controller,
+        kovaParams: widget.kovaParams,
+        vehicleModel: widget.vehicleModel,
+        gpuSurfaceBuilder: widget.gpuSurfaceBuilder,
+        gpuViewHost: widget.gpuViewHost,
+        director: widget.director,
       );
     }
     return AnimatedBuilder(
@@ -187,11 +215,12 @@ class KovaLinkHome extends StatelessWidget {
           children: [
             RoadViewScreen(
               bottomControlsReserved: true,
+              modeController: _roadMode,
               lowHeightRail: lowHeightRail,
-              vehicleSupport: vehicleSupport,
-              controller: controller,
-              kovaParams: kovaParams,
-              vehicleModel: vehicleModel,
+              vehicleSupport: widget.vehicleSupport,
+              controller: widget.controller,
+              kovaParams: widget.kovaParams,
+              vehicleModel: widget.vehicleModel,
               viewpoint: value.viewpoint,
               theme: value.sceneTheme,
               layers: value.layers,
@@ -199,9 +228,9 @@ class KovaLinkHome extends StatelessWidget {
               showHud: value.showHud,
               nativeVehicleOverlay: value.nativeVehicleOverlay,
               renderQuality: value.renderQuality,
-              gpuSurfaceBuilder: gpuSurfaceBuilder,
-              gpuViewHost: gpuViewHost,
-              director: director,
+              gpuSurfaceBuilder: widget.gpuSurfaceBuilder,
+              gpuViewHost: widget.gpuViewHost,
+              director: widget.director,
             ),
             if (value.brightness < 1)
               IgnorePointer(

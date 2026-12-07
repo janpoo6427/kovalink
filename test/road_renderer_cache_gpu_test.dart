@@ -154,7 +154,8 @@ void main() {
       expect(viewer.loads, studioLoads);
       await update(fixture.scene(), studio: 0);
       expect(viewer.loads, studioLoads + 2);
-      // An empty clipped ribbon must disappear once and remain absent.
+      // Lead-clipped fill disappears, but the full model centerline remains.
+      // Equal inputs must still reuse that model-path asset.
       await update(fixture.scene(lead: .5));
       final emptyLoads = viewer.loads, emptyDestroys = viewer.destroys;
       await update(fixture.scene(lead: .5, time: 80000000));

@@ -1,4 +1,4 @@
-import 'package:kovalink/src/models/target_lane_floor.dart';
+import 'package:kovalink/src/models/road_lane_color.dart';
 import 'dart:math' as math;
 import 'dart:typed_data';
 
@@ -628,32 +628,6 @@ class _WorldBuilder {
   }
 
   void _lanes() {
-    for (final floor in TargetLaneFloor.forScene(scene)) {
-      final material = _mat(
-        'KL_TargetLaneFloor_${floor.side.name}',
-        GltfSceneBuilder.linear(floor.argb),
-        alpha: floor.opacity,
-        blend: true,
-        // Status tint must not imply different eligibility under streetlights.
-        unlit: true,
-      );
-      final buffer = PrimitiveBuffer();
-      final samples = <double>[
-        floor.start,
-        ...xs.where((x) => x > floor.start && x < floor.end),
-        floor.end,
-      ];
-      for (var i = 0; i < samples.length - 1; i++) {
-        final a = samples[i], b = samples[i + 1];
-        _quadUp(buffer, [
-          toFilament(a, floor.leftAt(a), 0.006),
-          toFilament(a, floor.rightAt(a), 0.006),
-          toFilament(b, floor.rightAt(b), 0.006),
-          toFilament(b, floor.leftAt(b), 0.006),
-        ]);
-      }
-      _emit('TargetLaneFloor_${floor.side.name}', buffer, material);
-    }
     final white = _mat(
       'KL_LaneWhite',
       GltfSceneBuilder.linear(0xFFEDEFF1),
@@ -671,17 +645,33 @@ class _WorldBuilder {
       GltfSceneBuilder.linear(0xFF3E7BE0),
       roughness: 0.55,
     );
+    final available = _mat(
+      'KL_LaneAvailable',
+      GltfSceneBuilder.linear(RoadLaneColor.availableArgb),
+      unlit: true,
+    );
+    final changing = _mat(
+      'KL_LaneChanging',
+      GltfSceneBuilder.linear(RoadLaneColor.changingArgb),
+      unlit: true,
+    );
     final bufs = {
       white: PrimitiveBuffer(),
       yellow: PrimitiveBuffer(),
       blue: PrimitiveBuffer(),
+      available: PrimitiveBuffer(),
+      changing: PrimitiveBuffer(),
     };
     // Lines easing in or out (display fade) go to blended copies of the
     // lane materials with the fade in the vertex alpha.
     final fadeMats = <int, int>{};
     final fadeBufs = <int, PrimitiveBuffer>{};
     int fadeMat(int base) => fadeMats.putIfAbsent(base, () {
-      final rgb = base == yellow
+      final rgb = base == available
+          ? GltfSceneBuilder.linear(RoadLaneColor.availableArgb)
+          : base == changing
+          ? GltfSceneBuilder.linear(RoadLaneColor.changingArgb)
+          : base == yellow
           ? GltfSceneBuilder.linear(0xFFE0A417)
           : base == blue
           ? GltfSceneBuilder.linear(0xFF3E7BE0)
@@ -689,6 +679,7 @@ class _WorldBuilder {
       return _mat(
         'KL_LaneFade$base',
         rgb,
+        unlit: base == available || base == changing,
         roughness: 0.55 - 0.35 * wet,
         blend: true,
       );
@@ -698,11 +689,16 @@ class _WorldBuilder {
       if (line.points.length < 2) continue;
       final fade = line.fade.clamp(0.0, 1.0);
       if (fade <= 0.01) continue;
-      final base = switch (line.color) {
-        LaneLineColor.yellow => yellow,
-        LaneLineColor.blue => blue,
-        _ => white,
-      };
+      final status = RoadLaneColor.overrideArgb(scene, line);
+      final base = status == RoadLaneColor.availableArgb
+          ? available
+          : status == RoadLaneColor.changingArgb
+          ? changing
+          : switch (line.color) {
+              LaneLineColor.yellow => yellow,
+              LaneLineColor.blue => blue,
+              _ => white,
+            };
       final fading = fade < 0.99;
       final mat = fading ? fadeMat(base) : base;
       final buf = fading
@@ -1248,7 +1244,29 @@ class _WorldBuilder {
 
   // ------------------------------------------------------------ path
 
+  /// Same observed model extent as CPU; the existing ribbon remains lead-clipped.
+  void _modelCenterline() {
+    final points = scene.plannedPath;
+    if (points.length < 2) return;
+    final mat = _mat(
+      'KL_ModelPrediction',
+      GltfSceneBuilder.linear(RoadWorldPainter.modelPathArgb),
+      unlit: true,
+    );
+    final buffer = PrimitiveBuffer();
+    _ribbonStrip(
+      buffer,
+      points.map((p) => p.forwardMeters).toList(),
+      (x) => RoadScene.interpolateLeft(points, x),
+      RoadWorldPainter.modelPathHalfWidth,
+      0.045,
+      null,
+    );
+    _emit('ModelPrediction', buffer, mat);
+  }
+
   void _pathRibbon() {
+    _modelCenterline();
     final pts = scene.plannedPath;
     if (pts.length < 2) return;
     final lead = scene.leadObject;

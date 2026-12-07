@@ -8,7 +8,7 @@ void main() {
   for (final width in [200.0, 300.0]) {
     for (final scale in [1.0, 2.0]) {
       testWidgets(
-        'readable status independent of unchanged blinkers $width $scale',
+        'lane status text removed while blinkers stay unchanged $width $scale',
         (t) async {
           final s = fixture.scene(
             cluster: {
@@ -33,8 +33,10 @@ void main() {
               ),
             ),
           );
-          expect(find.text('좌 변경 중 · 우 미충족 · 안전 보장 아님'), findsOneWidget);
-          expect(find.byTooltip(LaneChangeStatusLabel.help), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('lane-change-system-status')),
+            findsNothing,
+          );
           final left = t.widget<Icon>(
             find.byKey(const ValueKey('blinker-left')),
           );

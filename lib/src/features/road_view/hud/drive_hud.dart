@@ -224,7 +224,7 @@ class DriveHud extends StatelessWidget {
           ),
         if (showNumbers && layout.reflow)
           Positioned(
-            left: HudLayout.margin,
+            left: layout.lowHeightRail ? 180 : HudLayout.margin,
             top: layout.supportTop,
             width: layout.supportWidth,
             child: Builder(
@@ -396,9 +396,9 @@ class HudLayout {
       : size.width - 2 * margin - (short || !small ? 0 : 152);
   double get speedNumberBottom => speedTop + 64 * (reflow ? 1 : textScale);
   double get limitTop => lowHeightRail ? 86 : speedTop;
-  double get supportTop => lowHeightRail ? 178 : 112;
+  double get supportTop => lowHeightRail ? 86 : 112;
   double get supportWidth => lowHeightRail
-      ? 250
+      ? 180
       : short && reflow
       ? 240
       : size.width - 2 * margin;
@@ -558,10 +558,10 @@ class HudLayout {
   /// bottom buttons and [navOverlayZone], plus where in it the notice sits.
   NoticeArea get noticeArea {
     if (lowHeightRail) {
-      // Camera/calibration notices have their own central strip, between
-      // left signs/actions and right guidance, below the relocated mode key.
+      // Notices sit below the left signs, clear of the support bank and
+      // the measured footer (including a wrapped connection status).
       return (
-        area: Rect.fromLTRB(270, 84, size.width - 278, size.height - 8),
+        area: Rect.fromLTRB(16, 170, 174, math.max(171, size.height - 88)),
         alignment: Alignment.center,
       );
     }
@@ -1075,49 +1075,11 @@ class SignalPill extends StatelessWidget {
                 ],
               ),
             ),
-            if (scene.telemetryFresh && scene.clusterLaneChange != null)
-              LaneChangeStatusLabel(scene: scene),
           ],
         ),
       ),
     );
   }
-}
-
-/// Readable eligibility/progress is independent of floor color and blinkers.
-class LaneChangeStatusLabel extends StatelessWidget {
-  const LaneChangeStatusLabel({required this.scene, super.key});
-  final RoadScene scene;
-  static const help =
-      '시스템 차선 변경 상태 · 안전 보장 아님\n차선 바닥색 (화살표는 기존 방향지시등)\n'
-      '연녹색: 조건 충족 · 진녹색: 변경 중\n미충족·정보 없음: 바닥 강조 없음\n'
-      '미충족은 장애물 여부를 뜻하지 않으며 —는 정보 없음';
-  String label(LaneChangeSide side) => scene.targetLaneSide == side
-      ? '변경 중'
-      : switch (scene.laneChangeAvailable(side)) {
-          true => '가능',
-          false => '미충족',
-          null => '—',
-        };
-  @override
-  Widget build(BuildContext context) => Tooltip(
-    message: help,
-    child: FittedBox(
-      fit: BoxFit.scaleDown,
-      child: ColoredBox(
-        color: HudColors.glass,
-        child: Text(
-          '좌 ${label(LaneChangeSide.left)} · 우 ${label(LaneChangeSide.right)} · 안전 보장 아님',
-          key: const ValueKey('lane-change-system-status'),
-          style: const TextStyle(
-            fontSize: 10,
-            height: 1.2,
-            color: HudColors.ink,
-          ),
-        ),
-      ),
-    ),
-  );
 }
 
 class _BlinkerTile extends StatelessWidget {

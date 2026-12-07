@@ -203,25 +203,22 @@ void main() {
       },
     );
 
-    test(
-      'ribbon-only mode builds just the glowing path, tinted by lead tone',
-      () {
-        final scene = _demo(DemoRoute.highway, 70);
-        final look = SceneLook.resolve(SceneTheme.clear, RoadType.highway);
-        final calm = RoadWorldGlb.build(scene, look, ribbonOnly: true);
-        final close = RoadWorldGlb.build(
-          scene,
-          look,
-          ribbonOnly: true,
-          path: const PathStyle(leadTone: 1),
-        );
-        final names = [
-          for (final n in _json(calm.glb)['nodes'] as List) n['name'],
-        ];
-        expect(names, ['PathRibbon']);
-        expect(calm.glb, isNot(close.glb));
-      },
-    );
+    test('ribbon-only mode builds model centerline and lead-tinted ribbon', () {
+      final scene = _demo(DemoRoute.highway, 70);
+      final look = SceneLook.resolve(SceneTheme.clear, RoadType.highway);
+      final calm = RoadWorldGlb.build(scene, look, ribbonOnly: true);
+      final close = RoadWorldGlb.build(
+        scene,
+        look,
+        ribbonOnly: true,
+        path: const PathStyle(leadTone: 1),
+      );
+      final names = [
+        for (final n in _json(calm.glb)['nodes'] as List) n['name'],
+      ];
+      expect(names, ['ModelPrediction', 'PathRibbon']);
+      expect(calm.glb, isNot(close.glb));
+    });
 
     test('street lamps are reported for the renderer lights', () {
       final world = RoadWorldGlb.build(

@@ -51,6 +51,7 @@ class RoadViewScreen extends StatefulWidget {
     this.speedUnit = SpeedUnit.kph,
     this.showHud = true,
     this.bottomControlsReserved = false,
+    this.modeController,
     this.lowHeightRail = false,
     this.renderQuality = RenderQuality.auto,
     this.gpuSurfaceBuilder,
@@ -80,6 +81,10 @@ class RoadViewScreen extends StatefulWidget {
 
   /// True when the shell reserves its actions outside the scene.
   final bool bottomControlsReserved;
+
+  /// Optional shell-owned mode. Supplying it moves the control out of the scene;
+  /// standalone screens retain their own control and local mode.
+  final ValueNotifier<RoadViewMode>? modeController;
 
   /// Dedicated HUD/action banks in the short home shell.
   final bool lowHeightRail;
@@ -180,6 +185,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   @override
   void dispose() {
     widget.controller.removeListener(_syncPark);
+    widget.modeController?.removeListener(_syncMode);
     _freshnessTimer?.cancel();
     _showroom.dispose();
     _summaryScroll.dispose();
@@ -246,6 +252,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   @override
   void initState() {
     super.initState();
+    mode = widget.modeController?.value ?? RoadViewMode.scene;
+    widget.modeController?.addListener(_syncMode);
     _showroom = AnimationController(
       vsync: this,
       duration: const Duration(milliseconds: 1200),
@@ -269,6 +277,11 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   @override
   void didUpdateWidget(covariant RoadViewScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.modeController != widget.modeController) {
+      oldWidget.modeController?.removeListener(_syncMode);
+      widget.modeController?.addListener(_syncMode);
+      _syncMode();
+    }
     if (oldWidget.controller != widget.controller) {
       oldWidget.controller.removeListener(_syncPark);
       widget.controller.addListener(_syncPark);
@@ -286,6 +299,22 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       _gpuFailure = null;
       _gpuVerified = false;
     }
+  }
+
+  void _syncMode() {
+    final next = widget.modeController?.value;
+    if (next != null) _setMode(next);
+  }
+
+  void _setMode(RoadViewMode next) {
+    if (mode == next) return;
+    setState(() {
+      // The GPU view remounts on return; confirm it again.
+      _gpuVerified = false;
+      _viewportFit.reset();
+      mode = next;
+      _syncPark();
+    });
   }
 
   bool get _lightRoad => !_parkTarget;
@@ -627,7 +656,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       ),
                     ),
                   ),
-                if (!_parkTarget && _showroom.value == 0)
+                if (widget.modeController == null &&
+                    !_parkTarget &&
+                    _showroom.value == 0)
                   Positioned(
                     key: const ValueKey('road-view-mode-button'),
                     left: widget.lowHeightRail
@@ -643,17 +674,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                               dockLayout.navigationArea.top +
                               16
                         : 22 + MediaQuery.paddingOf(context).bottom,
-                    child: _ModeButton(
+                    child: RoadViewModeButton(
                       mode: mode,
-                      onPressed: () => setState(() {
-                        // The GPU view remounts on return; confirm it again.
-                        _gpuVerified = false;
-                        _viewportFit.reset();
-                        mode =
-                            RoadViewMode.values[(mode.index + 1) %
-                                RoadViewMode.values.length];
-                        _syncPark();
-                      }),
+                      onPressed: () => _setMode(
+                        RoadViewMode.values[(mode.index + 1) %
+                            RoadViewMode.values.length],
+                      ),
                     ),
                   ),
               ],
@@ -850,6 +876,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     if (!stream.hasVideo) {
       return _CameraPlaceholder(
         status: stream.status,
+        compactNotice: widget.lowHeightRail,
         errorMessage: stream.errorMessage,
         notice: notice,
       );
@@ -912,8 +939,12 @@ class _NativeVehicleModelState extends State<_NativeVehicleModel> {
   Widget build(BuildContext context) => _viewer;
 }
 
-class _ModeButton extends StatelessWidget {
-  const _ModeButton({required this.mode, required this.onPressed});
+class RoadViewModeButton extends StatelessWidget {
+  const RoadViewModeButton({
+    required this.mode,
+    required this.onPressed,
+    super.key,
+  });
   final RoadViewMode mode;
   final VoidCallback onPressed;
 
@@ -973,9 +1004,11 @@ class _CameraPlaceholder extends StatelessWidget {
   const _CameraPlaceholder({
     required this.status,
     required this.notice,
+    this.compactNotice = false,
     this.errorMessage,
   });
   final RoadStreamStatus status;
+  final bool compactNotice;
   final NoticeArea notice;
   final String? errorMessage;
 
@@ -995,12 +1028,35 @@ class _CameraPlaceholder extends StatelessWidget {
           _NoticeSlot(
             notice: notice,
             maxWidth: 380,
-            child: _CameraNotice(
-              title: status == RoadStreamStatus.connecting
-                  ? '카메라 연결 중'
-                  : '카메라가 연결되지 않았어요',
-              detail: errorMessage ?? '연결 화면에서 카메라를 켜 주세요.',
-            ),
+            child: compactNotice
+                ? Tooltip(
+                    message: errorMessage ?? '연결 화면에서 카메라를 켜 주세요.',
+                    child: Semantics(
+                      label: status == RoadStreamStatus.connecting
+                          ? '카메라 연결 중'
+                          : '카메라가 연결되지 않았어요. 연결 화면에서 카메라를 켜 주세요.',
+                      child: LiquidGlass(
+                        key: const ValueKey('camera-notice'),
+                        padding: const EdgeInsets.all(8),
+                        child: Text(
+                          status == RoadStreamStatus.connecting
+                              ? '카메라 연결 중'
+                              : '카메라 미연결',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ),
+                    ),
+                  )
+                : _CameraNotice(
+                    title: status == RoadStreamStatus.connecting
+                        ? '카메라 연결 중'
+                        : '카메라가 연결되지 않았어요',
+                    detail: errorMessage ?? '연결 화면에서 카메라를 켜 주세요.',
+                  ),
           ),
         ],
       ),

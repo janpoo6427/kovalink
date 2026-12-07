@@ -69,7 +69,7 @@ void main() {
                           ],
                         ),
                       ),
-                    const Text(LaneChangeStatusLabel.help),
+                    const Text('차선 상태는 로드뷰 차선 색으로 표시 · 방향지시등은 기존 동작 유지'),
                   ],
                 ),
               ),

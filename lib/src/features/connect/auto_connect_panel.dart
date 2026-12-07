@@ -149,21 +149,24 @@ class AutoConnectPanel extends StatelessWidget {
                   children: [
                     Icon(Icons.radar, color: color),
                     const SizedBox(width: 10),
-                    const Text(
-                      '자동 연결',
-                      style: TextStyle(fontWeight: FontWeight.w700),
-                    ),
-                    const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        c.statusLabel,
-                        key: const ValueKey('auto-connect-status'),
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: color,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            '자동 연결',
+                            style: TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            c.statusLabel,
+                            key: const ValueKey('auto-connect-status'),
+                            style: TextStyle(
+                              color: color,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                     if (settings != null)
