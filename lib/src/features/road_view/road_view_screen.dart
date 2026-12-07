@@ -485,15 +485,15 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 final corridor = math.max(96.0, right - left);
                 final availableHeight = math.max(
                   32.0,
-                  dockLayout.navigationArea.top -
-                      24 -
-                      dockLayout.cockpitArea.bottom -
-                      16,
+                  constraints.maxHeight -
+                      dockLayout.bottomInset -
+                      (widget.bottomControlsReserved
+                          ? 16
+                          : HudLayout.buttonsClear) -
+                      dockLayout.navigationArea.bottom -
+                      24,
                 );
-                final visibleDepth = math.max(
-                  1.0,
-                  ego.bottom - camera.horizonY,
-                );
+                final visibleDepth = math.max(1.0, ego.height);
                 var occupiedHalfWidth = (ego.width / 2);
                 if (widget.layers.objects) {
                   for (final bounds in RenderedVehicleBounds.offsets(
@@ -531,24 +531,42 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     : (left + right) / 2;
                 final fittedBottom =
                     camera.center.dy + (ego.bottom - camera.center.dy) * fit;
-                final shift = portrait
-                    ? fittedBottom - dockLayout.navigationArea.top + 24
-                    : fittedBottom - constraints.maxHeight + 24;
-                roadFrame = DirectorFrame(
-                  camera: portrait && availableHeight < 200
-                      ? _compactRoadCamera(
-                          constraints.biggest,
-                          dockLayout,
-                          availableHeight,
+                // Move down by half the card rise, then clamp only for the
+                // actual lane stack and footer. Scaling remains uniform.
+                final oldBottom = portrait
+                    ? dockLayout.previousNavigationTop - 24
+                    : constraints.maxHeight - 24;
+                final requestedBottom =
+                    oldBottom + dockLayout.navigationRise / 2;
+                final floor =
+                    constraints.maxHeight -
+                    dockLayout.bottomInset -
+                    (widget.lowHeightRail
+                        ? 64 + 32 * (dockLayout.textScale - 1).clamp(0, 1)
+                        : portrait && !widget.bottomControlsReserved
+                        ? HudLayout.buttonsClear
+                        : 16);
+                final desiredBottom = math.min(
+                  floor,
+                  portrait
+                      ? math.max(
+                          requestedBottom,
+                          dockLayout.navigationArea.bottom +
+                              16 +
+                              ego.height * fit,
                         )
-                      : PerspectiveCamera(
-                          eye: camera.eye,
-                          pitchRadians: camera.pitchRadians,
-                          yawRadians: camera.yawRadians,
-                          focalPixels: camera.focalPixels * fit,
-                          center: Offset(centerX, camera.center.dy - shift),
-                          viewportSize: constraints.biggest,
-                        ),
+                      : requestedBottom,
+                );
+                final shift = fittedBottom - desiredBottom;
+                roadFrame = DirectorFrame(
+                  camera: PerspectiveCamera(
+                    eye: camera.eye,
+                    pitchRadians: camera.pitchRadians,
+                    yawRadians: camera.yawRadians,
+                    focalPixels: camera.focalPixels * fit,
+                    center: Offset(centerX, camera.center.dy - shift),
+                    viewportSize: constraints.biggest,
+                  ),
                   rollRadians: roadFrame.rollRadians,
                   path: roadFrame.path,
                   blindSpots: roadFrame.blindSpots,
@@ -669,10 +687,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     top: widget.lowHeightRail ? 100 : null,
                     bottom: widget.lowHeightRail
                         ? null
-                        : portrait && dockSize.height > 0
-                        ? constraints.maxHeight -
-                              dockLayout.navigationArea.top +
-                              16
                         : 22 + MediaQuery.paddingOf(context).bottom,
                     child: RoadViewModeButton(
                       mode: mode,
@@ -687,22 +701,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
           },
         );
       },
-    );
-  }
-
-  // A lower chase eye keeps near/far cars legible within the short band.
-  // These are display camera parameters; world coordinates remain untouched.
-  PerspectiveCamera _compactRoadCamera(
-    Size size,
-    HudLayout layout,
-    double height,
-  ) {
-    return PerspectiveCamera(
-      eye: const V3(-14, 0, 4),
-      pitchRadians: .05,
-      focalPixels: math.min(size.width * .625, height * 2.2),
-      center: Offset(size.width / 2, layout.cockpitArea.bottom + 30),
-      viewportSize: size,
     );
   }
 

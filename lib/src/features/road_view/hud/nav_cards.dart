@@ -120,6 +120,7 @@ class _NavCardsState extends State<NavCards> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
             if (widget.showLanes && scene.laneGuidance.isNotEmpty)
               Container(
                 key: const ValueKey('vehicle-lane-guidance'),
@@ -130,24 +131,11 @@ class _NavCardsState extends State<NavCards> {
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(color: HudColors.faint),
                 ),
-                child: Row(
-                  children: [
-                    const Text(
-                      '차로 안내',
-                      textScaler: TextScaler.noScaling,
-                      style: TextStyle(fontSize: 12, color: HudColors.unit),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: LaneGuidanceStrip(
-                        lanes: scene.laneGuidance,
-                        dense: true,
-                      ),
-                    ),
-                  ],
+                child: LaneGuidanceStrip(
+                  lanes: scene.laneGuidance,
+                  dense: true,
                 ),
               ),
-            TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
           ],
         ),
       ),

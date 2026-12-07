@@ -32,7 +32,7 @@ class _Routes extends NavigatorObserver {
 
 void main() {
   test(
-    "external actions reclaim navigation only when clear of scene toggle",
+    "top navigation is independent of footer while clearing scene toggle",
     () {
       for (final size in [const Size(320, 540), const Size(915, 308)]) {
         final old = HudLayout(
@@ -40,29 +40,22 @@ void main() {
           compact: size.width < 680,
           showNumbers: true,
           textScale: 2,
+          navigationSize: const Size(284, 160),
         );
         final external = HudLayout(
           size,
           compact: size.width < 680,
           showNumbers: true,
           textScale: 2,
+          navigationSize: const Size(284, 160),
           bottomControlsReserved: true,
         );
-        if (size.width > size.height) {
-          // A dedicated right rail already clears left actions even without
-          // an external footer; both configurations may reclaim the same floor.
-          expect(
-            external.navigationArea.bottom,
-            greaterThanOrEqualTo(old.navigationArea.bottom),
-          );
-        } else {
-          // The shell reserves the mode key with its other footer actions.
-          expect(external.navigationArea.bottom, size.height - 12);
-          expect(
-            external.navigationArea.bottom,
-            greaterThan(old.navigationArea.bottom),
-          );
-        }
+        // Navigation is now anchored to the indicators, not the footer.
+        expect(external.navigationArea, old.navigationArea);
+        expect(
+          external.navigationArea.top,
+          greaterThanOrEqualTo(external.signalRow.bottom + HudLayout.gap),
+        );
         expect(
           external.noticeArea.area.bottom,
           lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
@@ -74,9 +67,7 @@ void main() {
           48,
         );
         expect(external.noticeArea.area.overlaps(toggle), isFalse);
-        final activeToggle = size.width > size.height
-            ? toggle
-            : Rect.fromLTWH(16, external.navigationArea.top - 16 - 48, 48, 48);
+        final activeToggle = toggle;
         expect(external.navigationArea.overlaps(activeToggle), isFalse);
       }
     },

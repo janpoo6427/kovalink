@@ -172,7 +172,7 @@ void main() {
       find.byKey(const ValueKey('vehicle-lane-guidance')),
     );
     expect(route.width, 250);
-    expect(lanes.bottom, route.top);
+    expect(lanes.top, route.bottom);
     expect(lanes.top, greaterThanOrEqualTo(0));
     expect(route.bottom, lessThanOrEqualTo(288));
     expect(find.text('목적지까지 12.3 km · 14분'), findsOneWidget);
@@ -223,7 +223,8 @@ void main() {
     expect(lanes, findsOneWidget);
     expect(find.byKey(const ValueKey('guidance-lane-0')), findsOneWidget);
     final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
-    expect(t.getRect(lanes).bottom, route.top);
+    expect(t.getRect(lanes).top, route.bottom);
+    expect(find.text("차로 안내"), findsNothing);
     expect(t.getSize(lanes).height, 40);
     expect(find.text('TMAP 연결 · 0.3초 전 받음'), findsOneWidget);
     expect(t.takeException(), isNull);

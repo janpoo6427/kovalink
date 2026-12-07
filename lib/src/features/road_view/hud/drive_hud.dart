@@ -185,7 +185,7 @@ class DriveHud extends StatelessWidget {
         if (!showNumbers && scene.telemetryFresh && !scene.objectsReported)
           Positioned(
             left: HudLayout.margin,
-            top: math.max(layout.signalRow.bottom + 12, showNumbers ? 128 : 72),
+            top: layout.navigationArea.bottom + HudLayout.gap,
             child: const Text(
               '주변 차량 정보 확인 중',
               key: ValueKey('objects-unavailable'),
@@ -247,7 +247,7 @@ class DriveHud extends StatelessWidget {
             !scene.objectsReported)
           Positioned(
             left: HudLayout.margin,
-            top: layout.signalRow.bottom + HudLayout.gap,
+            top: layout.navigationArea.bottom + HudLayout.gap,
             width: layout.size.width - 2 * HudLayout.margin,
             child: const Text(
               "주변 차량 정보 확인 중",
@@ -279,8 +279,7 @@ class DriveHud extends StatelessWidget {
               ],
             ),
           ),
-        // Full measured route details dock at bottom / in the right rail,
-        // never across the upper-middle lead-vehicle region.
+        // The route follows the indicators; reported lanes follow the route.
         Positioned.fromRect(
           rect: layout.navigationArea,
           child: Align(
@@ -514,12 +513,32 @@ class HudLayout {
     );
   }
 
-  /// Portrait docks above controls; landscape gets a right-side route rail.
+  /// Route and lane guidance share a top stack below the signal row.
+  /// On wide screens the right rail also clears the speed-sign captions.
   Rect get navigationArea {
     final width =
         navigationSize?.width ??
         navigationMaxWidth(size, lowHeightRail: lowHeightRail);
     final height = navigationSize?.height ?? 136 * textScale;
+    final left = size.width - margin - width;
+    final clearsSigns =
+        showNumbers &&
+        !lowHeightRail &&
+        size.width > size.height &&
+        left < size.width - margin;
+    final top = math.max(
+      signalRow.bottom + gap,
+      clearsSigns
+          ? limitTop + 64 + 8 + 18 * math.min(textScale, 1.3) + gap
+          : 0.0,
+    );
+    return Rect.fromLTWH(left, top, width, height);
+  }
+
+  /// Previous bottom anchor, retained only to measure the requested half-rise
+  /// camera translation. It does not position any visible widget.
+  double get previousNavigationTop {
+    final width = navigationArea.width;
     final left = size.width - margin - width;
     final modeLeft = bottomControlsReserved && short
         ? size.width * .34
@@ -527,10 +546,7 @@ class HudLayout {
     final crossesMode = left < modeLeft + 48 && size.width - margin > modeLeft;
     final externalPortrait =
         bottomControlsReserved && size.width <= size.height;
-    // The shell moves the portrait mode key above this dock. Keeping its old
-    // bottom reservation would needlessly raise both navigation and road camera.
-    final floor =
-        size.height -
+    return size.height -
         bottomInset -
         (externalPortrait
             ? 0
@@ -539,9 +555,12 @@ class HudLayout {
             : size.width <= size.height
             ? bottomClearance
             : 0) -
-        (externalPortrait ? 12 : gap);
-    return Rect.fromLTWH(left, floor - height, width, height);
+        (externalPortrait ? 12 : gap) -
+        navigationArea.height;
   }
+
+  double get navigationRise =>
+      math.max(0, previousNavigationTop - navigationArea.top);
 
   /// Right middle of the screen: navigation apps (T map and the like)
   /// float their own turn overlay there, over other apps. KovaLink does
@@ -570,9 +589,7 @@ class HudLayout {
     // clear that toggle; navigation on the right can use the reclaimed space.
     final bottom = math.min(
       size.height - bottomInset - buttonsClear,
-      navigationSize != null && navigationSize!.height > 0
-          ? navigationArea.top - gap
-          : size.height,
+      size.height,
     );
     final zone = navOverlayZone;
     final belowTop =
@@ -585,7 +602,14 @@ class HudLayout {
       // The narrow cockpit has its own left signal row. Notices use the
       // adjacent center strip, not the few pixels left below that row.
       return (
-        area: _rect(260, 84, zone.left - gap, bottom),
+        area: _rect(
+          260,
+          84,
+          navigationSize != null && navigationSize!.height > 0
+              ? math.min(zone.left - gap, navigationArea.left - gap)
+              : zone.left - gap,
+          bottom,
+        ),
         alignment: Alignment.center,
       );
     }
@@ -597,14 +621,16 @@ class HudLayout {
               ? math.max(margin, size.width * .36)
               : margin,
           belowTop,
-          zone.left - gap,
+          navigationSize != null && navigationSize!.height > 0
+              ? math.min(zone.left - gap, navigationArea.left - gap)
+              : zone.left - gap,
           bottom,
         ),
         alignment: Alignment.center,
       );
     }
     // Under the overlay zone, above the bottom buttons.
-    final under = math.max(zone.bottom, signalRow.bottom) + gap;
+    final under = math.max(zone.bottom, navigationArea.bottom) + gap;
     if (bottom - under >= minNoticeHeight) {
       return (
         area: _rect(margin, under, size.width - margin, bottom),
@@ -613,7 +639,14 @@ class HudLayout {
     }
     // Low screens: left of the overlay zone, under the signal row.
     return (
-      area: _rect(margin, belowTop, zone.left - gap, bottom),
+      area: _rect(
+        margin,
+        belowTop,
+        navigationSize != null && navigationSize!.height > 0
+            ? math.min(zone.left - gap, navigationArea.left - gap)
+            : zone.left - gap,
+        bottom,
+      ),
       alignment: Alignment.center,
     );
   }
@@ -1040,7 +1073,7 @@ class SignalPill extends StatelessWidget {
               child: Row(
                 children: [
                   _BlinkerTile(
-                    child: Icon(
+                    child: BlinkerArrow(
                       Icons.arrow_back_rounded,
                       key: const ValueKey('blinker-left'),
                       color: arrow(scene.leftBlinker),
@@ -1065,7 +1098,7 @@ class SignalPill extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   _BlinkerTile(
-                    child: Icon(
+                    child: BlinkerArrow(
                       Icons.arrow_forward_rounded,
                       key: const ValueKey('blinker-right'),
                       color: arrow(scene.rightBlinker),
@@ -1080,6 +1113,57 @@ class SignalPill extends StatelessWidget {
       ),
     );
   }
+}
+
+/// 24px Material-style arrow, with a 4px shaft instead of the original 2px.
+/// Only the glyph changes: the 24px slot and 44px backing stay fixed.
+class BlinkerArrow extends Icon {
+  const BlinkerArrow(super.icon, {super.key, super.color, super.size});
+
+  @override
+  Widget build(BuildContext context) => CustomPaint(
+    size: const Size.square(24),
+    painter: BlinkerArrowPainter(
+      right: icon == Icons.arrow_forward_rounded,
+      color: color!,
+    ),
+  );
+}
+
+class BlinkerArrowPainter extends CustomPainter {
+  const BlinkerArrowPainter({required this.right, required this.color});
+  final bool right;
+  final Color color;
+  static const strokeWidth = 4.0;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    if (right) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    canvas.drawPath(
+      Path()
+        ..moveTo(11, 5)
+        ..lineTo(4, 12)
+        ..lineTo(11, 19)
+        ..moveTo(4, 12)
+        ..lineTo(20, 12),
+      paint,
+    );
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(BlinkerArrowPainter oldDelegate) =>
+      right != oldDelegate.right || color != oldDelegate.color;
 }
 
 class _BlinkerTile extends StatelessWidget {

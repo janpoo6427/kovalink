@@ -31,7 +31,7 @@ void main() {
     for (final scale in [1.0, 1.5, 2.0]) {
       for (final numbers in [true, false]) {
         testWidgets(
-          'navigation bottom dock or right rail $size scale $scale HUD $numbers',
+          'navigation below indicators $size scale $scale HUD $numbers',
           (t) async {
             await loadReviewFonts();
             t.view.physicalSize = size;
@@ -70,7 +70,13 @@ void main() {
             expect(rect.top, greaterThanOrEqualTo(0));
             expect(rect.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
             if (size.width <= size.height) {
-              expect(rect.top, greaterThan(size.height * .5));
+              expect(
+                rect.top,
+                closeTo(
+                  t.getRect(find.byType(SignalPill)).bottom + HudLayout.gap,
+                  .01,
+                ),
+              );
               expect(
                 rect.width,
                 closeTo(size.width - 2 * HudLayout.margin, .01),
