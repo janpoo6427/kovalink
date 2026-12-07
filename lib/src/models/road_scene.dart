@@ -394,6 +394,10 @@ class TrackedObject {
   final bool approximate;
   final bool blindSpot;
 
+  /// A BSM occupancy has no measured position: paint a side region, not a car.
+  /// Rear-cell distance observations and measured radar remain vehicle meshes.
+  bool get displayAsSideZone => approximate && blindSpot && !isLead;
+
   /// Local presentation metadata, never parsed from telemetry.
   final int? displayHoldUntilNanos;
   final bool displayEstimated;

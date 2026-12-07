@@ -39,6 +39,7 @@ abstract final class SceneObjectFilter {
     SceneViewpoint viewpoint,
     SceneCamera camera,
   ) {
+    if (object.displayAsSideZone) return false;
     if (viewpoint == SceneViewpoint.topDown) return true;
     if (object.distanceMeters >= behindLimitMeters) return true;
     if (inEgoLane(object)) return false;

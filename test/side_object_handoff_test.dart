@@ -4,6 +4,8 @@ import 'package:kovalink/src/models/object_continuity.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_markers.dart';
 import 'package:kovalink/src/gpu_scene/gpu_road_renderer.dart';
 import 'object_orientation_test.dart' show frame;
 import 'telemetry_freshness_test.dart' as live;
@@ -51,6 +53,7 @@ void main() {
         final c = ObjectContinuity();
         var ms = 1000;
         double? last;
+        var lastWasZone = false;
         Object? body;
         for (final input in <List<TrackedObject>>[
           [sideCar(0, -12, left: left)],
@@ -68,19 +71,21 @@ void main() {
           expect(s.leadObject, raw.leadObject);
           expect(s.renderedObjects.length, 1);
           final shown = s.renderedObjects.single;
-          if (last != null) {
+          // A zone has no physical position: compare only consecutive cars.
+          if (last != null && !lastWasZone && !shown.displayAsSideZone) {
             expect(
               (shown.distanceMeters - last).abs(),
               lessThanOrEqualTo(1.000001),
             );
           }
           last = shown.distanceMeters;
+          lastWasZone = shown.displayAsSideZone;
           final currentBody = GpuVehicleLibrary.bodyFor(shown);
           body ??= currentBody;
           expect(currentBody, body);
           if (input.isEmpty) expect(shown.displayEstimated, true);
           if (input.isNotEmpty) expect(shown.id, input.single.id);
-          // CPU actually paints the moving object on both sides, not just a list.
+          // CPU paints measured cars; unknown BSM is a visible side region.
           var drawn = 0;
           final rec = PictureRecorder();
           RoadWorldPainter(
@@ -92,7 +97,20 @@ void main() {
             },
           ).paint(Canvas(rec), const Size(412, 915));
           rec.endRecording().dispose();
-          expect(drawn, 1);
+          expect(drawn, shown.displayAsSideZone ? 0 : 1);
+          if (shown.displayAsSideZone) {
+            final director = SceneDirector().update(
+              s,
+              const Size(412, 915),
+              viewpoint: SceneViewpoint.topDown,
+            );
+            final zones = SceneMarkers.displayBlindSpots(
+              s,
+              director.blindSpots,
+            );
+            expect(zones.where((m) => m.left == left), hasLength(1));
+            expect(zones.single.object, isNull);
+          }
           ms += 50;
         }
       },

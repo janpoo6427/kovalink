@@ -148,7 +148,17 @@ class SideObjectHandoff {
           linked = old.linked || handoff;
           appearance = old.appearance;
           sedan = old.sedan;
-          if (linked) {
+          if (linked && source == 2 && !same) {
+            // Start radar at its measured position, never at a BSM coordinate.
+            // Later linked observations use the measured-delta convergence
+            // below, avoiding sustained EMA lag on a moving vehicle.
+            display = display.atDisplayPosition(
+              display.distanceMeters,
+              display.leftMeters,
+              appearanceId: appearance,
+              sedan: sedan,
+            );
+          } else if (linked) {
             // Follow measured displacement, then consume the remaining source
             // offset at 12m/s. Unlike a fixed world-speed cap this converges
             // even when the observed vehicle itself moves at 20m/s.

@@ -147,6 +147,31 @@ class SceneMarkers {
     text.paint(canvas, rect.center - Offset(text.width / 2, text.height / 2));
   }
 
+  /// Shared CPU/GPU presentation selection; never modifies warning state.
+  static List<BlindSpotMark> displayBlindSpots(
+    RoadScene scene,
+    List<BlindSpotMark> warnings,
+  ) {
+    final marks = <BlindSpotMark>[
+      for (final mark in warnings)
+        if (mark.object?.displayAsSideZone != true) mark,
+    ];
+    for (final left in const [true, false]) {
+      final hasZone = scene.renderedObjects.any(
+        (o) =>
+            o.displayAsSideZone &&
+            (left ? o.leftMeters > 0 : o.leftMeters < 0) &&
+            (o.displayHoldUntilNanos == null ||
+                scene.monotonicTimeNanos <= o.displayHoldUntilNanos!),
+      );
+      // A measured-object warning already supplies this side's region.
+      if (hasZone && !marks.any((mark) => mark.left == left)) {
+        marks.add(BlindSpotMark(left: left, strength: 1));
+      }
+    }
+    return marks;
+  }
+
   /// Amber glow on the road beside the ego plus a ring under the car in
   /// the blind spot, fading with [BlindSpotMark.strength].
   static void paintBlindSpots(
@@ -158,7 +183,7 @@ class SceneMarkers {
     required double egoWidth,
     double timeSeconds = 0,
   }) {
-    for (final mark in marks) {
+    for (final mark in displayBlindSpots(scene, marks)) {
       final side = mark.left ? 1.0 : -1.0;
       final pulse = 0.75 + 0.25 * math.sin(timeSeconds * 2 * math.pi * 1.6);
       final a = (mark.strength * pulse).clamp(0.0, 1.0);

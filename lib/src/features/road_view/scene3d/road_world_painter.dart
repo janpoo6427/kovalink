@@ -82,6 +82,7 @@ class RoadWorldPainter extends CustomPainter {
     final objects = scene.renderedObjects
         .where(
           (o) =>
+              !o.displayAsSideZone &&
               o.distanceMeters.isFinite &&
               o.leftMeters.isFinite &&
               o.distanceMeters > -40 &&
@@ -367,6 +368,7 @@ class RoadWorldPainter extends CustomPainter {
 
     const red = Color(0xFFFF3040);
     for (final o in scene.renderedObjects) {
+      if (o.displayAsSideZone) continue;
       if (o.kind != TrackedObjectKind.vehicle &&
           o.kind != TrackedObjectKind.truck) {
         continue;
