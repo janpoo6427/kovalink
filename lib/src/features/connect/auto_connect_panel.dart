@@ -132,7 +132,11 @@ class AutoConnectPanel extends StatelessWidget {
         final color = autoConnectColor(c.phase);
         const muted = Color(0xFF8E9DA9);
         final problem = c.problem ?? link?.problem;
-        final devices = {...c.found, ?c.device};
+        final seen = <Object>{};
+        final devices = [
+          for (final d in [?c.device, ...c.found])
+            if (seen.add(d.secure && d.pin != null ? d.pin! : d)) d,
+        ];
         final nothingFound =
             devices.isEmpty &&
             (c.phase == AutoConnectPhase.waiting ||
@@ -250,16 +254,16 @@ class AutoConnectPanel extends StatelessWidget {
                     _DeviceRow(
                       device: d,
                       connected: d == c.device,
-                      registered:
-                          !d.secure ||
-                          (link?.registered?.isPresentedBy(d) ?? false),
+                      registered: !d.secure || link?.registrationFor(d) != null,
                       onChoose:
-                          c.phase == AutoConnectPhase.choosing && c.canAttach(d)
+                          c.phase == AutoConnectPhase.choosing &&
+                              !c.attaching &&
+                              c.canSelect(d)
                           ? () => c.choose(d)
                           : null,
                       onRetry:
                           c.phase == AutoConnectPhase.needsAttention &&
-                              c.canAttach(d) &&
+                              c.canSelect(d) &&
                               problem != KovaLinkProblem.tokenRejected
                           ? () => c.connectTo(d, how: '다시 연결')
                           : null,
@@ -267,7 +271,7 @@ class AutoConnectPanel extends StatelessWidget {
                           onRegister != null &&
                               !d.localNetwork &&
                               d != c.device &&
-                              (!c.canAttach(d) ||
+                              (!c.canSelect(d) ||
                                   problem == KovaLinkProblem.tokenRejected ||
                                   problem == KovaLinkProblem.needsToken)
                           ? () => onRegister(d)
@@ -297,6 +301,17 @@ class AutoConnectPanel extends StatelessWidget {
                         ),
                       ),
                     OutlinedButton.icon(
+                      key: const ValueKey('comma-picker-browse'),
+                      onPressed:
+                          !c.attaching &&
+                              c.foreground &&
+                              c.phase != AutoConnectPhase.searching
+                          ? c.browse
+                          : null,
+                      icon: const Icon(Icons.search),
+                      label: const Text('다른 콤마 찾기'),
+                    ),
+                    OutlinedButton.icon(
                       key: const ValueKey('auto-connect-retry'),
                       onPressed:
                           c.enabled &&
@@ -317,6 +332,23 @@ class AutoConnectPanel extends StatelessWidget {
                   ],
                 ),
                 const SizedBox(height: 14),
+                if (settings != null &&
+                    settings.value.registeredCommas.isNotEmpty) ...[
+                  _Label('저장한 콤마'),
+                  for (final saved in settings.value.registeredCommas)
+                    ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(saved.endpoints.displayName),
+                      subtitle: Text('지문 ${saved.pin.short}'),
+                      trailing: Text(saved.pin == c.device?.pin ? '연결됨' : '선택'),
+                      onTap:
+                          c.attaching ||
+                              !c.foreground ||
+                              saved.pin == c.device?.pin
+                          ? null
+                          : () => c.chooseSaved(saved),
+                    ),
+                ],
                 _Label('활동 로그'),
                 _ActivityLog(entries: c.log),
               ],
@@ -339,7 +371,7 @@ class AutoConnectPanel extends StatelessWidget {
       AutoConnectPhase.waiting =>
         '${c.attempt}번 찾았지만 없었어요. ${c.nextRetry?.inSeconds ?? 0}초 뒤 다시 찾아요.',
       AutoConnectPhase.choosing =>
-        c.found.any(c.canAttach)
+        c.found.any(c.canSelect)
             ? '콤마가 ${c.found.length}대 있어요. 연결할 기기를 골라 주세요.'
             : '콤마를 찾았어요. 눌러서 등록하면 연결할 수 있어요.',
       AutoConnectPhase.needsAttention => '콤마가 답했지만 연결을 이어 가지 못했어요.',

@@ -71,7 +71,7 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
     switch (result.outcome) {
       case ProbeOutcome.kova:
         final device = result.device!;
-        if (auto.canAttach(device)) {
+        if (auto.canSelect(device)) {
           Navigator.of(context).pop(IpConnectOutcome.connected(device));
           return;
         }

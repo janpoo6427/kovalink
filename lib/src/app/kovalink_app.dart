@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
@@ -154,11 +155,17 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
                 // the tailnet (Wi-Fi first, so at home it stays on Wi-Fi).
                 knownEndpoints: () => [
                   ?settings.value.registeredComma?.vpnEndpoint,
+                  for (final c in settings.value.registeredCommas) ...[
+                    c.endpoints.origin,
+                    ?c.vpnEndpoint,
+                  ],
                 ],
                 canAttach: link.canAttach,
+                canSelect: link.canSelect,
+                cancelPending: target.cancelPending,
                 adverts: BonsoirCommaAdvertSource(),
               ));
-    target.onProblem = (device, problem) => autoConnect?.hold(device, problem);
+    link.addListener(_handleClearedSession);
     if (autoConnect case final auto?) {
       _telemetryWatch = TelemetryWatch(
         controller: controller,
@@ -226,6 +233,20 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     }
   }
 
+  void _handleClearedSession() {
+    final auto = autoConnect;
+    if (link.session != null ||
+        auto == null ||
+        auto.device?.secure != true ||
+        auto.attaching) {
+      return;
+    }
+    auto.sessionCleared();
+    kovaParams.disconnect();
+    if (controller.mode == GatewayMode.live) controller.disconnect();
+    unawaited(controller.roadStream.disconnect());
+  }
+
   /// Keeps the demo, model and theme in sync with saved settings. A live
   /// or connecting gateway session is never interrupted by the demo switch.
   void _applySettings() {
@@ -271,6 +292,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
   void dispose() {
     _screenAwake.setForeground(false);
     WidgetsBinding.instance.removeObserver(this);
+    link.removeListener(_handleClearedSession);
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);

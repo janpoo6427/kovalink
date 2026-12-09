@@ -303,7 +303,9 @@ class RegisteredCommaCard extends StatelessWidget {
                           ],
                         ),
                       );
-                      if (ok == true) await link.forget();
+                      if (ok == true && link.registered?.pin == comma.pin) {
+                        await link.forget();
+                      }
                     },
                     child: const Text('등록 지우기'),
                   ),

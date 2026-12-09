@@ -36,6 +36,12 @@ class AppAutoConnectTarget implements AutoConnectTarget {
   void Function(KovaDevice device, KovaLinkProblem problem)? onProblem;
 
   GatewaySession? _settingsSession;
+  int _revision = 0;
+  Future<void>? _keeping;
+  void cancelPending() {
+    _revision++;
+    link?.cancelPending();
+  }
 
   @override
   bool get isTelemetryLive => controller.mode == GatewayMode.live;
@@ -44,16 +50,35 @@ class AppAutoConnectTarget implements AutoConnectTarget {
 
   @override
   Future<void> attach(KovaDevice device, {bool openTelemetry = true}) async {
+    final revision = ++_revision;
+    // An already-started heartbeat might still be opening the old socket.
+    // Drain it before changing identities so it cannot publish late.
+    if (_keeping case final pending?) await pending;
+    if (revision != _revision) throw KovaLinkProblem.noAnswer;
     if (link case final link?) {
       final problem = await link.open(device);
+      if (revision != _revision) throw KovaLinkProblem.noAnswer;
       if (problem != null) {
         onProblem?.call(device, problem);
-        return;
+        throw problem;
       }
     } else if (device.secure) {
       // No way to hold a token here: never open a comma on Wi-Fi.
       onProblem?.call(device, KovaLinkProblem.needsRegistration);
-      return;
+      throw KovaLinkProblem.needsRegistration;
+    }
+    // Close old live data even when the second comma occupies the same IP
+    // or does not offer telemetry. Never display A's feed under B's name.
+    final previous = _settingsSession;
+    if (previous != null && !identical(previous, _session)) {
+      if (controller.mode == GatewayMode.live) controller.disconnect();
+      try {
+        await controller.roadStream.disconnect();
+      } on Object {
+        // The signaling session is already closed; a native stream teardown
+        // error must not report that the previous comma is still selected.
+      }
+      if (revision != _revision) throw KovaLinkProblem.noAnswer;
     }
     settings.rememberDevice(device.host, device.port, secure: device.secure);
     _openSettings(
@@ -62,16 +87,36 @@ class AppAutoConnectTarget implements AutoConnectTarget {
           kovaParams.endpoint != device.settingsEndpoint ||
           !identical(_settingsSession, _session),
     );
-    if (openTelemetry) {
-      await controller.connectInBackground(
-        _endpoints(device).telemetry,
-        session: _session,
-      );
-    }
+    // Authenticated health is the attachment barrier. Telemetry is optional:
+    // drain an outstanding attempt before another attach, not before showing
+    // this verified device (some gateways do not offer a telemetry socket).
+    if (openTelemetry) unawaited(keepAlive(device));
   }
 
   @override
   Future<void> keepAlive(KovaDevice device, {bool openTelemetry = true}) async {
+    if (_keeping case final running?) return running;
+    final pending = _keepAlive(device, openTelemetry);
+    _keeping = pending;
+    try {
+      await pending;
+    } finally {
+      if (identical(_keeping, pending)) _keeping = null;
+    }
+  }
+
+  Future<void> _keepAlive(KovaDevice device, bool openTelemetry) async {
+    // After forget or a registration change a previously probed IP is not a
+    // session. Never create a settings or telemetry client against that IP.
+    final session = _session;
+    if (device.secure &&
+        (session == null ||
+            session.isClosed ||
+            session.endpoints != _endpoints(device) ||
+            (session.localNetworkPin ?? session.credentials?.pin) !=
+                device.pin)) {
+      return;
+    }
     _openSettings(device);
     if (openTelemetry && controller.mode != GatewayMode.live) {
       await controller.connectInBackground(

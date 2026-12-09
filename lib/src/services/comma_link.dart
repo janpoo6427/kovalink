@@ -54,7 +54,46 @@ class CommaLink extends ChangeNotifier {
   /// Why the last [open] or [register] failed; null when fine.
   KovaLinkProblem? problem;
 
-  RegisteredComma? get registered => settings.value.registeredComma;
+  RegisteredComma? get registered {
+    final preferred = settings.value.registeredComma;
+    final live = session;
+    if (live == null) return preferred;
+    return preferred?.pin == (live.credentials?.pin ?? live.localNetworkPin)
+        ? preferred
+        : null;
+  }
+
+  RegisteredComma? registrationFor(KovaDevice device) => settings
+      .value
+      .registeredCommas
+      .where((comma) => comma.isPresentedBy(device))
+      .firstOrNull;
+
+  /// Serialize token-store writes with registration removal. A newer intent
+  /// invalidates in-flight network checks before they can publish a session.
+  Future<void>? _pending;
+  int _revision = 0;
+  Future<T> _run<T>(Future<T> Function(int) action, T cancelled) {
+    final revision = ++_revision;
+    final previous = _pending;
+    final done = Completer<void>();
+    _pending = done.future;
+    Future<T> run() async {
+      try {
+        if (previous != null) await previous;
+        if (!_current(revision)) return cancelled;
+        return await action(revision);
+      } finally {
+        if (identical(_pending, done.future)) _pending = null;
+        done.complete();
+      }
+    }
+
+    return run();
+  }
+
+  bool _current(int revision) => !_disposed && revision == _revision;
+  void cancelPending() => _revision++;
 
   /// On automatic Wi-Fi the comma refused this phone's owner token (another
   /// phone registered since); the session then runs without it.
@@ -69,10 +108,19 @@ class CommaLink extends ChangeNotifier {
 
   /// The network may authorize a new gateway. A saved registration still
   /// limits automatic connection to that certificate.
-  bool canAttach(KovaDevice device) =>
+  bool canAttach(KovaDevice device) {
+    if (!device.secure) return true;
+    final pin =
+        session?.localNetworkPin ??
+        session?.credentials?.pin ??
+        settings.value.registeredComma?.pin;
+    return pin == null ? canSelect(device) : pin.matches(device.pin);
+  }
+
+  bool canSelect(KovaDevice device) =>
       !device.secure ||
-      (registered?.isPresentedBy(device) ??
-          (device.localNetwork && device.pin != null));
+      registrationFor(device) != null ||
+      (device.localNetwork && device.pin != null);
 
   /// The session for the comma at [address] (any path on its origin).
   GatewaySession? sessionFor(String address) {
@@ -85,99 +133,110 @@ class CommaLink extends ChangeNotifier {
   /// Opens the session to [device] and checks it (pin, then token). Null
   /// when it is ready; the problem otherwise. A working session to the same
   /// address is kept.
-  Future<KovaLinkProblem?> open(KovaDevice device) async {
+  Future<KovaLinkProblem?> open(KovaDevice device) => _run<KovaLinkProblem?>(
+    (revision) => _open(device, revision),
+    KovaLinkProblem.noAnswer,
+  );
+
+  Future<KovaLinkProblem?> _open(KovaDevice device, int revision) async {
     final endpoints = KovapilotEndpoints(
       host: device.host,
       port: device.port,
       secure: device.secure,
     );
+    final comma = registrationFor(device);
     final current = _session;
-    if (current != null &&
-        !current.isClosed &&
-        current.endpoints == endpoints) {
-      final sameIdentity = device.localNetwork
-          ? current.localNetworkPin == device.pin &&
-                canAttach(device) &&
-                (current.sendsToken ||
-                    ownerRejected ||
-                    registered?.pin != device.pin)
-          : current.credentials?.pin == registered?.pin &&
-                current.credentials != null &&
-                canAttach(device);
-      if (!device.secure || sameIdentity) {
-        return _ok(current, health);
-      }
-    }
     if (!device.secure) {
-      // A loopback development gateway: plain HTTP without a token, opened
-      // directly as before (no session).
       _replace(null);
       health = null;
       problem = null;
+      ownerRejected = false;
       _notify();
       return null;
     }
-    final comma = registered;
-    if (device.localNetwork) {
-      if (!canAttach(device)) return _fail(KovaLinkProblem.identityMismatch);
-      final pin = device.pin!;
-      final token = comma != null && comma.pin == pin
-          ? await tokens.read(pin)
-          : null;
-      if (token != null) {
-        final owner = GatewaySession(
-          endpoints: endpoints,
-          credentials: GatewayCredentials(pin: pin, token: token),
-          localNetworkPin: pin,
-        );
-        final result = await check(owner);
-        if (result.problem == null && result.health?.owner == true) {
-          ownerRejected = false;
-          return _ok(owner, result.health);
-        }
-        owner.close();
-        if (result.problem != null &&
-            result.problem != KovaLinkProblem.tokenRejected) {
-          return _fail(result.problem!);
-        }
-        ownerRejected = result.problem == KovaLinkProblem.tokenRejected;
-      }
-      final candidate = GatewaySession(
-        endpoints: endpoints,
-        localNetworkPin: device.pin!,
+    if (!canSelect(device)) {
+      return _fail(
+        device.localNetwork
+            ? KovaLinkProblem.identityMismatch
+            : KovaLinkProblem.needsRegistration,
       );
-      final result = await check(candidate);
-      if (result.problem case final problem?) {
-        candidate.close();
-        return _fail(problem);
-      }
-      return _ok(candidate, result.health);
     }
-    if (comma == null || !comma.isPresentedBy(device)) {
-      return _fail(KovaLinkProblem.needsRegistration);
+    if (current != null &&
+        !current.isClosed &&
+        current.endpoints == endpoints &&
+        (device.localNetwork
+            ? current.localNetworkPin == device.pin &&
+                  (current.sendsToken || ownerRejected || comma == null)
+            : current.localNetworkPin == null &&
+                  current.credentials?.pin == device.pin)) {
+      return _ok(current, health);
     }
-    final token = await tokens.read(comma.pin);
-    if (token == null) return _fail(KovaLinkProblem.needsToken);
-    final candidate = _sessionFactory(
-      endpoints,
-      GatewayCredentials(pin: comma.pin, token: token),
-    );
-    final result = await check(candidate);
-    if (result.problem case final problem?) {
+    final pin = device.pin!;
+    final token = comma == null ? null : await tokens.read(pin);
+    if (!_current(revision)) return KovaLinkProblem.noAnswer;
+    if (!device.localNetwork && token == null) {
+      return _fail(KovaLinkProblem.needsToken);
+    }
+    var rejected = false;
+    var candidate = device.localNetwork
+        ? GatewaySession(
+            endpoints: endpoints,
+            localNetworkPin: pin,
+            credentials: token == null
+                ? null
+                : GatewayCredentials(pin: pin, token: token),
+          )
+        : _sessionFactory(
+            endpoints,
+            GatewayCredentials(pin: pin, token: token!),
+          );
+    var result = await check(candidate);
+    if (_current(revision) &&
+        device.localNetwork &&
+        token != null &&
+        (result.problem == KovaLinkProblem.tokenRejected ||
+            (result.problem == null && result.health?.owner != true))) {
       candidate.close();
-      return _fail(problem);
+      rejected = result.problem == KovaLinkProblem.tokenRejected;
+      candidate = GatewaySession(endpoints: endpoints, localNetworkPin: pin);
+      result = await check(candidate);
     }
-    // The VPN IP is kept apart; the Wi-Fi address stays the one to try.
-    if (!LocalEndpointPolicy.isTailnetAddress(device.host) &&
-        (comma.host != device.host || comma.port != device.port)) {
-      unawaited(
-        settings.update(
-          (s) =>
-              s.copyWith(registeredComma: comma.at(device.host, device.port)),
-        ),
-      );
+    if (!_current(revision) || result.problem != null) {
+      candidate.close();
+      return _current(revision)
+          ? _fail(result.problem!)
+          : KovaLinkProblem.noAnswer;
     }
+    ownerRejected = rejected;
+    _replace(candidate);
+    if (comma != null) _remember(comma, endpoints);
     return _ok(candidate, result.health);
+  }
+
+  void _remember(
+    RegisteredComma comma,
+    KovapilotEndpoints endpoints, {
+    bool prefer = true,
+  }) {
+    final updated = LocalEndpointPolicy.isTailnetAddress(endpoints.host)
+        ? comma.withVpnHost(endpoints.host)
+        : comma.at(endpoints.host, endpoints.port);
+    unawaited(
+      settings.update((s) {
+        if (prefer ||
+            s.registeredComma == null ||
+            s.registeredComma?.pin == comma.pin) {
+          return s.copyWith(registeredComma: updated);
+        }
+        return s.copyWith(
+          otherCommas: [
+            for (final c in s.registeredCommas.skip(1))
+              if (c.pin != comma.pin) c,
+            updated,
+          ],
+        );
+      }),
+    );
   }
 
   /// Authenticated `/v1/health` through [session]. Stores nothing.
@@ -212,13 +271,13 @@ class CommaLink extends ChangeNotifier {
 
   /// Registers the comma at [host]:[port] with [pin] and [token] once the
   /// comma answered with that certificate and accepted that token. Nothing
-  /// is saved otherwise. Replaces an earlier registration.
+  /// is saved otherwise. Other registrations are kept.
   Future<KovaLinkProblem?> register({
     required String host,
     required int port,
     required GatewayPin pin,
     required String token,
-  }) async {
+  }) => _run<KovaLinkProblem?>((revision) async {
     final candidate = _sessionFactory(
       KovapilotEndpoints(host: host, port: port, secure: true),
       GatewayCredentials(pin: pin, token: token),
@@ -228,21 +287,31 @@ class CommaLink extends ChangeNotifier {
       candidate.close();
       return problem;
     }
-    final previous = registered;
-    if (previous != null && previous.pin != pin) {
-      await tokens.delete(previous.pin);
+    if (!_current(revision)) {
+      candidate.close();
+      return KovaLinkProblem.noAnswer;
     }
-    await tokens.write(pin, token);
-    // In memory at once; the settings file follows like every other change.
-    unawaited(
-      settings.update(
-        (s) => s.copyWith(
-          registeredComma: RegisteredComma(pin: pin, host: host, port: port),
-        ),
-      ),
-    );
+    try {
+      await tokens.write(pin, token);
+    } catch (_) {
+      candidate.close();
+      rethrow;
+    }
+    final comma =
+        settings.value.registeredCommas
+            .where((c) => c.pin == pin)
+            .firstOrNull ??
+        RegisteredComma(pin: pin, host: host, port: port);
+    if (!_current(revision)) {
+      if (!_disposed) _remember(comma, candidate.endpoints, prefer: false);
+      candidate.close();
+      return KovaLinkProblem.noAnswer;
+    }
+    ownerRejected = false;
+    _replace(candidate);
+    _remember(comma, candidate.endpoints);
     return _ok(candidate, result.health);
-  }
+  }, KovaLinkProblem.noAnswer);
 
   /// Asks the comma on automatic Wi-Fi to show an owner code on its screen.
   Future<OwnerCodeRequest> requestOwnerCode() async {
@@ -252,62 +321,79 @@ class CommaLink extends ChangeNotifier {
         session.localNetworkPin == null) {
       return const OwnerCodeRefused(OwnerPairingText.failed);
     }
-    return OwnerPairingClient(session).requestCode();
+    final result = await OwnerPairingClient(session).requestCode();
+    return identical(session, _session) && !session.isClosed
+        ? result
+        : const OwnerCodeRefused(OwnerPairingText.failed);
   }
 
   /// Sends the code from the comma screen. On success the owner token is
   /// stored, this comma becomes the registered one and the session sends
   /// the token from now on.
-  Future<OwnerCodeResult> confirmOwnerCode(String code) async {
-    final session = _session;
-    final pin = session?.localNetworkPin;
-    if (session == null || session.isClosed || pin == null) {
-      return const OwnerCodeFailed(OwnerPairingText.failed);
-    }
-    final result = await OwnerPairingClient(session).confirm(code);
-    if (result is! OwnerCodeAccepted) return result;
-    final previous = registered;
-    if (previous != null && previous.pin != pin) {
-      await tokens.delete(previous.pin);
-    }
-    await tokens.write(pin, result.token);
-    await settings.update(
-      (s) => s.copyWith(
-        registeredComma: RegisteredComma(
-          pin: pin,
-          host: session.endpoints.host,
-          port: session.endpoints.port,
-        ),
-      ),
-    );
-    ownerRejected = false;
-    final owner = GatewaySession(
-      endpoints: session.endpoints,
-      credentials: GatewayCredentials(pin: pin, token: result.token),
-      localNetworkPin: pin,
-    );
-    final checked = await check(owner);
-    if (checked.problem != null || checked.health?.owner != true) {
-      owner.close();
-      _notify();
-      return const OwnerCodeFailed(
-        '등록은 됐지만 콤마에 다시 연결하지 못했어요. 잠시 뒤 다시 연결해 주세요.',
+  Future<OwnerCodeResult> confirmOwnerCode(String code) {
+    final requested = session;
+    const cancelled = OwnerCodeFailed(OwnerPairingText.failed);
+    return _run<OwnerCodeResult>((revision) async {
+      if (requested != _session) return cancelled;
+      final session = _session;
+      final pin = session?.localNetworkPin;
+      if (session == null || session.isClosed || pin == null) {
+        return const OwnerCodeFailed(OwnerPairingText.failed);
+      }
+      final result = await OwnerPairingClient(session).confirm(code);
+      if (result is! OwnerCodeAccepted) return result;
+      // The gateway already issued (and rotated) this pin's owner token.
+      // Preserve it even if a different selection is waiting, but do not
+      // let the old acknowledgement take over the selected session.
+      await tokens.write(pin, result.token);
+      if (_disposed) return cancelled;
+      final comma =
+          registered ??
+          RegisteredComma(
+            pin: pin,
+            host: session.endpoints.host,
+            port: session.endpoints.port,
+          );
+      _remember(comma, session.endpoints, prefer: _current(revision));
+      if (!_current(revision)) return cancelled;
+      final owner = GatewaySession(
+        endpoints: session.endpoints,
+        credentials: GatewayCredentials(pin: pin, token: result.token),
+        localNetworkPin: pin,
       );
-    }
-    _ok(owner, checked.health);
-    return result;
+      final checked = await check(owner);
+      if (!_current(revision)) {
+        owner.close();
+        return cancelled;
+      }
+      if (checked.problem != null || checked.health?.owner != true) {
+        owner.close();
+        _notify();
+        return const OwnerCodeFailed(
+          '등록은 됐지만 콤마에 다시 연결하지 못했어요. 잠시 뒤 다시 연결해 주세요.',
+        );
+      }
+      ownerRejected = false;
+      _ok(owner, checked.health);
+      return result;
+    }, cancelled);
   }
 
   /// Removes the registration and its token, and closes the session.
   Future<void> forget() async {
     final comma = registered;
-    if (comma != null) await tokens.delete(comma.pin);
-    await settings.update((s) => s.copyWith(clearRegisteredComma: true));
-    ownerRejected = false;
-    _replace(null);
-    health = null;
-    problem = null;
-    _notify();
+    if (comma == null) return;
+    await _run<bool>((revision) async {
+      await tokens.delete(comma.pin);
+      if (_disposed) return false;
+      _replace(null);
+      health = null;
+      problem = null;
+      ownerRejected = false;
+      await settings.update((s) => s.withoutComma(comma));
+      _notify();
+      return true;
+    }, false);
   }
 
   KovaLinkProblem? _ok(GatewaySession session, KovaGatewayHealth? health) {

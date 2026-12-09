@@ -50,10 +50,13 @@ class AppSettings {
     this.autoConnect = true,
     this.lastDeviceEndpoint,
     this.registeredComma,
+    List<RegisteredComma> otherCommas = const [],
     Set<String> favoriteSettingKeys = const {},
     // Keep the public argument name while exposing only an unmodifiable view.
     // ignore: prefer_initializing_formals
-  }) : _favoriteSettingKeys = favoriteSettingKeys;
+  }) : _otherCommas = otherCommas,
+       // ignore: prefer_initializing_formals
+       _favoriteSettingKeys = favoriteSettingKeys;
 
   static const schemaVersion = 1;
 
@@ -116,6 +119,22 @@ class AppSettings {
   /// The comma registered on this phone: certificate pin and last address.
   /// Its token is in the phone's secure storage, never here.
   final RegisteredComma? registeredComma;
+  final List<RegisteredComma> _otherCommas;
+
+  /// Preferred registration first. Addresses are hints, never identities.
+  List<RegisteredComma> get registeredCommas => List.unmodifiable([
+    ?registeredComma,
+    ..._otherCommas.where((comma) => comma.pin != registeredComma?.pin),
+  ]);
+
+  AppSettings withoutComma(RegisteredComma comma) {
+    final rest = registeredCommas.where((c) => c.pin != comma.pin).toList();
+    return copyWith(
+      registeredComma: rest.firstOrNull,
+      clearRegisteredComma: rest.isEmpty,
+      otherCommas: rest.skip(1).toList(),
+    );
+  }
 
   /// User-picked catalog identifiers only; never values or vehicle writes.
   /// Keep absent/hidden keys so reconnecting to a different catalog is safe.
@@ -152,6 +171,7 @@ class AppSettings {
     String? lastDeviceEndpoint,
     RegisteredComma? registeredComma,
     bool clearRegisteredComma = false,
+    List<RegisteredComma>? otherCommas,
     Set<String>? favoriteSettingKeys,
   }) => AppSettings(
     favoriteSettingKeys: Set.unmodifiable(
@@ -178,6 +198,14 @@ class AppSettings {
     renderQuality: renderQuality ?? this.renderQuality,
     autoConnect: autoConnect ?? this.autoConnect,
     lastDeviceEndpoint: lastDeviceEndpoint ?? this.lastDeviceEndpoint,
+    otherCommas: clearRegisteredComma
+        ? const []
+        : otherCommas ??
+              (registeredComma == null
+                  ? _otherCommas
+                  : registeredCommas
+                        .where((c) => c.pin != registeredComma.pin)
+                        .toList()),
     registeredComma: clearRegisteredComma
         ? null
         : registeredComma ?? this.registeredComma,
@@ -205,7 +233,10 @@ class AppSettings {
     'renderQuality': renderQuality.name,
     'autoConnect': autoConnect,
     'lastDeviceEndpoint': ?lastDeviceEndpoint,
-    'registeredComma': ?registeredComma?.toJson(),
+    if (registeredComma != null)
+      'registeredCommas': [
+        for (final comma in registeredCommas) comma.toJson(),
+      ],
   };
 
   /// Tolerant parser: each unknown or invalid field falls back to its
@@ -229,6 +260,16 @@ class AppSettings {
     final modelId = json['vehicleModelId'];
     final lastDevice = json['lastDeviceEndpoint'];
     final favorites = json['favoriteSettingKeys'];
+    final entries = json['registeredCommas'];
+    final seen = <String>{};
+    final commas = [
+      for (final raw in [
+        ...(entries is List ? entries : const []),
+        json['registeredComma'],
+      ])
+        if (RegisteredComma.fromJson(raw) case final comma?)
+          if (seen.add(comma.pin.hex)) comma,
+    ];
     return AppSettings(
       favoriteSettingKeys: Set.unmodifiable(
         favorites is List
@@ -278,7 +319,8 @@ class AppSettings {
               LocalEndpointPolicy.validateSettings(lastDevice) == null
           ? lastDevice.trim()
           : null,
-      registeredComma: RegisteredComma.fromJson(json['registeredComma']),
+      registeredComma: commas.firstOrNull,
+      otherCommas: List.unmodifiable(commas.skip(1)),
     );
   }
 
@@ -371,6 +413,7 @@ class SettingsController extends ChangeNotifier {
         // Addresses typed into older versions are not used any more; take
         // them out of the file too.
         if (AppSettings.legacyEndpointKeys.any(json.containsKey) ||
+            json.containsKey('registeredComma') ||
             json['lastSettingsTab'] == 'session') {
           _write(_value.toJson());
         }

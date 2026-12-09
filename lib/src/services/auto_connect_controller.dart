@@ -18,6 +18,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/network/comma_advert_source.dart';
 import 'package:kovalink/src/network/comma_link_text.dart';
+import 'package:kovalink/src/network/comma_registry.dart';
 import 'package:kovalink/src/network/device_discovery.dart';
 
 enum AutoConnectPhase {
@@ -85,6 +86,8 @@ class AutoConnectController extends ChangeNotifier {
     this.lastEndpoint,
     this.knownEndpoints,
     bool Function(KovaDevice device)? canAttach,
+    bool Function(KovaDevice device)? canSelect,
+    this.cancelPending,
     this.adverts,
     this.advertWait = const Duration(milliseconds: 1200),
     List<int> ports = const [kovaGatewayDefaultPort],
@@ -100,6 +103,7 @@ class AutoConnectController extends ChangeNotifier {
        _listNetworks = listNetworks ?? listLocalNetworks,
        _ports = portsProvider ?? (() => ports),
        _canAttach = canAttach ?? ((_) => true),
+       canSelect = canSelect ?? canAttach ?? ((_) => true),
        _clock = clock ?? DateTime.now;
 
   static const defaultBackoff = [
@@ -115,6 +119,11 @@ class AutoConnectController extends ChangeNotifier {
   final NetworkLister _listNetworks;
   final DateTime Function() _clock;
   final bool Function(KovaDevice device) _canAttach;
+
+  final bool Function(KovaDevice device) canSelect;
+  final void Function()? cancelPending;
+  bool _attaching = false;
+  bool get attaching => _attaching;
 
   /// Local service announcements (mDNS); null = not used.
   final CommaAdvertSource? adverts;
@@ -246,7 +255,10 @@ class AutoConnectController extends ChangeNotifier {
   void setForeground(bool value) {
     if (_disposed || value == _foreground) return;
     _foreground = value;
-    if (!_enabled) return;
+    if (!_enabled) {
+      if (!value) _stopAll();
+      return;
+    }
     if (!value) {
       _stopAll();
       _phase = AutoConnectPhase.paused;
@@ -259,17 +271,75 @@ class AutoConnectController extends ChangeNotifier {
 
   /// "지금 찾기": starts a fresh pass right away.
   void retryNow() {
-    if (!_active) return;
-    device = null;
+    if (!_active || _attaching) return;
     telemetryHeld = false;
     problem = null;
     _kick('직접 다시 찾기', reset: true);
   }
 
+  /// Scan every allowed candidate without changing the live session, even
+  /// when its saved address responds first. Only a tap may switch devices.
+  Future<void> browse() async {
+    if (_disposed || !_foreground || _attaching) return;
+    _retryTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    await _pass(++_generation, '다른 콤마 찾기', browse: true);
+  }
+
+  /// Probe saved endpoints without credentials; never substitute a different
+  /// device now occupying the saved IP. A moved comma can be found by browse.
+  Future<void> chooseSaved(RegisteredComma saved) async {
+    if (_disposed || !_foreground || _attaching) return;
+    _retryTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    final generation = ++_generation;
+    _attaching = true;
+    _notify();
+    var failure = KovaLinkProblem.noAnswer;
+    try {
+      final nets = await _listNetworks();
+      final plan = DiscoveryPlan.build(
+        networks: nets,
+        knownEndpoints: [saved.endpoints.origin, ?saved.vpnEndpoint],
+        scanSubnets: false,
+      );
+      for (final address in plan.priority.where(
+        (t) => t.source == CandidateSource.known,
+      )) {
+        if (_generation != generation) return;
+        final result = await _probeOne(address);
+        if (_generation != generation) return;
+        final candidate = result.device;
+        if (candidate == null) continue;
+        if (!saved.isPresentedBy(candidate)) {
+          failure = KovaLinkProblem.identityMismatch;
+          continue;
+        }
+        if (!canSelect(candidate)) continue;
+        _attaching = false;
+        await _connect(candidate, '저장한 콤마 선택');
+        return;
+      }
+    } on Object {
+      failure = KovaLinkProblem.noAnswer;
+    } finally {
+      _attaching = false;
+      _notify();
+    }
+    if (generation != _generation) return;
+    problem = failure;
+    _phase = device == null
+        ? AutoConnectPhase.needsAttention
+        : AutoConnectPhase.connected;
+    _add('${saved.endpoints.displayName} · ${KovaLinkText.message(failure)}');
+    if (device != null) _startHeartbeat();
+    _notify();
+  }
+
   /// The user picked one of several devices. A comma that is not
   /// registered yet is registered first (the screen opens that form).
   Future<void> choose(KovaDevice chosen) async {
-    if (!_active || !_canAttach(chosen)) return;
+    if (_disposed || !_foreground || _attaching || !canSelect(chosen)) return;
     _generation++;
     _retryTimer?.cancel();
     await _connect(chosen, '직접 고름');
@@ -278,10 +348,24 @@ class AutoConnectController extends ChangeNotifier {
   /// Connects to [chosen] now (IP entry, or right after registering), also
   /// when 자동 연결 is off. Watching it needs 자동 연결 on.
   Future<void> connectTo(KovaDevice chosen, {String how = 'IP로 연결'}) async {
-    if (_disposed || !_foreground || !_canAttach(chosen)) return;
+    if (_disposed || !_foreground || _attaching || !canSelect(chosen)) return;
     _generation++;
     _retryTimer?.cancel();
     await _connect(chosen, how);
+  }
+
+  /// A secure session was explicitly cleared (forget), not just a missed
+  /// heartbeat. Do not keep watching or reconnect to it as a guest.
+  void sessionCleared() {
+    final previous = device;
+    if (previous == null || !previous.secure || _attaching) return;
+    _generation++;
+    _retryTimer?.cancel();
+    _heartbeatTimer?.cancel();
+    device = null;
+    target.detach(previous);
+    _phase = _enabled ? AutoConnectPhase.choosing : AutoConnectPhase.off;
+    _notify();
   }
 
   /// Checks one address once (IP entry). Changes nothing.
@@ -313,7 +397,9 @@ class AutoConnectController extends ChangeNotifier {
     if (this.device == device) this.device = null;
     if (!found.contains(device)) found = List.unmodifiable([...found, device]);
     this.problem = problem;
-    _phase = AutoConnectPhase.needsAttention;
+    _phase = this.device == null
+        ? AutoConnectPhase.needsAttention
+        : AutoConnectPhase.connected;
     _add('${device.displayName} · ${KovaLinkText.message(problem)}');
     _notify();
   }
@@ -329,7 +415,7 @@ class AutoConnectController extends ChangeNotifier {
   /// The user left live telemetry on purpose (데모 보기): keep the found comma
   /// but do not reopen telemetry until the user asks again.
   void telemetryLeftByUser() {
-    if (!_active) return;
+    if (!_active || _attaching) return;
     telemetryHeld = true;
     _add('데모를 보는 동안에는 주행 정보를 다시 잇지 않아요.');
     _notify();
@@ -370,7 +456,11 @@ class AutoConnectController extends ChangeNotifier {
     unawaited(_pass(generation, reason));
   }
 
-  Future<void> _pass(int generation, String reason) async {
+  Future<void> _pass(
+    int generation,
+    String reason, {
+    bool browse = false,
+  }) async {
     attempt++;
     _phase = AutoConnectPhase.searching;
     nextRetry = null;
@@ -403,7 +493,7 @@ class AutoConnectController extends ChangeNotifier {
       knownEndpoints: knownEndpoints?.call() ?? const [],
       ports: ports,
     );
-    if (plan.isEmpty) {
+    if (plan.isEmpty && !browse) {
       _add(
         scannable.isEmpty
             ? '연결된 와이파이·핫스팟이 없어요. 모바일 데이터로는 찾지 않아요.'
@@ -422,7 +512,7 @@ class AutoConnectController extends ChangeNotifier {
       if (generation != _generation) return true;
       probed++;
       if (result.device case final device?) {
-        if (_canAttach(device)) {
+        if (!browse && _canAttach(device)) {
           await _connect(device, _sourceLabel(candidate.source));
           return true;
         }
@@ -489,7 +579,19 @@ class AutoConnectController extends ChangeNotifier {
       for (final d in scanned)
         if (!seen.contains(d)) d,
     ];
-    final ready = results.where(_canAttach).toList();
+    final ready = _distinct(results.where(_canAttach));
+    if (browse) {
+      found = List.unmodifiable(_distinct(results));
+      _phase = found.isNotEmpty
+          ? AutoConnectPhase.choosing
+          : device != null
+          ? AutoConnectPhase.connected
+          : AutoConnectPhase.needsAttention;
+      if (found.isEmpty) problem = KovaLinkProblem.notFound;
+      if (device != null) _startHeartbeat();
+      _notify();
+      return;
+    }
 
     if (results.isEmpty) {
       if (refused.isNotEmpty) {
@@ -505,9 +607,9 @@ class AutoConnectController extends ChangeNotifier {
     } else if (ready.length == 1) {
       await _connect(ready.single, '네트워크 검색');
     } else {
-      found = List.unmodifiable(results);
+      found = List.unmodifiable(_distinct(results));
       _phase = AutoConnectPhase.choosing;
-      if (ready.isEmpty) problem = KovaLinkProblem.needsRegistration;
+      if (!results.any(canSelect)) problem = KovaLinkProblem.needsRegistration;
       _add(
         ready.isEmpty
             ? '콤마 ${results.length}대를 찾았어요. 등록할 콤마를 골라 주세요.'
@@ -515,6 +617,14 @@ class AutoConnectController extends ChangeNotifier {
       );
       _notify();
     }
+  }
+
+  static List<KovaDevice> _distinct(Iterable<KovaDevice> devices) {
+    final keys = <Object>{};
+    return [
+      for (final d in devices)
+        if (keys.add(d.secure && d.pin != null ? d.pin! : d)) d,
+    ];
   }
 
   static String _sourceLabel(CandidateSource source) => switch (source) {
@@ -602,23 +712,31 @@ class AutoConnectController extends ChangeNotifier {
   }
 
   Future<void> _connect(KovaDevice chosen, String how) async {
-    device = chosen;
-    problem = null;
-    _failedPasses = 0;
-    _heartbeatFailures = 0;
-    nextRetry = null;
-    if (!found.contains(chosen)) found = List.unmodifiable([...found, chosen]);
-    _phase = AutoConnectPhase.connected;
-    _add('콤마 ${chosen.displayName}에 연결했어요 ($how).');
-    _notify();
+    if (_attaching) return;
+    _attaching = true;
+    _heartbeatTimer?.cancel();
     final generation = _generation;
+    problem = null;
+    _notify();
     try {
       await target.attach(chosen, openTelemetry: !telemetryHeld);
-    } on Object {
-      _add('연결 준비 중 문제가 있었어요. 계속 확인해요.');
+      if (_disposed || generation != _generation) return;
+      device = chosen;
+      nextRetry = null;
+      _failedPasses = 0;
+      _heartbeatFailures = 0;
+      found = List.unmodifiable(_distinct([chosen, ...found]));
+      _phase = AutoConnectPhase.connected;
+      _add('콤마 ${chosen.displayName}에 연결했어요 ($how).');
+    } on Object catch (error) {
+      if (generation != _generation || _disposed) return;
+      final why = error is KovaLinkProblem ? error : KovaLinkProblem.noAnswer;
+      hold(chosen, why);
+    } finally {
+      _attaching = false;
+      if (device != null) _startHeartbeat();
+      _notify();
     }
-    if (generation != _generation || !_active || device != chosen) return;
-    _startHeartbeat();
   }
 
   void _startHeartbeat() {
@@ -631,7 +749,7 @@ class AutoConnectController extends ChangeNotifier {
 
   Future<void> _heartbeat({bool lossOnFirstFailure = false}) async {
     final current = device;
-    if (!_active || current == null || _heartbeatRunning) return;
+    if (!_active || _attaching || current == null || _heartbeatRunning) return;
     _heartbeatRunning = true;
     final generation = _generation;
     ProbeResult result;
@@ -691,7 +809,7 @@ class AutoConnectController extends ChangeNotifier {
   }
 
   Future<void> _watchNetworks() async {
-    if (!_active || _watchRunning) return;
+    if (!_active || _attaching || _watchRunning) return;
     _watchRunning = true;
     List<LocalNetwork> nets;
     try {
@@ -701,7 +819,7 @@ class AutoConnectController extends ChangeNotifier {
     } finally {
       _watchRunning = false;
     }
-    if (!_active) return;
+    if (!_active || _attaching) return;
     final signature = _signature(nets);
     final previous = _networkSignature;
     if (previous == null || signature == previous) {
@@ -724,6 +842,7 @@ class AutoConnectController extends ChangeNotifier {
 
   void _stopAll() {
     _generation++;
+    if (_attaching) cancelPending?.call();
     _retryTimer?.cancel();
     _retryTimer = null;
     _heartbeatTimer?.cancel();

@@ -116,9 +116,11 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
       _busy = true;
       _message = null;
     });
+    final session = widget.link.session;
     final request = await widget.link.requestOwnerCode();
     if (!mounted) return;
     setState(() => _busy = false);
+    if (!identical(session, widget.link.session)) return;
     switch (request) {
       case OwnerCodeRefused(:final message):
         setState(() => _message = message);
@@ -126,8 +128,11 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
         final paired = await showDialog<bool>(
           context: context,
           barrierDismissible: false,
-          builder: (context) =>
-              OwnerCodeDialog(link: widget.link, seconds: seconds),
+          builder: (context) => OwnerCodeDialog(
+            link: widget.link,
+            seconds: seconds,
+            session: session,
+          ),
         );
         if (paired == true && mounted) {
           ScaffoldMessenger.maybeOf(
@@ -138,6 +143,8 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
   }
 
   Future<void> _forget() async {
+    final link = widget.link;
+    final pin = link.registered?.pin;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
@@ -158,7 +165,9 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
         ],
       ),
     );
-    if (ok == true) await widget.link.forget();
+    if (ok == true && mounted && pin != null && link.registered?.pin == pin) {
+      await link.forget();
+    }
   }
 
   @override
@@ -264,10 +273,16 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
 
 /// Types the six digits shown on the comma screen.
 class OwnerCodeDialog extends StatefulWidget {
-  const OwnerCodeDialog({required this.link, required this.seconds, super.key});
+  const OwnerCodeDialog({
+    required this.link,
+    required this.seconds,
+    required this.session,
+    super.key,
+  });
 
   final CommaLink link;
   final int seconds;
+  final GatewaySession? session;
 
   @override
   State<OwnerCodeDialog> createState() => _OwnerCodeDialogState();
@@ -285,6 +300,10 @@ class _OwnerCodeDialogState extends State<OwnerCodeDialog> {
   }
 
   Future<void> _submit() async {
+    if (!identical(widget.session, widget.link.session)) {
+      setState(() => _error = "연결한 콤마가 바뀌었어요. 코드를 다시 요청해 주세요.");
+      return;
+    }
     final code = _code.text.trim();
     if (!OwnerPairingClient.codePattern.hasMatch(code)) {
       setState(() => _error = '숫자 6자리를 넣어 주세요.');

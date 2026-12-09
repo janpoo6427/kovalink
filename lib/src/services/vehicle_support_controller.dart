@@ -255,11 +255,11 @@ class VehicleSupportBinding {
   void _onIdentity() {
     if (_disposed) return;
     final session = link.session;
-    // A newly selected registration wins over an old session/read that is
-    // still finishing. Never identify a comma by IP or a vehicle by its pin.
+    // An explicitly opened guest has its own identity, even if another
+    // comma remains the preferred registration for the next launch.
     _selectIdentity(
-      settings.value.registeredComma?.pin.hex ??
-          (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
+      (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
+          settings.value.registeredComma?.pin.hex ??
           params.connectionIdentity,
     );
     _onParams();
@@ -303,8 +303,8 @@ class VehicleSupportBinding {
     }
     final session = link.session;
     _selectIdentity(
-      settings.value.registeredComma?.pin.hex ??
-          (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
+      (session?.credentials?.pin ?? session?.localNetworkPin)?.hex ??
+          settings.value.registeredComma?.pin.hex ??
           params.connectionIdentity,
     );
     final identity = params.connectionIdentity;
