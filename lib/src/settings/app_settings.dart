@@ -233,6 +233,9 @@ class AppSettings {
     'renderQuality': renderQuality.name,
     'autoConnect': autoConnect,
     'lastDeviceEndpoint': ?lastDeviceEndpoint,
+    // Older builds read only this key: keep the preferred registration
+    // there so installing one of them does not hide every registration.
+    'registeredComma': ?registeredComma?.toJson(),
     if (registeredComma != null)
       'registeredCommas': [
         for (final comma in registeredCommas) comma.toJson(),
@@ -413,7 +416,8 @@ class SettingsController extends ChangeNotifier {
         // Addresses typed into older versions are not used any more; take
         // them out of the file too.
         if (AppSettings.legacyEndpointKeys.any(json.containsKey) ||
-            json.containsKey('registeredComma') ||
+            (json.containsKey('registeredComma') &&
+                !json.containsKey('registeredCommas')) ||
             json['lastSettingsTab'] == 'session') {
           _write(_value.toJson());
         }

@@ -49,7 +49,10 @@ void main() {
       await settings.update((s) => s.copyWith(registeredComma: b));
       expect(settings.value.registeredCommas, [b, a]);
       expect(settings.value.showHud, isFalse);
-      expect(store.data, isNot(contains('registeredComma')));
+      // Older builds read only 'registeredComma': it keeps the preferred.
+      expect(store.data!['registeredComma'], b.toJson());
+      expect(RegisteredComma.fromJson(store.data!['registeredComma']), b);
+      expect(store.data!['registeredCommas'], [b.toJson(), a.toJson()]);
       final recovered = AppSettings.fromJson({
         ...store.data!,
         'registeredCommas': [b.toJson(), {}, a.toJson(), b.toJson()],
