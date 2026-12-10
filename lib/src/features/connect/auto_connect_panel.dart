@@ -29,11 +29,13 @@ class AutoConnectStatusChip extends StatelessWidget {
   const AutoConnectStatusChip({
     required this.controller,
     this.onTap,
+    this.compact = false,
     super.key,
   });
 
   final AutoConnectController controller;
   final VoidCallback? onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -41,6 +43,22 @@ class AutoConnectStatusChip extends StatelessWidget {
       animation: controller,
       builder: (context, _) {
         final color = autoConnectColor(controller.phase);
+        if (compact) {
+          return Material(
+            color: const Color(0xFFF4F6F8),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: Color(0xFFD5DFE6)),
+            ),
+            child: IconButton(
+              key: const ValueKey('auto-connect-chip'),
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+              onPressed: onTap,
+              tooltip: controller.statusLabel,
+              icon: Icon(Icons.wifi, color: color),
+            ),
+          );
+        }
         return Semantics(
           button: onTap != null,
           label: controller.statusLabel,

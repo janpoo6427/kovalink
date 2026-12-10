@@ -2,7 +2,6 @@ import 'package:kovalink/src/features/road_view/scene3d/rendered_vehicle_bounds.
 import 'package:kovalink/src/features/road_view/scene3d/viewport_fit.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
-import 'dart:async';
 import 'package:kovalink/src/models/vehicle_model_manifest.dart';
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
@@ -34,7 +33,7 @@ import 'package:kovalink/src/widgets/while_shown_builder.dart';
 import 'package:thermion_flutter/thermion_flutter.dart' hide Material;
 import 'package:vector_math/vector_math_64.dart' as vector;
 
-import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
+import 'package:kovalink/src/features/road_view/road_display_controller.dart';
 
 enum RoadViewMode { scene, camera, overlay }
 
@@ -52,6 +51,7 @@ class RoadViewScreen extends StatefulWidget {
     this.showHud = true,
     this.bottomControlsReserved = false,
     this.modeController,
+    this.displayController,
     this.lowHeightRail = false,
     this.renderQuality = RenderQuality.auto,
     this.gpuSurfaceBuilder,
@@ -86,6 +86,9 @@ class RoadViewScreen extends StatefulWidget {
   /// standalone screens retain their own control and local mode.
   final ValueNotifier<RoadViewMode>? modeController;
 
+  /// Shared presentation selection; vehicle telemetry remains untouched.
+  final RoadDisplayController? displayController;
+
   /// Dedicated HUD/action banks in the short home shell.
   final bool lowHeightRail;
 
@@ -119,12 +122,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   RoadViewMode mode = RoadViewMode.scene;
   final _viewportFit = ViewportFit();
   late final AnimationController _showroom;
-  Timer? _freshnessTimer;
+  late RoadDisplayController _display;
+  bool _ownsDisplay = false;
   bool _parkTarget = false;
   double _parkOrbit = 0;
   bool _reduceMotion = false;
   final _summaryScroll = ScrollController();
-  DateTime? _expiredTelemetry;
 
   bool get _offlineShowroom => switch (widget.controller.mode) {
     GatewayMode.disconnected ||
@@ -134,16 +137,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     GatewayMode.demo => false,
   };
 
-  bool get _eligiblePark =>
-      _offlineShowroom ||
-      (widget.controller.mode == GatewayMode.live &&
-          widget.controller.lastTelemetryAt == _expiredTelemetry) ||
-      ParkShowroomPolicy.shouldShow(
-        scene: widget.controller.scene,
-        mode: widget.controller.mode,
-        now: DateTime.now(),
-        lastTelemetryAt: widget.controller.lastTelemetryAt,
-      );
+  bool get _eligiblePark => _display.showroom;
 
   void _syncPark() {
     if (!mounted) return;
@@ -163,30 +157,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         curve: Curves.easeInOutCubic,
       );
     }
-    _freshnessTimer?.cancel();
-    _freshnessTimer = null;
-    if (!_offlineShowroom &&
-        widget.controller.mode == GatewayMode.live &&
-        widget.controller.lastTelemetryAt != null &&
-        widget.controller.lastTelemetryAt != _expiredTelemetry) {
-      final received = widget.controller.lastTelemetryAt!;
-      final remaining =
-          ParkShowroomPolicy.freshness - DateTime.now().difference(received);
-      _freshnessTimer = Timer(
-        remaining.isNegative ? Duration.zero : remaining,
-        () {
-          _expiredTelemetry = received;
-          _syncPark();
-        },
-      );
-    }
   }
 
   @override
   void dispose() {
-    widget.controller.removeListener(_syncPark);
+    _display.removeListener(_syncPark);
+    if (_ownsDisplay) _display.dispose();
     widget.modeController?.removeListener(_syncMode);
-    _freshnessTimer?.cancel();
     _showroom.dispose();
     _summaryScroll.dispose();
     super.dispose();
@@ -258,9 +235,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       vsync: this,
       duration: const Duration(milliseconds: 1200),
     );
+    _ownsDisplay = widget.displayController == null;
+    _display =
+        widget.displayController ?? RoadDisplayController(widget.controller);
     _parkTarget = _eligiblePark;
     _showroom.value = _parkTarget ? 1 : 0;
-    widget.controller.addListener(_syncPark);
+    _display.addListener(_syncPark);
     _syncPark();
     _diag.loadDevice();
   }
@@ -282,10 +262,16 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       widget.modeController?.addListener(_syncMode);
       _syncMode();
     }
-    if (oldWidget.controller != widget.controller) {
-      oldWidget.controller.removeListener(_syncPark);
-      widget.controller.addListener(_syncPark);
+    if (oldWidget.displayController != widget.displayController ||
+        (_ownsDisplay && oldWidget.controller != widget.controller)) {
+      _display.removeListener(_syncPark);
+      if (_ownsDisplay) _display.dispose();
+      _ownsDisplay = widget.displayController == null;
+      _display =
+          widget.displayController ?? RoadDisplayController(widget.controller);
+      _display.addListener(_syncPark);
     }
+    _display.refresh();
     _syncPark();
     if (oldWidget.renderQuality != widget.renderQuality) {
       // Choosing a quality again is the user's retry: after a failure the
@@ -694,7 +680,18 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     right: constraints.maxWidth > constraints.maxHeight
                         ? constraints.maxWidth * .70
                         : 20,
-                    bottom: 20 + MediaQuery.paddingOf(context).bottom,
+                    bottom:
+                        (widget.lowHeightRail
+                            ? 80 +
+                                  32 *
+                                      ((MediaQuery.textScalerOf(
+                                                    context,
+                                                  ).scale(14) /
+                                                  14) -
+                                              1)
+                                          .clamp(0, 1)
+                            : 20) +
+                        MediaQuery.paddingOf(context).bottom,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
                         maxHeight: constraints.maxWidth > constraints.maxHeight
@@ -732,6 +729,16 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                           ),
                         ),
                       ),
+                    ),
+                  ),
+                if (widget.displayController == null)
+                  Positioned(
+                    right: 18,
+                    bottom: 22 + MediaQuery.paddingOf(context).bottom,
+                    child: AnimatedBuilder(
+                      animation: _display,
+                      builder: (context, _) =>
+                          RoadDisplayButton(controller: _display),
                     ),
                   ),
                 if (widget.modeController == null &&
@@ -1224,6 +1231,43 @@ class _CameraNotice extends StatelessWidget {
                 ),
         );
       },
+    );
+  }
+}
+
+/// Text names the destination, in both modes (not an ambiguous camera icon).
+class RoadDisplayButton extends StatelessWidget {
+  const RoadDisplayButton({required this.controller, super.key});
+  final RoadDisplayController controller;
+  @override
+  Widget build(BuildContext context) {
+    final destination = controller.showroom ? '로드뷰' : '쇼룸뷰';
+    return Tooltip(
+      message: '$destination로 전환 · 화면만 변경',
+      child: OutlinedButton(
+        key: const ValueKey('road-showroom-toggle'),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          foregroundColor: const Color(0xFF14202B),
+          backgroundColor: const Color(0xFFF4F6F8),
+          side: const BorderSide(color: Color(0xFFD5DFE6)),
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+          ),
+          textStyle: TextStyle(
+            fontFamily: Theme.of(context).textTheme.labelLarge?.fontFamily,
+            fontSize: 12,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        onPressed: controller.toggle,
+        child: Text(
+          '$destination로 전\u2060환',
+          semanticsLabel: '$destination로 전환',
+          textAlign: TextAlign.center,
+        ),
+      ),
     );
   }
 }

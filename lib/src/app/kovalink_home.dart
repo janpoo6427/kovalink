@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/road_view/road_display_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -66,10 +67,28 @@ class KovaLinkHome extends StatefulWidget {
 
 class _KovaLinkHomeState extends State<KovaLinkHome> {
   final _roadMode = ValueNotifier(RoadViewMode.scene);
+  late RoadDisplayController _display;
+  @override
+  void initState() {
+    super.initState();
+    _display = RoadDisplayController(widget.controller);
+  }
+
+  @override
+  void didUpdateWidget(covariant KovaLinkHome oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller) {
+      final selection = _display.manualShowroom;
+      _display.dispose();
+      _display = RoadDisplayController(widget.controller)
+        ..selectShowroom(selection);
+    }
+  }
 
   @override
   void dispose() {
     _roadMode.dispose();
+    _display.dispose();
     super.dispose();
   }
 
@@ -104,54 +123,73 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
   );
 
   Widget _buildHome(BuildContext context) {
+    _display.refresh();
     void openConnect() => KovaRoutes.open(context, _pages.connectPage());
     // Give the actions their own measured row. It cannot paint or receive
     // taps over the vehicle summary or navigation, even with large text.
     final actions = Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-      child: Row(
-        key: const ValueKey('home-action-row'),
-        mainAxisAlignment: MainAxisAlignment.start,
-        children: [
-          ValueListenableBuilder<RoadViewMode>(
-            valueListenable: _roadMode,
-            builder: (context, mode, _) => RoadViewModeButton(
-              key: const ValueKey("road-view-mode-button"),
-              mode: mode,
-              onPressed: () => _roadMode.value = RoadViewMode
-                  .values[(mode.index + 1) % RoadViewMode.values.length],
-            ),
-          ),
-          const SizedBox(width: 8),
-          if (widget.autoConnect case final auto?) ...[
-            Expanded(
-              child: Align(
-                alignment: Alignment.centerRight,
-                child: AutoConnectStatusChip(
-                  controller: auto,
-                  onTap: openConnect,
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final compact = box.maxWidth < 480;
+          final toggle = AnimatedBuilder(
+            animation: _display,
+            builder: (context, _) => RoadDisplayButton(controller: _display),
+          );
+          return Row(
+            key: const ValueKey('home-action-row'),
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              ValueListenableBuilder<RoadViewMode>(
+                valueListenable: _roadMode,
+                builder: (context, mode, _) => RoadViewModeButton(
+                  key: const ValueKey("road-view-mode-button"),
+                  mode: mode,
+                  onPressed: () => _roadMode.value = RoadViewMode
+                      .values[(mode.index + 1) % RoadViewMode.values.length],
                 ),
               ),
-            ),
-            const SizedBox(width: 8),
-          ] else
-            const Spacer(),
-          SizedBox(
-            width: 48,
-            height: 48,
-            child: GlassNavButton(
-              flat: true,
-              tooltip: '설정',
-              icon: Icons.settings_outlined,
-              onPressed: () => KovaRoutes.open(
-                context,
-                _pages.settingsPage(
-                  widget.settings?.value.lastSettingsTab ?? SettingsTab.app,
+              const SizedBox(width: 6),
+              if (compact) Expanded(child: toggle) else toggle,
+              const SizedBox(width: 6),
+              if (widget.autoConnect case final auto?) ...[
+                if (compact)
+                  AutoConnectStatusChip(
+                    controller: auto,
+                    onTap: openConnect,
+                    compact: true,
+                  )
+                else
+                  Expanded(
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: AutoConnectStatusChip(
+                        controller: auto,
+                        onTap: openConnect,
+                      ),
+                    ),
+                  ),
+                const SizedBox(width: 6),
+              ] else if (!compact)
+                const Spacer(),
+              SizedBox(
+                width: 48,
+                height: 48,
+                child: GlassNavButton(
+                  flat: true,
+                  tooltip: '설정',
+                  icon: Icons.settings_outlined,
+                  onPressed: () => KovaRoutes.open(
+                    context,
+                    _pages.settingsPage(
+                      widget.settings?.value.lastSettingsTab ?? SettingsTab.app,
+                    ),
+                  ),
                 ),
               ),
-            ),
-          ),
-        ],
+            ],
+          );
+        },
       ),
     );
     return Scaffold(
@@ -194,6 +232,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
       return RoadViewScreen(
         bottomControlsReserved: true,
         modeController: _roadMode,
+        displayController: _display,
         lowHeightRail: lowHeightRail,
         vehicleSupport: widget.vehicleSupport,
         controller: widget.controller,
@@ -214,6 +253,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
             RoadViewScreen(
               bottomControlsReserved: true,
               modeController: _roadMode,
+              displayController: _display,
               lowHeightRail: lowHeightRail,
               vehicleSupport: widget.vehicleSupport,
               controller: widget.controller,
