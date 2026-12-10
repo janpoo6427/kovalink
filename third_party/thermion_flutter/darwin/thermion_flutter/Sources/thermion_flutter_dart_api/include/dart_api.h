@@ -1897,11 +1897,11 @@ DART_EXPORT Dart_Handle Dart_TypeNever(void);
  *
  * \return A handle to type.
  */
-DART_EXPORT Dart_Handle Dart_TypeString();
-DART_EXPORT Dart_Handle Dart_TypeDouble();
-DART_EXPORT Dart_Handle Dart_TypeInt();
-DART_EXPORT Dart_Handle Dart_TypeBoolean();
-DART_EXPORT Dart_Handle Dart_TypeObject();
+DART_EXPORT Dart_Handle Dart_TypeString(void);
+DART_EXPORT Dart_Handle Dart_TypeDouble(void);
+DART_EXPORT Dart_Handle Dart_TypeInt(void);
+DART_EXPORT Dart_Handle Dart_TypeBoolean(void);
+DART_EXPORT Dart_Handle Dart_TypeObject(void);
 
 /**
  * Checks if the two objects are equal.

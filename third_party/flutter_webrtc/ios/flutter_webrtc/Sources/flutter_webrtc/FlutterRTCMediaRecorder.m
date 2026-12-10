@@ -72,12 +72,17 @@
     [self.assetWriter addInput:self.writerInput];
     if (_audioWriter != nil) {
         [self.assetWriter addInput:_audioWriter];
+        __weak FlutterRTCMediaRecorder* weakSelf = self;
         _audioSink.bufferCallback = ^(CMSampleBufferRef buffer){
-            if (self->_audioWriter.readyForMoreMediaData) {
-                if ([self->_audioWriter appendSampleBuffer:buffer])
+            FlutterRTCMediaRecorder* recorder = weakSelf;
+            if (recorder == nil) {
+                return;
+            }
+            if (recorder->_audioWriter.readyForMoreMediaData) {
+                if ([recorder->_audioWriter appendSampleBuffer:buffer])
                     NSLog(@"Audio frame appended");
                 else
-                    NSLog(@"Audioframe not appended %@", self.assetWriter.error);
+                    NSLog(@"Audioframe not appended %@", recorder.assetWriter.error);
             }
         };
     }

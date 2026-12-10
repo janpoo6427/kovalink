@@ -2,7 +2,8 @@
 #import "FlutterRTCAudioSink.h"
 #import "RTCAudioSource+Private.h"
 #include "media_stream_interface.h"
-#include "audio_sink_bridge.cpp"
+#include "audio_sink_bridge.h"
+#include <limits>
 
 @implementation FlutterRTCAudioSink {
     AudioSinkBridge *_bridge;
@@ -27,18 +28,33 @@
 
 void RTCAudioSinkCallback (void *object, const void *audio_data, int bits_per_sample, int sample_rate, size_t number_of_channels, size_t number_of_frames)
 {
+    constexpr size_t maxAudioBufferSize = std::numeric_limits<UInt32>::max();
+    if (bits_per_sample < 8 || number_of_channels == 0 || number_of_frames == 0) {
+        return;
+    }
+    const auto bytesPerSample = static_cast<size_t>(bits_per_sample / 8);
+    if (number_of_channels > maxAudioBufferSize / bytesPerSample) {
+        return;
+    }
+    const auto bytesPerFrame = static_cast<UInt32>(bytesPerSample * number_of_channels);
+    if (number_of_frames > maxAudioBufferSize / bytesPerFrame) {
+        return;
+    }
+    const auto bufferSize = static_cast<UInt32>(bytesPerFrame * number_of_frames);
+    const auto channels = static_cast<UInt32>(number_of_channels);
+
     AudioBufferList audioBufferList;
     AudioBuffer audioBuffer;
     audioBuffer.mData = (void*) audio_data;
-    audioBuffer.mDataByteSize = bits_per_sample / 8 * number_of_channels * number_of_frames;
-    audioBuffer.mNumberChannels = number_of_channels;
+    audioBuffer.mDataByteSize = bufferSize;
+    audioBuffer.mNumberChannels = channels;
     audioBufferList.mNumberBuffers = 1;
     audioBufferList.mBuffers[0] = audioBuffer;
     AudioStreamBasicDescription audioDescription;
-    audioDescription.mBytesPerFrame = bits_per_sample / 8 * number_of_channels;
+    audioDescription.mBytesPerFrame = bytesPerFrame;
     audioDescription.mBitsPerChannel = bits_per_sample;
-    audioDescription.mBytesPerPacket = bits_per_sample / 8 * number_of_channels;
-    audioDescription.mChannelsPerFrame = number_of_channels;
+    audioDescription.mBytesPerPacket = bytesPerFrame;
+    audioDescription.mChannelsPerFrame = channels;
     audioDescription.mFormatID = kAudioFormatLinearPCM;
     audioDescription.mFormatFlags = kAudioFormatFlagIsSignedInteger | kAudioFormatFlagsNativeEndian | kAudioFormatFlagIsPacked;
     audioDescription.mFramesPerPacket = 1;

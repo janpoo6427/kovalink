@@ -575,6 +575,14 @@ outputDirectory : ${outputDirectory.path}
     final objcSources = sources.where((s) => s.endsWith('.m')).toList();
     sources = sources.where((s) => !s.endsWith('.m')).toList();
 
+    // Flutter may pass its own iOS 13 floor to native hooks instead of the
+    // consuming app's deployment target. KovaLink already requires iOS 15.
+    const kovalinkMinimumIOSVersion = 15;
+    final hookIOSVersion = targetOS == OS.iOS ? config.code.iOS.targetVersion : null;
+    final targetIOSVersion = hookIOSVersion != null && hookIOSVersion > kovalinkMinimumIOSVersion
+        ? hookIOSVersion
+        : kovalinkMinimumIOSVersion;
+
     final objcObjectFiles = <String>[];
     if (objcSources.isNotEmpty && targetOS == OS.iOS) {
       final cc = config.code.cCompiler?.compiler.toFilePath() ?? 'clang';
@@ -583,7 +591,7 @@ outputDirectory : ${outputDirectory.path}
       final isSimulator = config.code.iOS.targetSdk == IOSSdk.iPhoneSimulator;
       final sdkName = isSimulator ? 'iphonesimulator' : 'iphoneos';
       final sdkPath = (await Process.run('xcrun', ['--sdk', sdkName, '--show-sdk-path'])).stdout.toString().trim();
-      final targetTriple = isSimulator ? '$archStr-apple-ios-simulator' : '$archStr-apple-ios';
+      final targetTriple = '$archStr-apple-ios$targetIOSVersion${isSimulator ? '-simulator' : ''}';
 
       for (final objcSource in objcSources) {
         final objFile = path.join(Directory.systemTemp.path, '${path.basenameWithoutExtension(objcSource)}.o');
@@ -592,7 +600,6 @@ outputDirectory : ${outputDirectory.path}
           'objective-c',
           '-target',
           targetTriple,
-          '-mios-version-min=13.0',
           '-isysroot',
           sdkPath,
           '-fPIC',
@@ -644,16 +651,17 @@ outputDirectory : ${outputDirectory.path}
       defines: platform == "windows" ? {} : defines,
       flags: [
         if (targetOS == OS.macOS) '-mmacosx-version-min=13.0',
-        if (targetOS == OS.iOS) '-mios-version-min=13.0',
+        if (targetOS == OS.iOS && targetIOSVersion != hookIOSVersion)
+          '-mios-version-min=$targetIOSVersion',
         if (objcObjectFiles.isNotEmpty) ...['-lthermion_objc', '-L${Directory.systemTemp.path}'],
         ...flags,
         ...frameworks,
-        // Keep every non-Linux link command unchanged. GNU ld processes
+        // CBuilder already links libc++ on iOS. GNU ld processes
         // static archives from left to right, and CBuilder emits flags before
         // the source files, so Linux archives use `libraries` below instead.
         if (targetOS != OS.windows && targetOS != OS.linux) ...[
           ...libs.map((lib) => "-l$lib"),
-          if (targetOS != OS.android) ...["-lc++", ""],
+          if (targetOS != OS.android && targetOS != OS.iOS) ...["-lc++", ""],
           "-L$libDir",
         ],
         if (targetOS == OS.linux) "-L$libDir",
@@ -663,7 +671,7 @@ outputDirectory : ${outputDirectory.path}
           // Linux fail at link time instead of deferring the error to
           // dlopen, where missing archive dependencies are harder to trace.
           '-Wl,-z,defs',
-        ] else if (targetOS != OS.windows && targetOS != OS.android)
+        ] else if (targetOS != OS.windows && targetOS != OS.android && targetOS != OS.iOS)
           '-lc++',
         if (platform == "windows") ...[
           ...includeDirs.map((d) => "/I${path.join(pkgRootFilePath, d)}"),

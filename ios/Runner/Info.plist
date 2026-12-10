@@ -35,6 +35,8 @@
 	<array>
 		<string>_kovalink._tcp</string>
 	</array>
+	<key>NSCameraUsageDescription</key>
+	<string>KovaLink의 도로 화면은 연결된 콤마 기기의 카메라에서 수신한 영상을 표시합니다.</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결할 때 써요.</string>
 	<key>UIApplicationSceneManifest</key>

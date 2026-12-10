@@ -2,6 +2,15 @@
 #import "AudioUtils.h"
 #import <AVFoundation/AVFoundation.h>
 
+// The iOS 26 SDK renamed this option without changing its value or behavior.
+#if __IPHONE_OS_VERSION_MAX_ALLOWED >= 260000
+static const AVAudioSessionCategoryOptions FlutterRTCBluetoothHFP =
+    AVAudioSessionCategoryOptionAllowBluetoothHFP;
+#else
+static const AVAudioSessionCategoryOptions FlutterRTCBluetoothHFP =
+    AVAudioSessionCategoryOptionAllowBluetooth;
+#endif
+
 @implementation AudioUtils
 
 + (void)ensureAudioSessionWithRecording:(BOOL)recording {
@@ -23,7 +32,7 @@
           session.category != AVAudioSessionCategoryMultiRoute) {
         config.category = AVAudioSessionCategoryPlayAndRecord;
         config.categoryOptions =
-            AVAudioSessionCategoryOptionAllowBluetooth |
+            FlutterRTCBluetoothHFP |
             AVAudioSessionCategoryOptionAllowBluetoothA2DP |
             AVAudioSessionCategoryOptionAllowAirPlay;
         success = [session setCategory:config.category withOptions:config.categoryOptions error:&error];
@@ -83,7 +92,7 @@
     BOOL success = [session setCategory:config.category
                             withOptions:AVAudioSessionCategoryOptionAllowAirPlay |
                                         AVAudioSessionCategoryOptionAllowBluetoothA2DP |
-                                        AVAudioSessionCategoryOptionAllowBluetooth
+                                        FlutterRTCBluetoothHFP
                                   error:&error];
 
     success = [session.session overrideOutputAudioPort:kAudioSessionOverrideAudioRoute_None
@@ -96,7 +105,7 @@
                             withOptions:AVAudioSessionCategoryOptionDefaultToSpeaker |
                                         AVAudioSessionCategoryOptionAllowAirPlay |
                                         AVAudioSessionCategoryOptionAllowBluetoothA2DP |
-                                        AVAudioSessionCategoryOptionAllowBluetooth
+                                        FlutterRTCBluetoothHFP
                                   error:&error];
 
     success = [session overrideOutputAudioPort:AVAudioSessionPortOverrideSpeaker
@@ -116,7 +125,7 @@
   BOOL success = [session setCategory:config.category
                           withOptions:AVAudioSessionCategoryOptionAllowAirPlay |
                                       AVAudioSessionCategoryOptionAllowBluetoothA2DP |
-                                      AVAudioSessionCategoryOptionAllowBluetooth |
+                                      FlutterRTCBluetoothHFP |
                                       AVAudioSessionCategoryOptionDefaultToSpeaker
                                 error:&error];
 
@@ -206,7 +215,7 @@
       } else if([@"duckOthers" isEqualToString:option]) {
         config.categoryOptions |= AVAudioSessionCategoryOptionDuckOthers;
       } else if([@"allowBluetooth" isEqualToString:option]) {
-        config.categoryOptions |= AVAudioSessionCategoryOptionAllowBluetooth;
+        config.categoryOptions |= FlutterRTCBluetoothHFP;
       } else if([@"allowBluetoothA2DP" isEqualToString:option]) {
         config.categoryOptions |= AVAudioSessionCategoryOptionAllowBluetoothA2DP;
       } else if([@"allowAirPlay" isEqualToString:option]) {

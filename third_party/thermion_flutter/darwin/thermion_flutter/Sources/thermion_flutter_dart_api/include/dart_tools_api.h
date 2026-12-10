@@ -277,7 +277,7 @@ DART_EXPORT char* Dart_SetFileModifiedCallback(
 /**
  * Returns true if isolate is currently reloading.
  */
-DART_EXPORT bool Dart_IsReloading();
+DART_EXPORT bool Dart_IsReloading(void);
 
 /*
  * ========
@@ -324,21 +324,21 @@ DART_EXPORT bool Dart_SetEnabledTimelineCategory(const char* categories);
  *
  * \return A timestamp that can be passed to the timeline system.
  */
-DART_EXPORT int64_t Dart_TimelineGetMicros();
+DART_EXPORT int64_t Dart_TimelineGetMicros(void);
 
 /**
  * Returns a raw timestamp in from the monotonic clock.
  *
  * \return A raw timestamp from the monotonic clock.
  */
-DART_EXPORT int64_t Dart_TimelineGetTicks();
+DART_EXPORT int64_t Dart_TimelineGetTicks(void);
 
 /**
  * Returns the frequency of the monotonic clock.
  *
  * \return The frequency of the monotonic clock.
  */
-DART_EXPORT int64_t Dart_TimelineGetTicksFrequency();
+DART_EXPORT int64_t Dart_TimelineGetTicksFrequency(void);
 
 typedef enum {
   Dart_Timeline_Event_Begin,          // Phase = 'B'.
@@ -539,14 +539,14 @@ Dart_IsolateGroupHeapNewExternalMetric(Dart_IsolateGroup group);  // Byte
  *
  * \return The currently set UserTag instance.
  */
-DART_EXPORT Dart_Handle Dart_GetCurrentUserTag();
+DART_EXPORT Dart_Handle Dart_GetCurrentUserTag(void);
 
 /*
  * Gets the current Dart thread's default UserTag instance.
  *
  * \return The default UserTag with label 'Default'
  */
-DART_EXPORT Dart_Handle Dart_GetDefaultUserTag();
+DART_EXPORT Dart_Handle Dart_GetDefaultUserTag(void);
 
 /*
  * Creates a new UserTag instance.
