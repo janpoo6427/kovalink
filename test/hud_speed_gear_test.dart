@@ -16,6 +16,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/models/display_units.dart';
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
@@ -85,11 +86,20 @@ Future<void> _expectPartsStayPut(
       greaterThanOrEqualTo(parts['numberRow']!.left - 2),
       reason: '$reason: $shown ${unit.label} starts left of its row',
     );
-    expect(
-      digits.right,
-      lessThanOrEqualTo(parts['unit']!.left + 2),
-      reason: '$reason: $shown ${unit.label} runs into the unit',
-    );
+    if (HudLayout.isShort(size)) {
+      expect(
+        digits.bottom,
+        lessThanOrEqualTo(parts['unit']!.top + 2),
+        reason: '$reason: stacked unit must remain below full-size digits',
+      );
+      expect(digits.overlaps(parts['unit']!), isFalse);
+    } else {
+      expect(
+        digits.right,
+        lessThanOrEqualTo(parts['unit']!.left + 2),
+        reason: '$reason: $shown ${unit.label} runs into the unit',
+      );
+    }
   }
 }
 

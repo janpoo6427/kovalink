@@ -81,6 +81,13 @@ void main() {
                 rect.width,
                 closeTo(size.width - 2 * HudLayout.margin, .01),
               );
+            } else if (HudLayout.isShort(size)) {
+              final signal = t.getRect(find.byType(SignalPill));
+              expect(
+                rect.left,
+                greaterThanOrEqualTo(signal.right + HudLayout.gap),
+              );
+              expect(rect.top, signal.top);
             } else {
               expect(rect.left, greaterThan(size.width * .45));
             }

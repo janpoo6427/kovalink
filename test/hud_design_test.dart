@@ -586,7 +586,13 @@ void main() {
           expect(gear.right, lessThanOrEqualTo(set.left - HudLayout.gap));
         }
         expect(sign.width, 64);
-        expect(sign.right, closeTo(size.width - HudLayout.margin, .01));
+        expect(
+          sign.right,
+          closeTo(
+            HudLayout.isShort(size) ? 272 : size.width - HudLayout.margin,
+            .01,
+          ),
+        );
         expect(sign.overlaps(digits), isFalse);
         expect(sign.overlaps(gear), isFalse);
         expect(sign.overlaps(t.getRect(support)), isFalse);

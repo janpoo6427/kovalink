@@ -162,12 +162,10 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
           builder: (context, _) => LayoutBuilder(
             builder: (context, box) {
               final low =
-                  box.maxWidth <= 680 &&
                   box.maxWidth > box.maxHeight &&
-                  box.maxHeight < 340 &&
-                  (widget.controller.mode == GatewayMode.demo ||
-                      widget.controller.mode == GatewayMode.live) &&
-                  widget.controller.scene.speedMps > 0;
+                  box.maxHeight < 520 &&
+                  (widget.controller.mode == GatewayMode.live ||
+                      widget.controller.mode == GatewayMode.demo);
               if (!low) {
                 return Column(
                   children: [

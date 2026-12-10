@@ -7,11 +7,17 @@ import 'package:kovalink/src/models/road_scene.dart';
 /// Reuses the former LaneGuidancePill's standard icons and blue palette, with
 /// bounded equal-width cells instead of an unbounded intrinsic-width row.
 class LaneGuidanceStrip extends StatelessWidget {
-  const LaneGuidanceStrip({required this.lanes, this.dense = false, super.key});
+  const LaneGuidanceStrip({
+    required this.lanes,
+    this.dense = false,
+    this.prominent = false,
+    super.key,
+  });
 
   static const height = 42.0;
   final List<LaneGuide> lanes;
   final bool dense;
+  final bool prominent;
   static double heightFor(BuildContext context) =>
       MediaQuery.sizeOf(context).width < 360 ||
           MediaQuery.sizeOf(context).height < 360
@@ -23,7 +29,11 @@ class LaneGuidanceStrip extends StatelessWidget {
     if (lanes.isEmpty) return const SizedBox.shrink();
     return SizedBox(
       key: const ValueKey('lane-guidance-strip'),
-      height: dense ? 26 : height,
+      height: prominent
+          ? 36
+          : dense
+          ? 26
+          : height,
       child: Padding(
         padding: EdgeInsets.only(top: dense ? 0 : 4, bottom: dense ? 0 : 4),
         child: Row(
@@ -63,7 +73,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                   if (lane.directions.isEmpty)
                     Icon(
                       Icons.remove_rounded,
-                      size: 20,
+                      size: prominent ? 28 : 20,
                       color: lane.recommended ? Colors.white : HudColors.ink,
                     ),
                   if (lane.directions.length == 2 &&
@@ -72,7 +82,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                           lane.directions.contains(LaneDirection.left)))
                     CustomPaint(
                       key: ValueKey('lane-combined-arrow-$index'),
-                      size: const Size(24, 20),
+                      size: prominent ? const Size(32, 28) : const Size(24, 20),
                       painter: _BranchArrow(
                         left: lane.directions.contains(LaneDirection.left),
                         color: lane.recommended ? Colors.white : HudColors.ink,
@@ -87,7 +97,7 @@ class LaneGuidanceStrip extends StatelessWidget {
                           LaneDirection.uTurn => Icons.u_turn_left_rounded,
                           LaneDirection.straight => Icons.arrow_upward_rounded,
                         },
-                        size: 20,
+                        size: prominent ? 28 : 20,
                         color: lane.recommended ? Colors.white : HudColors.ink,
                       ),
                 ],

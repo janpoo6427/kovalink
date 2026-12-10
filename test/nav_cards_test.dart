@@ -83,52 +83,57 @@ Future<HudLayout> pumpHud(
 }
 
 void main() {
-  testWidgets('landscape lane dock clears complete speed signs and captions', (
-    t,
-  ) async {
-    const size = Size(915, 308);
-    t.view.physicalSize = size;
-    t.view.devicePixelRatio = 1;
-    addTearDown(t.view.reset);
-    final data = RoadScene.fromJson({
-      ...frame(navigation: v2, tbt: turn),
-      'laneGuidance': [
-        {
-          'directions': ['left'],
-          'recommended': true,
-        },
-        {
-          'directions': ['straight'],
-          'recommended': false,
-        },
-      ],
-    });
-    await t.pumpWidget(
-      MaterialApp(
-        home: Scaffold(
-          body: DriveHud(
-            scene: data,
-            compact: false,
-            bottomControlsReserved: true,
-            projectedEgo: const Rect.fromLTWH(430, 220, 50, 40),
+  testWidgets(
+    'landscape top ribbon clears complete left-bank signs and captions',
+    (t) async {
+      const size = Size(915, 308);
+      t.view.physicalSize = size;
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final data = RoadScene.fromJson({
+        ...frame(navigation: v2, tbt: turn),
+        'laneGuidance': [
+          {
+            'directions': ['left'],
+            'recommended': true,
+          },
+          {
+            'directions': ['straight'],
+            'recommended': false,
+          },
+        ],
+      });
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: DriveHud(
+              scene: data,
+              compact: false,
+              bottomControlsReserved: true,
+              projectedEgo: const Rect.fromLTWH(430, 220, 50, 40),
+            ),
           ),
         ),
-      ),
-    );
-    final lane = t.getRect(find.byKey(const ValueKey('vehicle-lane-guidance')));
-    final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
-    for (final sign in [
-      find.byType(SetSpeedSign),
-      find.byType(SpeedLimitSign),
-    ]) {
-      expect(
-        lane.top,
-        greaterThanOrEqualTo(t.getRect(sign).bottom + HudLayout.gap),
       );
-      expect(route.overlaps(t.getRect(sign)), isFalse);
-    }
-    expect(t.takeException(), isNull);
-  });
+      final lane = t.getRect(
+        find.byKey(const ValueKey('vehicle-lane-guidance')),
+      );
+      final route = t.getRect(find.byKey(const ValueKey('tbt-card')));
+      for (final sign in [
+        find.byType(SetSpeedSign),
+        find.byType(SpeedLimitSign),
+      ]) {
+        // New position contract: beside the left bank, not below its captions.
+        expect(lane.overlaps(t.getRect(sign)), isFalse);
+        expect(
+          lane.left,
+          greaterThanOrEqualTo(t.getRect(sign).right + HudLayout.gap),
+        );
+        expect(route.overlaps(t.getRect(sign)), isFalse);
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
 
   testWidgets('low-height rail retains full route and lane rows', (t) async {
     const size = Size(640, 288);
@@ -171,7 +176,7 @@ void main() {
     final lanes = t.getRect(
       find.byKey(const ValueKey('vehicle-lane-guidance')),
     );
-    expect(route.width, 250);
+    expect(route.width, 344); // Wider shallow ribbon replaces the 250px dock.
     expect(lanes.top, route.bottom);
     expect(lanes.top, greaterThanOrEqualTo(0));
     expect(route.bottom, lessThanOrEqualTo(288));

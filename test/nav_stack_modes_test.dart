@@ -62,10 +62,21 @@ void main() {
             ),
           );
           final nav = t.getRect(find.byKey(const ValueKey('tbt-card')));
-          expect(
-            nav.top,
-            greaterThanOrEqualTo(t.getRect(find.byType(SignalPill)).bottom + 8),
-          );
+          final signal = t.getRect(find.byType(SignalPill));
+          if (HudLayout.isShort(size)) {
+            expect(
+              nav.left,
+              greaterThanOrEqualTo(signal.right + HudLayout.gap),
+            );
+            expect(nav.top, signal.top);
+          } else {
+            expect(
+              nav.top,
+              greaterThanOrEqualTo(
+                t.getRect(find.byType(SignalPill)).bottom + 8,
+              ),
+            );
+          }
           final lane = find.byKey(const ValueKey('vehicle-lane-guidance'));
           if (lanes) {
             expect(t.getRect(lane).top, nav.bottom);

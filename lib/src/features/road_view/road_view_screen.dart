@@ -440,6 +440,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 lowHeightRail: widget.lowHeightRail,
               ),
               landscape: !portrait,
+              roadRibbon: HudLayout.isShort(constraints.biggest),
               showLanes:
                   mode == RoadViewMode.scene &&
                   !_parkTarget &&
@@ -465,17 +466,76 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   : 0,
             );
             final notice = dockLayout.noticeArea;
-            if (dockSize.height > 0 &&
+            if ((dockSize.height > 0 || dockLayout.topRibbon) &&
                 !_parkTarget &&
                 widget.viewpoint == SceneViewpoint.chase &&
                 mode == RoadViewMode.scene) {
+              if (dockLayout.topRibbon &&
+                  roadFrame.camera is PerspectiveCamera) {
+                // Solve a shallow chase view beneath the ribbon, rather than
+                // squeezing focal length into the old right-dock corridor.
+                // Preserve actual yaw/roll and all scene data from the director.
+                final original = roadFrame.camera as PerspectiveCamera;
+                final farTop = math.max(
+                  60.0,
+                  dockLayout.navigationArea.bottom + 4,
+                );
+                // Fit the actual 170m road mesh endpoint, not the mathematical
+                // horizon beyond all rendered geometry. Otherwise a blank band
+                // steals the very forward-road area this layout reserves.
+                PerspectiveCamera candidate(double horizon) =>
+                    PerspectiveCamera.framed(
+                      constraints.biggest,
+                      egoWidthFraction: math.min(
+                        constraints.maxWidth >= 1100 ? .045 : .03,
+                        (constraints.maxWidth - 296) *
+                            .09 /
+                            constraints.maxWidth,
+                      ),
+                      distance: constraints.maxWidth >= 1100 ? 32 : 45,
+                      horizonFraction: horizon / constraints.maxHeight,
+                      contactFraction:
+                          (constraints.maxHeight - 4) / constraints.maxHeight,
+                    );
+                var low = -constraints.maxHeight;
+                var high = farTop;
+                for (var i = 0; i < 24; i++) {
+                  final mid = (low + high) / 2;
+                  final far = candidate(mid).project(const V3(170, 0, 0));
+                  if (far != null && far.offset.dy > farTop) {
+                    high = mid;
+                  } else {
+                    low = mid;
+                  }
+                }
+                final framed = candidate((low + high) / 2);
+                roadFrame = DirectorFrame(
+                  camera: PerspectiveCamera(
+                    eye: framed.eye,
+                    pitchRadians: framed.pitchRadians,
+                    yawRadians: original.yawRadians,
+                    focalPixels: framed.focalPixels,
+                    center: Offset(
+                      (280 + constraints.maxWidth - 16) / 2,
+                      framed.center.dy,
+                    ),
+                    viewportSize: constraints.biggest,
+                  ),
+                  rollRadians: roadFrame.rollRadians,
+                  path: roadFrame.path,
+                  blindSpots: roadFrame.blindSpots,
+                  leadTone: roadFrame.leadTone,
+                );
+              }
               final ego = VehicleLaneGuidance.projectEgo(
                 roadFrame,
                 constraints.biggest,
                 _vehicleModel.profile,
               );
               final camera = roadFrame.camera;
-              if (ego != null && camera is PerspectiveCamera) {
+              if (ego != null &&
+                  camera is PerspectiveCamera &&
+                  !dockLayout.topRibbon) {
                 // Fit a quieter, smaller vehicle scene into the information
                 // corridor instead of merely translating the large hero view.
                 final left = HudLayout.isShort(constraints.biggest)

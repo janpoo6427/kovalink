@@ -52,10 +52,18 @@ void main() {
         );
         // Navigation is now anchored to the indicators, not the footer.
         expect(external.navigationArea, old.navigationArea);
-        expect(
-          external.navigationArea.top,
-          greaterThanOrEqualTo(external.signalRow.bottom + HudLayout.gap),
-        );
+        if (external.topRibbon) {
+          expect(external.navigationArea.top, external.signalRow.top);
+          expect(
+            external.navigationArea.left,
+            greaterThanOrEqualTo(external.signalRow.right + HudLayout.gap),
+          );
+        } else {
+          expect(
+            external.navigationArea.top,
+            greaterThanOrEqualTo(external.signalRow.bottom + HudLayout.gap),
+          );
+        }
         expect(
           external.noticeArea.area.bottom,
           lessThanOrEqualTo(size.height - HudLayout.buttonsClear),
@@ -183,9 +191,8 @@ void main() {
           final pair = t.getRect(
             find.byKey(const ValueKey("drive-speed-pair")),
           );
-          if (size == const Size(640, 336)) {
-            // Newly-added rail case: signs are to the LEFT, not above nav.
-            // Preserve original vertical assertion on every existing size.
+          if (HudLayout.isShort(size)) {
+            // Short landscape now puts signs LEFT of navigation.
             expect(navRect.left, greaterThan(pair.right));
             expect(navRect.overlaps(pair), isFalse);
           } else {
@@ -197,7 +204,12 @@ void main() {
           final objects = t.getRect(
             find.byKey(const ValueKey("objects-unavailable")),
           );
-          expect(objects.top, greaterThanOrEqualTo(support.bottom));
+          if (HudLayout.isShort(size)) {
+            expect(objects.left, greaterThanOrEqualTo(support.right));
+            expect(objects.overlaps(support), isFalse);
+          } else {
+            expect(objects.top, greaterThanOrEqualTo(support.bottom));
+          }
           if (size.width > size.height) {
             expect(
               objects.overlaps(

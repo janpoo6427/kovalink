@@ -147,6 +147,7 @@ class DriveHud extends StatelessWidget {
                   lowHeightRail: lowHeightRail,
                 ),
                 landscape: box.maxWidth > box.maxHeight,
+                roadRibbon: HudLayout.isShort(box.biggest),
                 showLanes: projectedEgo != null,
               ),
               // The same for every speed (a 3-digit box).
@@ -220,11 +221,12 @@ class DriveHud extends StatelessWidget {
               splitStatus: layout.reflow,
               numberScaleCap: layout.reflow ? 1.0 : null,
               showObjectsNotice: !layout.portraitSignalStack,
+              stackNumber: layout.topRibbon,
             ),
           ),
         if (showNumbers && layout.reflow)
           Positioned(
-            left: layout.lowHeightRail ? 180 : HudLayout.margin,
+            left: HudLayout.margin,
             top: layout.supportTop,
             width: layout.supportWidth,
             child: Builder(
@@ -237,8 +239,26 @@ class DriveHud extends StatelessWidget {
                   compact: true,
                   onSupportPressed: onSupportPressed,
                   statusOnly: true,
-                  showObjectsNotice: !layout.portraitSignalStack,
+                  showObjectsNotice:
+                      !layout.portraitSignalStack && !layout.topRibbon,
                 )._status(context),
+              ),
+            ),
+          ),
+        if (layout.topRibbon &&
+            showNumbers &&
+            scene.telemetryFresh &&
+            !scene.objectsReported)
+          Positioned(
+            left: 280,
+            top: layout.navigationArea.bottom + HudLayout.gap,
+            child: const Text(
+              '주변 차량 정보 확인 중',
+              key: ValueKey('objects-unavailable'),
+              style: TextStyle(
+                fontSize: 12,
+                color: HudColors.unit,
+                shadows: HudColors.textHalo,
               ),
             ),
           ),
@@ -265,17 +285,21 @@ class DriveHud extends StatelessWidget {
         ),
         if (showNumbers)
           Positioned(
-            right: layout.lowHeightRail
-                ? layout.size.width - 158
+            right: layout.topRibbon
+                ? layout.size.width - 272
                 : HudLayout.margin,
             top: layout.limitTop,
             child: Row(
               key: const ValueKey('drive-speed-pair'),
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SetSpeedSign(scene: scene, unit: unit),
+                SetSpeedSign(scene: scene, unit: unit, tight: layout.topRibbon),
                 const SizedBox(width: 8),
-                SpeedLimitSign(limitKph: scene.speedLimitKph, unit: unit),
+                SpeedLimitSign(
+                  limitKph: scene.speedLimitKph,
+                  unit: unit,
+                  tight: layout.topRibbon,
+                ),
               ],
             ),
           ),
@@ -288,6 +312,7 @@ class DriveHud extends StatelessWidget {
               scene: scene,
               compact: small,
               single: layout.short,
+              roadRibbon: layout.topRibbon,
               showLanes: projectedEgo != null,
             ),
           ),
@@ -379,6 +404,9 @@ class HudLayout {
 
   bool get small => compact || short;
 
+  /// Low landscape uses a left instrument bank and a shallow top route strip.
+  bool get topRibbon => short;
+
   // At large text on a narrow phone, the speed/unit/gear row uses the
   // full width and the limit moves onto the status row, never over digits.
   // Reserve guidance independently from the vehicle scene. On narrow large
@@ -386,18 +414,23 @@ class HudLayout {
   // another central row. No warning text or navigation text is discarded.
   bool get reflow =>
       showNumbers &&
-      ((small && size.width < 520 && textScale >= 1.4) ||
+      (topRibbon ||
+          (small && size.width < 520 && textScale >= 1.4) ||
           (short && (textScale >= 1.4 || size.width <= 680)));
   bool get stackedLimit => false;
-  double get speedTopPosition => speedTop;
-  double get speedAvailableWidth => reflow
+  double get speedTopPosition => topRibbon ? 54 : speedTop;
+  double get speedAvailableWidth => topRibbon
+      ? 112
+      : reflow
       ? (short ? 180 : size.width - 2 * margin - 152)
       : size.width - 2 * margin - (short || !small ? 0 : 152);
   double get speedNumberBottom => speedTop + 64 * (reflow ? 1 : textScale);
-  double get limitTop => lowHeightRail ? 86 : speedTop;
-  double get supportTop => lowHeightRail ? 86 : 112;
-  double get supportWidth => lowHeightRail
-      ? 180
+  double get limitTop => topRibbon ? 52 : speedTop;
+  double get supportTop => topRibbon
+      ? math.max(136, limitTop + 64 + 13.2 * math.min(textScale, 1.6))
+      : 112;
+  double get supportWidth => topRibbon
+      ? 232
       : short && reflow
       ? 240
       : size.width - 2 * margin;
@@ -427,24 +460,8 @@ class HudLayout {
   /// The blinker row: same place and size with or without a traffic
   /// light.
   Rect get signalRow {
-    if (short && size.width <= 680) {
-      // Left rail already uses rows for speed, signs and support. Keep the
-      // signals on the free top strip rather than across the support target.
-      // Use the same strip when stopped (the shell then disables lowHeightRail).
-      return Rect.fromLTWH(
-        280,
-        16,
-        math.min(300, size.width - 296),
-        SignalPill.height,
-      );
-    }
-    if (reflow && short) {
-      return Rect.fromLTWH(
-        210,
-        16,
-        math.min(204, size.width - 386),
-        SignalPill.height,
-      );
+    if (topRibbon) {
+      return const Rect.fromLTWH(margin, 8, 256, SignalPill.height);
     }
     final speedClear = speedRowRight + gap;
     final left = short && showNumbers && !shortStackedSignals
@@ -473,7 +490,7 @@ class HudLayout {
 
   /// Shared constraint for measuring, painting and lane reservations.
   static double navigationMaxWidth(Size size, {bool lowHeightRail = false}) {
-    if (lowHeightRail) return math.max(160, size.width - 390);
+    if (isShort(size)) return math.max(160, size.width - 296);
     if (size.width > size.height) {
       return math.min(400, math.max(280, size.width * .40));
     }
@@ -483,8 +500,8 @@ class HudLayout {
   /// Logical instrument bounds for camera/control clearance; never a painted card.
   Rect get cockpitArea {
     if (!showNumbers) return signalRow.inflate(8);
-    if (lowHeightRail) {
-      return Rect.fromLTWH(16, 8, 248, math.min(size.height - 16, 228));
+    if (topRibbon) {
+      return Rect.fromLTWH(16, 8, 256, math.min(size.height - 16, 274));
     }
     if (short) {
       return Rect.fromLTWH(
@@ -526,12 +543,14 @@ class HudLayout {
         !lowHeightRail &&
         size.width > size.height &&
         left < size.width - margin;
-    final top = math.max(
-      signalRow.bottom + gap,
-      clearsSigns
-          ? limitTop + 64 + 8 + 18 * math.min(textScale, 1.3) + gap
-          : 0.0,
-    );
+    final top = topRibbon
+        ? 8.0
+        : math.max(
+            signalRow.bottom + gap,
+            clearsSigns
+                ? limitTop + 64 + 8 + 18 * math.min(textScale, 1.3) + gap
+                : 0.0,
+          );
     return Rect.fromLTWH(left, top, width, height);
   }
 
@@ -665,6 +684,7 @@ class SpeedCluster extends StatelessWidget {
     this.splitStatus = false,
     this.statusOnly = false,
     this.numberScaleCap,
+    this.stackNumber = false,
     this.showObjectsNotice = true,
     super.key,
   });
@@ -672,6 +692,7 @@ class SpeedCluster extends StatelessWidget {
   final double? statusWidth;
   final bool splitStatus;
   final bool statusOnly;
+  final bool stackNumber;
   final double? numberScaleCap;
 
   /// False only when DriveHud paints the same notice below portrait signals.
@@ -753,7 +774,9 @@ class SpeedCluster extends StatelessWidget {
             key: const ValueKey('speed-number'),
             width: HudText.widest(
               context,
-              numberStyle(compact: true).copyWith(fontSize: 46),
+              numberStyle(
+                compact: true,
+              ).copyWith(fontSize: stackNumber ? 64 : 46),
               _threeDigits,
             ),
             child: Text(
@@ -762,7 +785,7 @@ class SpeedCluster extends StatelessWidget {
               maxLines: 1,
               softWrap: false,
               style: numberStyle(compact: true).copyWith(
-                fontSize: 46,
+                fontSize: stackNumber ? 64 : 46,
                 color: scene.telemetryFresh ? HudColors.ink : HudColors.unit,
                 shadows: _speedHalo,
                 fontWeight: scene.telemetryFresh
@@ -771,15 +794,26 @@ class SpeedCluster extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 4),
-          Padding(
-            padding: const EdgeInsets.only(bottom: 4),
-            child: Text(unit.label, style: unitStyle),
-          ),
+          if (!stackNumber) const SizedBox(width: 4),
+          if (!stackNumber)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(unit.label, style: unitStyle),
+            ),
         ],
       ),
-      const SizedBox(height: 3),
-      GearRow(gear: scene.gear),
+      SizedBox(height: stackNumber ? 16 : 3),
+      if (stackNumber)
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(unit.label, style: unitStyle),
+            const SizedBox(width: 4),
+            GearRow(gear: scene.gear),
+          ],
+        )
+      else
+        GearRow(gear: scene.gear),
     ],
   );
 
@@ -1357,7 +1391,13 @@ class _SpeedSignLabel extends StatelessWidget {
 
 /// Same 64px column and label baseline as the adjacent speed limit.
 class SetSpeedSign extends StatelessWidget {
-  const SetSpeedSign({required this.scene, required this.unit, super.key});
+  const SetSpeedSign({
+    required this.scene,
+    required this.unit,
+    this.tight = false,
+    super.key,
+  });
+  final bool tight;
   final RoadScene scene;
   final SpeedUnit unit;
 
@@ -1383,7 +1423,7 @@ class SetSpeedSign extends StatelessWidget {
                 : '—',
           ),
         ),
-        const SizedBox(height: 8),
+        SizedBox(height: tight ? 0 : 8),
         const _SpeedSignLabel('설정'),
       ],
     ),
@@ -1391,7 +1431,13 @@ class SetSpeedSign extends StatelessWidget {
 }
 
 class SpeedLimitSign extends StatelessWidget {
-  const SpeedLimitSign({required this.limitKph, required this.unit, super.key});
+  const SpeedLimitSign({
+    required this.limitKph,
+    required this.unit,
+    this.tight = false,
+    super.key,
+  });
+  final bool tight;
 
   final double? limitKph;
   final SpeedUnit unit;
@@ -1414,7 +1460,7 @@ class SpeedLimitSign extends StatelessWidget {
             ),
             child: _SpeedSignNumber(value?.toString() ?? '–'),
           ),
-          const SizedBox(height: 5),
+          SizedBox(height: tight ? 0 : 5),
           const _SpeedSignLabel('제한속도'),
         ],
       ),

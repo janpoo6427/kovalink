@@ -13,12 +13,14 @@ class NavCards extends StatefulWidget {
     required this.compact,
     this.single = false,
     this.showLanes = false,
+    this.roadRibbon = false,
     super.key,
   });
 
   final RoadScene scene;
   final bool compact;
   final bool showLanes;
+  final bool roadRibbon;
 
   /// Retained for callers; only the turn-by-turn card is shown.
   final bool single;
@@ -33,21 +35,34 @@ class NavCards extends StatefulWidget {
     required double maxWidth,
     required bool landscape,
     bool showLanes = false,
+    bool? roadRibbon,
   }) {
     if (!showsTbt(scene)) return Size(math.min(width, maxWidth), 0);
     // Use the complete reserved rail, not a second 320px cap. A 366px
     // landscape rail can place route details beside the primary maneuver,
     // keeping the full lane row below the speed-sign captions.
-    final cardWidth = math.min(maxWidth, width);
+    final ribbon =
+        roadRibbon ??
+        (landscape && HudLayout.isShort(MediaQuery.sizeOf(context)));
+    final cardWidth = ribbon ? maxWidth : math.min(maxWidth, width);
+    final parallel =
+        ribbon &&
+        cardWidth >= 800 &&
+        showLanes &&
+        scene.laneGuidance.isNotEmpty;
+    final routeWidth = parallel ? cardWidth * .65 - 4 : cardWidth;
+    final routeHeight = _GuidanceLayout(
+      context,
+      scene.tbt!,
+      scene.navigation!,
+      routeWidth,
+      roadRibbon: ribbon,
+    ).height;
     return Size(
       cardWidth,
-      _GuidanceLayout(
-            context,
-            scene.tbt!,
-            scene.navigation!,
-            cardWidth,
-          ).height +
-          (showLanes && scene.laneGuidance.isNotEmpty ? 40 : 0),
+      parallel
+          ? math.max(routeHeight, 40)
+          : routeHeight + (showLanes && scene.laneGuidance.isNotEmpty ? 40 : 0),
     );
   }
 
@@ -114,31 +129,59 @@ class _NavCardsState extends State<NavCards> {
     // HudLayout already measured this exact rail width. Do not independently
     // constrain from full-screen MediaQuery (split-view / low-height differ).
     return LayoutBuilder(
-      builder: (context, box) => SizedBox(
-        width: box.maxWidth.isFinite ? box.maxWidth : NavCards.width,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            TbtCard(tbt: tbt, link: scene.navigation!, compact: compact),
-            if (widget.showLanes && scene.laneGuidance.isNotEmpty)
-              Container(
-                key: const ValueKey('vehicle-lane-guidance'),
-                height: 40,
-                padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-                decoration: BoxDecoration(
-                  color: HudColors.cardGlass,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: HudColors.faint),
+      builder: (context, box) {
+        final width = box.maxWidth.isFinite ? box.maxWidth : NavCards.width;
+        final parallel =
+            widget.roadRibbon &&
+            width >= 800 &&
+            widget.showLanes &&
+            scene.laneGuidance.isNotEmpty;
+        final route = TbtCard(
+          tbt: tbt,
+          link: scene.navigation!,
+          compact: compact,
+          roadRibbon: widget.roadRibbon,
+        );
+        final lanes = Container(
+          key: const ValueKey('vehicle-lane-guidance'),
+          height: 40,
+          padding: EdgeInsets.symmetric(
+            horizontal: widget.roadRibbon ? 6 : 16,
+            vertical: 2,
+          ),
+          decoration: BoxDecoration(
+            color: HudColors.cardGlass,
+            borderRadius: BorderRadius.circular(16),
+            border: Border.all(color: HudColors.faint),
+          ),
+          child: LaneGuidanceStrip(
+            lanes: scene.laneGuidance,
+            dense: true,
+            prominent: widget.roadRibbon,
+          ),
+        );
+        return SizedBox(
+          width: width,
+          child: parallel
+              ? Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SizedBox(width: width * .65 - 4, child: route),
+                    const SizedBox(width: 8),
+                    Expanded(child: lanes),
+                  ],
+                )
+              : Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    route,
+                    if (widget.showLanes && scene.laneGuidance.isNotEmpty)
+                      lanes,
+                  ],
                 ),
-                child: LaneGuidanceStrip(
-                  lanes: scene.laneGuidance,
-                  dense: true,
-                ),
-              ),
-          ],
-        ),
-      ),
+        );
+      },
     );
   }
 }
@@ -159,22 +202,30 @@ class TbtCard extends StatelessWidget {
     required this.tbt,
     required this.link,
     this.compact = false,
+    this.roadRibbon = false,
     super.key,
   });
 
   final TbtInstruction tbt;
   final NavigationLink link;
   final bool compact;
+  final bool roadRibbon;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
-      final layout = _GuidanceLayout(context, tbt, link, box.maxWidth);
+      final layout = _GuidanceLayout(
+        context,
+        tbt,
+        link,
+        box.maxWidth,
+        roadRibbon: roadRibbon,
+      );
       return _Card(
         key: const ValueKey('tbt-card'),
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(layout.padding),
         child: SizedBox(
-          height: layout.height - 32,
+          height: layout.height - 2 * layout.padding,
           child: layout.ribbon
               ? layout.ribbonContent()
               : layout.wide
@@ -212,31 +263,55 @@ class TbtCard extends StatelessWidget {
 /// Wrap all supplied guidance without ellipsis, clipping, scrolling or a
 /// FittedBox. Measured heights include the actual accessibility text scaler.
 class _GuidanceLayout {
-  _GuidanceLayout(this.context, this.tbt, this.link, this.width);
+  _GuidanceLayout(
+    this.context,
+    this.tbt,
+    this.link,
+    this.width, {
+    this.roadRibbon = false,
+  });
+  final bool roadRibbon;
+  double get padding => roadRibbon ? 6 : 16;
   final BuildContext context;
   final TbtInstruction tbt;
   final NavigationLink link;
   final double width;
   TextStyle get distanceStyle => TextStyle(
-    fontSize: dense ? 16 : 24,
+    fontSize: roadRibbon && !dense
+        ? 28
+        : dense
+        ? 16
+        : 24,
     height: dense ? 1.0 : 1.15,
     fontWeight: FontWeight.w900,
     color: HudColors.ink,
   );
   TextStyle get instructionStyle => TextStyle(
-    fontSize: dense ? 12 : 16,
+    fontSize: roadRibbon && !dense
+        ? 18
+        : dense
+        ? 12
+        : 16,
     height: dense ? 1.0 : 1.2,
     fontWeight: FontWeight.w700,
     color: HudColors.ink,
   );
   TextStyle get detailStyle => TextStyle(
-    fontSize: dense ? 10 : 13,
+    fontSize: roadRibbon && !dense
+        ? 14
+        : dense
+        ? 10
+        : 13,
     height: dense ? 1.0 : 1.2,
     fontWeight: FontWeight.w500,
     color: HudColors.ink,
   );
   TextStyle get statusStyle => TextStyle(
-    fontSize: dense ? 9 : 12,
+    fontSize: roadRibbon && !dense
+        ? 12
+        : dense
+        ? 9
+        : 12,
     height: dense ? 1.0 : 1.2,
     fontWeight: FontWeight.w500,
     color: HudColors.unit,
@@ -244,10 +319,10 @@ class _GuidanceLayout {
   // On constrained layouts keep rendered sizes at least 24/18/15/13.5 px
   // at 1.5x, and 32/24/20/18 px at 2x. Do not scale the entire card.
   bool get dense => scale >= 1.4;
-  bool get ribbon => wide && scale >= 1.4;
+  bool get ribbon => roadRibbon || (wide && scale >= 1.4);
   double get scale => MediaQuery.textScalerOf(context).scale(14) / 14;
   bool get wide => width >= 350 && width >= 240 * scale;
-  double get innerWidth => width - 32;
+  double get innerWidth => width - 2 * padding;
   double get columnWidth => wide ? (innerWidth - 16) * .45 : innerWidth;
   double get detailWidth => wide ? (innerWidth - 16) * .55 : innerWidth;
   String get instruction {
@@ -281,22 +356,44 @@ class _GuidanceLayout {
     return height;
   }
 
+  double get distanceWidth => roadRibbon
+      ? math.min(
+          innerWidth * .36,
+          HudText.widest(context, distanceStyle, [
+            formatDistance(tbt.distanceMeters),
+          ]),
+        )
+      : 125;
   double get ribbonMainHeight => math.max(
     28,
     math.max(
-      textHeight(formatDistance(tbt.distanceMeters), distanceStyle, 125),
-      textHeight(instruction, instructionStyle, innerWidth - 169),
+      textHeight(
+        formatDistance(tbt.distanceMeters),
+        distanceStyle,
+        distanceWidth,
+      ),
+      textHeight(
+        instruction,
+        instructionStyle,
+        innerWidth - distanceWidth - 44,
+      ),
     ),
   );
+  double get nextWidth => roadRibbon
+      ? math.min(
+          innerWidth * .40,
+          HudText.widest(context, detailStyle, [nextDistance]),
+        )
+      : 130;
   double get ribbonDetailHeight => math.max(
     18,
     math.max(
-      textHeight(nextDistance, detailStyle, 130),
-      textHeight(destination, detailStyle, innerWidth - 162),
+      textHeight(nextDistance, detailStyle, nextWidth),
+      textHeight(destination, detailStyle, innerWidth - nextWidth - 32),
     ),
   );
   double get ribbonHeight =>
-      (32 +
+      (2 * padding +
               ribbonMainHeight +
               spacing +
               ribbonDetailHeight +
@@ -312,7 +409,7 @@ class _GuidanceLayout {
           Icon(maneuverIcon(tbt.maneuver), size: 28, color: HudColors.blue),
           const SizedBox(width: 8),
           SizedBox(
-            width: 125,
+            width: distanceWidth,
             child: line(formatDistance(tbt.distanceMeters), distanceStyle),
           ),
           const SizedBox(width: 8),
@@ -332,7 +429,7 @@ class _GuidanceLayout {
           else
             const SizedBox(width: 18),
           const SizedBox(width: 6),
-          SizedBox(width: 130, child: line(nextDistance, detailStyle)),
+          SizedBox(width: nextWidth, child: line(nextDistance, detailStyle)),
           const SizedBox(width: 8),
           Expanded(child: line(destination, detailStyle)),
         ],
@@ -353,7 +450,11 @@ class _GuidanceLayout {
       ) +
       spacing +
       textHeight(instruction, instructionStyle, columnWidth);
-  double get spacing => dense ? 4 : 8;
+  double get spacing => roadRibbon
+      ? 2
+      : dense
+      ? 4
+      : 8;
   double get detailsHeight =>
       math.max(
         hasNext ? 18 : 0,
@@ -363,7 +464,7 @@ class _GuidanceLayout {
       textHeight(destination, detailStyle, detailWidth);
   double get height => ribbon
       ? ribbonHeight
-      : (32 +
+      : (2 * padding +
                 (wide
                     ? math.max(primaryHeight, detailsHeight)
                     : primaryHeight + spacing + detailsHeight) +
