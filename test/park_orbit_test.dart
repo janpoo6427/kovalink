@@ -1,10 +1,11 @@
 import 'dart:math' as math;
+import 'support/active_road_surface.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
-import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/models/ego_vehicle_profile.dart';
 import 'package:kovalink/src/models/road_scene.dart';
@@ -87,23 +88,26 @@ void main() {
       expect(find.byKey(const ValueKey('park-orbit-gesture')), findsNothing);
       // D unmounts Filament immediately; inspect the active Canvas camera,
       // not the last (now stale) showroom request retained by the fake.
-      DirectorFrame roadFrame() => tester
-          .widgetList<CustomPaint>(find.byType(CustomPaint))
-          .map((w) => w.painter)
-          .whereType<RoadWorldPainter>()
-          .single
-          .director!;
+      DirectorFrame roadFrame() => activeRoadSurface(tester).director;
       expect(find.byKey(const ValueKey('showroom-gpu')), findsNothing);
       expect(
-        (roadFrame().camera as PerspectiveCamera).yawRadians,
+        (activeRoadSurface(tester).camera as PerspectiveCamera).yawRadians,
         closeTo(rotated, 1e-6),
       );
       await tester.pump(const Duration(milliseconds: 1200));
       expect(roadFrame().showroom, 0);
-      expect((roadFrame().camera as PerspectiveCamera).yawRadians, 0);
+      expect(activeRoadSurface(tester).painter, isA<FreshRoadPainter>());
+      expect(activeRoadSurface(tester).scene, same(g.scene));
+      expect(
+        (activeRoadSurface(tester).camera as PerspectiveCamera).yawRadians,
+        0,
+      );
       await tester.drag(find.byType(RoadViewScreen), const Offset(100, 0));
       await tester.pump();
-      expect((roadFrame().camera as PerspectiveCamera).yawRadians, 0);
+      expect(
+        (activeRoadSurface(tester).camera as PerspectiveCamera).yawRadians,
+        0,
+      );
       expect(find.byKey(const ValueKey('showroom-gpu')), findsNothing);
       expect(
         find.byKey(const ValueKey('road-view-mode-button')),

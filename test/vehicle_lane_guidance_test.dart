@@ -1,4 +1,7 @@
 import 'dart:ui' as ui;
+import 'support/active_road_surface.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_live_adapter.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
@@ -148,22 +151,28 @@ void main() {
       );
       void expectCanvasGuidance() {
         expect(find.byKey(const ValueKey('fake-gpu')), findsNothing);
-        final painter = t
-            .widgetList<CustomPaint>(find.byType(CustomPaint))
-            .map((w) => w.painter)
-            .whereType<RoadWorldPainter>()
-            .single;
-        expect(painter.lightweight, isTrue);
-        expect(painter.director!.showroom, 0);
+        final surface = activeRoadSurface(t);
+        expect(surface.painter, isA<FreshRoadPainter>());
+        final painter = surface.painter as FreshRoadPainter;
+        expect(surface.director.showroom, 0);
+        expect(surface.scene, same(controller.scene));
         final hud = t.widget<DriveHud>(find.byType(DriveHud));
         expect(
           hud.projectedEgo,
-          VehicleLaneGuidance.projectEgo(
-            painter.director!,
+          FreshLiveAdapter.egoBounds(
             const Size(412, 915),
-            painter.vehicle,
+            viewport: painter.viewport,
           ),
         );
+        final projected = <Offset>[
+          for (final x in [-4.6, 0.0])
+            for (final y in [-.925, .925])
+              for (final z in [0.0, 1.45])
+                surface.camera.project(V3(x, y, z))!.offset,
+        ];
+        for (final point in projected) {
+          expect(hud.projectedEgo!.inflate(.001).contains(point), isTrue);
+        }
       }
 
       expectCanvasGuidance();

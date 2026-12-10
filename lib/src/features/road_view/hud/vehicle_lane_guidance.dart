@@ -97,6 +97,26 @@ class VehicleLaneGuidance extends StatelessWidget {
         .clamp(164.0, math.min(300.0, size.width - 36))
         .toDouble();
     if (lanes * 40 + (compact ? 44 : 12) > width) return null;
+    // Wide/tall viewports have a separate navigation rail. Use it rather
+    // than placing guidance on the ego shadow or the ego-side warning band.
+    // Keep small/low-height phone layout unchanged.
+    if (size.width >= 680 && size.height >= 520 && !layout.lowHeightRail) {
+      final rail = Rect.fromLTWH(
+        size.width - 18 - width,
+        math.max(
+          layout.navigationArea.top,
+          layout.supportTop + 38 + HudLayout.gap,
+        ),
+        width,
+        fullHeight,
+      );
+      if (rail.bottom <= floor &&
+          !rail.overlaps(ego.inflate(16)) &&
+          !rail.overlaps(layout.signalRow) &&
+          rail.top >= 0) {
+        return rail;
+      }
+    }
     // Prefer 4px separation; use 2px only when the complete 30px badge
     // then fits. The projected envelope is conservative, not the silhouette.
     final gap = (ego.bottom + 4).ceilToDouble() + height <= floor ? 4.0 : 2.0;

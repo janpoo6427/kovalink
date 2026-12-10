@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'support/active_road_surface.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
 import 'package:kovalink/src/features/road_view/road_display_controller.dart';
@@ -11,12 +13,6 @@ import 'package:kovalink/src/settings/app_settings.dart';
 import '../tool/screenshots/shot_support.dart';
 import 'footer_mode_test.dart' show FooterLongStatus;
 import 'nav_cards_test.dart' as nav;
-
-RoadWorldPainter world(WidgetTester t) => t
-    .widgetList<CustomPaint>(find.byType(CustomPaint))
-    .map((w) => w.painter)
-    .whereType<RoadWorldPainter>()
-    .single;
 
 void main() => manualDisplayTests();
 void manualDisplayTests({bool capture = false}) {
@@ -107,7 +103,12 @@ void manualDisplayTests({bool capture = false}) {
         }
 
         for (final showroom in [false, true, false]) {
-          expect(world(t).director!.showroom, showroom ? 1 : 0);
+          expect(activeRoadSurface(t).director.showroom, showroom ? 1 : 0);
+          expect(
+            activeRoadSurface(t).painter,
+            showroom ? isA<RoadWorldPainter>() : isA<FreshRoadPainter>(),
+          );
+          expect(activeRoadSurface(t).scene, same(source));
           expect(
             find.text(showroom ? '로드뷰로 전\u2060환' : '쇼룸뷰로 전\u2060환'),
             findsOneWidget,
@@ -137,7 +138,7 @@ void manualDisplayTests({bool capture = false}) {
         await t.pump(const Duration(milliseconds: 100));
         await t.tap(toggle);
         await t.pumpAndSettle();
-        expect(world(t).director!.showroom, 0);
+        expect(activeRoadSurface(t).director.showroom, 0);
         expect(find.text('쇼룸뷰로 전\u2060환'), findsOneWidget);
         // Existing camera mode remains selected through a manual showroom detour.
         await t.tap(find.byKey(const ValueKey('road-view-mode-button')));
@@ -145,7 +146,7 @@ void manualDisplayTests({bool capture = false}) {
         expect(find.byKey(const ValueKey('camera-notice')), findsOneWidget);
         await t.tap(toggle);
         await t.pumpAndSettle();
-        expect(world(t).director!.showroom, 1);
+        expect(activeRoadSurface(t).director.showroom, 1);
         expect(find.byKey(const ValueKey('camera-notice')), findsNothing);
         await t.tap(toggle);
         await t.pumpAndSettle();
@@ -162,8 +163,8 @@ void manualDisplayTests({bool capture = false}) {
         await t.pumpAndSettle();
         await t.tap(find.byKey(const ValueKey('road-view-mode-button')));
         await t.pumpAndSettle();
-        expect(world(t).director!.showroom, 0);
-        expect(world(t).scene, same(RoadScene.idle));
+        expect(activeRoadSurface(t).director.showroom, 0);
+        expect(activeRoadSurface(t).scene, same(RoadScene.idle));
         expect(gateway.scene, same(source));
         expect(find.text('쇼룸뷰로 전\u2060환'), findsOneWidget);
         expect(t.takeException(), isNull);
@@ -197,11 +198,11 @@ void manualDisplayTests({bool capture = false}) {
       expect(display.automaticShowroom, isFalse);
       display.selectShowroom(true);
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       final moving = gateway.scene;
       gateway.notifyListeners();
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       expect(gateway.scene, same(moving));
       display.selectShowroom(false);
       await t.pump();
@@ -209,17 +210,17 @@ void manualDisplayTests({bool capture = false}) {
       gateway.notifyListeners();
       await t.pump();
       expect(display.automaticShowroom, isTrue);
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       gateway.scene = moving;
       gateway.lastTelemetryAt = DateTime.now();
       gateway.notifyListeners();
       await t.pump();
       await t.pump(const Duration(seconds: 3));
       expect(display.automaticShowroom, isTrue);
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       display.selectShowroom(null);
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       await t.pumpWidget(const SizedBox());
       display.dispose();
       gateway.dispose();
@@ -256,26 +257,26 @@ void manualDisplayTests({bool capture = false}) {
       }
 
       await mount(first, a);
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       first.toggle();
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       await mount(second, b);
       first.toggle();
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       second.selectShowroom(false);
       await t.pump();
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       await mount(null, b);
       second.toggle();
       await t.pump();
-      expect(world(t).director!.showroom, 1);
+      expect(activeRoadSurface(t).director.showroom, 1);
       await t.tap(find.byKey(const ValueKey('road-showroom-toggle')));
       await t.pump();
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       await mount(null, a);
-      expect(world(t).director!.showroom, 0);
+      expect(activeRoadSurface(t).director.showroom, 0);
       await t.pumpWidget(const SizedBox());
       first.dispose();
       second.dispose();

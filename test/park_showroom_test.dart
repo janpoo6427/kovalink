@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'support/active_road_surface.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
@@ -27,10 +29,10 @@ void expectCanvas(
   double showroom = 0,
 }) {
   expect(find.byKey(const ValueKey('test-showroom-gpu')), findsNothing);
-  final painter = canvas(tester);
-  expect(painter.lightweight, isTrue);
-  expect(painter.scene, same(gateway.scene));
-  expect(painter.director!.showroom, showroom);
+  final surface = activeRoadSurface(tester);
+  expect(surface.painter, isA<FreshRoadPainter>());
+  expect(surface.scene, same(gateway.scene));
+  expect(surface.director.showroom, showroom);
 }
 
 void main() {
@@ -316,7 +318,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
       expectCanvas(tester, gateway);
-      expect(canvas(tester).scene.gear, VehicleGear.drive);
+      expect(activeRoadSurface(tester).scene.gear, VehicleGear.drive);
       expect(
         find.byKey(const ValueKey('offline-showroom-status')),
         findsNothing,

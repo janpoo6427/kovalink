@@ -1,3 +1,5 @@
+import 'fresh_road/fresh_live_adapter.dart';
+import 'fresh_road/fresh_road_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/rendered_vehicle_bounds.dart';
 import 'package:kovalink/src/features/road_view/scene3d/viewport_fit.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
@@ -58,8 +60,13 @@ class RoadViewScreen extends StatefulWidget {
     this.gpuViewHost,
     this.gpuRetry,
     this.director,
+    this.enableFreshRoadDevelopment = true,
     super.key,
   });
+
+  /// Default road renderer. False is an explicit legacy comparison/test override.
+  /// Camera/overlay, showroom, custom packs and non-chase views retain their paths.
+  final bool enableFreshRoadDevelopment;
   final GatewayController controller;
   final KovaParamsController? kovaParams;
   final ValueListenable<VehicleSupportSnapshot?>? vehicleSupport;
@@ -199,7 +206,81 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     });
   }
 
+  bool _freshEligible(RoadScene scene, DirectorFrame frame, Size size) =>
+      widget.enableFreshRoadDevelopment &&
+      !_parkTarget &&
+      frame.showroom == 0 &&
+      mode == RoadViewMode.scene &&
+      widget.viewpoint == SceneViewpoint.chase &&
+      _vehicleModel.manifest.id == 'kovalink-basic' &&
+      !widget.nativeVehicleOverlay &&
+      FreshLiveAdapter.sceneExclusion(scene) == null;
+
+  // Paint, raw warnings and navigation bounds share one responsive camera.
+  // Layout never silently selects the legacy renderer on phones/enlarged text.
+  Rect? _freshViewport(RoadScene scene, Size size) {
+    final layout = HudLayout(
+      size,
+      compact: size.width < 680,
+      showNumbers: widget.showHud,
+      bottomInset: MediaQuery.paddingOf(context).bottom,
+      bottomControlsReserved: widget.bottomControlsReserved,
+      lowHeightRail: widget.lowHeightRail,
+      speedRowRight: widget.showHud
+          ? HudLayout.margin +
+                SpeedCluster.rowWidth(
+                  context,
+                  compact: size.width < 680 || HudLayout.isShort(size),
+                  unit: widget.speedUnit,
+                )
+          : 0,
+      textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
+      navigationSize: NavCards.measure(
+        context,
+        scene,
+        maxWidth: HudLayout.navigationMaxWidth(
+          size,
+          lowHeightRail: widget.lowHeightRail,
+        ),
+        landscape: size.width > size.height,
+        roadRibbon: HudLayout.isShort(size),
+        showLanes: true,
+      ),
+    );
+    if (HudLayout.isShort(size)) {
+      return Rect.fromLTRB(
+        math.min(280, size.width * .48),
+        math.min(
+          size.height * .48,
+          math.max(56, layout.navigationArea.bottom + 8),
+        ),
+        size.width - 16,
+        size.height - layout.bottomInset - 8,
+      );
+    }
+    final ego = FreshLiveAdapter.egoBounds(size)!;
+    final nav = NavCards.showsTbt(scene) || VehicleLaneGuidance.visible(scene);
+    final top = math.max(
+      layout.cockpitArea.bottom,
+      nav ? layout.navigationArea.bottom + 8 : 0.0,
+    );
+    if (size.width < 680 || (nav && ego.overlaps(layout.navigationArea))) {
+      final bottom =
+          size.height -
+          layout.bottomInset -
+          (widget.bottomControlsReserved ? 8 : HudLayout.buttonsClear);
+      return Rect.fromLTRB(0, math.min(top, bottom - 80), size.width, bottom);
+    }
+    return null;
+  }
+
   Rect? _projectGuidance(DirectorFrame frame, Size size) {
+    if (_freshEligible(widget.controller.scene, frame, size)) {
+      return FreshLiveAdapter.egoBounds(
+        size,
+        viewport: _freshViewport(widget.controller.scene, size),
+      );
+    }
     final model = _vehicleModel;
     final cpu = VehicleLaneGuidance.projectEgo(frame, size, model.profile);
     if (!_useGpu || model.manifest.id == 'kovalink-basic') return cpu;
@@ -452,6 +533,17 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   : 0,
             );
             final notice = dockLayout.noticeArea;
+            // Standalone actions belong to the instrument column on roomy
+            // viewports, not the ego/rear occupancy paint area. Shell-owned
+            // controls remain outside this screen via their controllers.
+            final sideModeAction =
+                !widget.lowHeightRail &&
+                constraints.maxWidth >= 680 &&
+                constraints.maxHeight >= 520;
+            final summaryActionClearance = widget.displayController == null
+                ? 78.0 + 32 * (dockLayout.textScale - 1).clamp(0, 1)
+                : 20.0;
+
             if ((dockSize.height > 0 || dockLayout.topRibbon) &&
                 !_parkTarget &&
                 widget.viewpoint == SceneViewpoint.chase &&
@@ -630,7 +722,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
             return Stack(
               fit: StackFit.expand,
               children: [
-                _buildRoadSurface(scene, frame, notice),
+                _buildRoadSurface(scene, frame, notice, constraints.biggest),
                 if (_parkTarget && _eligiblePark && _showroom.value == 1)
                   Positioned.fromRect(
                     rect: SceneDirector.showroomBounds(constraints.biggest),
@@ -668,7 +760,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
                       bottomControlsReserved: widget.bottomControlsReserved,
-                      roadHorizonY: roadFrame.camera.horizonY,
+                      roadHorizonY:
+                          _freshEligible(scene, frame, constraints.biggest)
+                          ? constraints.maxHeight * .46
+                          : roadFrame.camera.horizonY,
                       lowHeightRail: widget.lowHeightRail,
                       onSupportPressed: () =>
                           _supportPanel().showDetails(context),
@@ -690,7 +785,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                                                   14) -
                                               1)
                                           .clamp(0, 1)
-                            : 20) +
+                            : summaryActionClearance) +
                         MediaQuery.paddingOf(context).bottom,
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -702,7 +797,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                                     SceneDirector.showroomBounds(
                                       constraints.biggest,
                                     ).bottom -
-                                    32 -
+                                    12 -
+                                    summaryActionClearance -
                                     MediaQuery.paddingOf(context).bottom,
                               ),
                       ),
@@ -746,13 +842,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     _showroom.value == 0)
                   Positioned(
                     key: const ValueKey('road-view-mode-button'),
-                    left: widget.lowHeightRail
-                        ? 180
-                        : !portrait && dockSize.height == 0
-                        ? constraints.maxWidth * .44
-                        : 18,
-                    top: widget.lowHeightRail ? 100 : null,
-                    bottom: widget.lowHeightRail
+                    left: widget.lowHeightRail ? 180 : 18,
+                    top: widget.lowHeightRail
+                        ? 100
+                        : sideModeAction
+                        ? dockLayout.supportTop + 48 + HudLayout.gap
+                        : null,
+                    bottom: widget.lowHeightRail || sideModeAction
                         ? null
                         : 22 + MediaQuery.paddingOf(context).bottom,
                     child: RoadViewModeButton(
@@ -840,7 +936,30 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     RoadScene scene,
     DirectorFrame frame,
     NoticeArea notice,
+    Size size,
   ) {
+    if (_freshEligible(scene, frame, size)) {
+      _report(gpu: false, injected: false);
+      return RepaintBoundary(
+        key: const ValueKey('fresh-road-development-surface'),
+        child: CustomPaint(
+          painter: FreshRoadPainter(
+            scene: scene,
+            night: SceneLook.resolve(widget.theme, scene.roadType).night,
+            layers: widget.layers,
+            viewport: _freshViewport(scene, size),
+          ),
+          foregroundPainter: widget.layers.objects
+              ? FreshWarningPainter(
+                  viewport: _freshViewport(scene, size),
+                  scene: scene,
+                  frame: frame,
+                  fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+                )
+              : null,
+        ),
+      );
+    }
     if (_parkTarget || frame.showroom > 0 || mode == RoadViewMode.scene) {
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;

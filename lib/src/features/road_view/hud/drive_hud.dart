@@ -440,13 +440,24 @@ class HudLayout {
       !reflow &&
       size.width - 176 - math.max(shortSpeedClear, speedRowRight + gap) <
           minSignalWidth;
-  bool get portraitSignalStack => showNumbers && compact && !short;
+  bool get portraitSignalStack =>
+      showNumbers && !short && (compact || wideSignalStack);
+
+  // Large text on tablets must move the indicators below the complete speed
+  // bank, not leave them over the digits when the top-row gap is exhausted.
+  bool get wideSignalStack =>
+      showNumbers &&
+      !small &&
+      size.width - limitClear - math.max(largeSpeedClear, speedRowRight + gap) <
+          minSignalWidth;
 
   // Signals follow the 48px support target, not a phantom extra status row.
   // Missing-object text has its own lane below signals, so it never overlaps
   // the indicators and reporting changes do not move any instruments.
   // The narrow number row stacks gears below digits and needs extra height.
-  double get signalTop => reflow
+  double get signalTop => wideSignalStack
+      ? math.max(136, speedTop + 82 * textScale + 72)
+      : reflow
       ? (short ? 16 : supportTop + 48 + gap)
       : short
       ? (shortStackedSignals ? math.max(140, 64 * textScale + 24) : 16)
@@ -539,10 +550,7 @@ class HudLayout {
     final height = navigationSize?.height ?? 136 * textScale;
     final left = size.width - margin - width;
     final clearsSigns =
-        showNumbers &&
-        !lowHeightRail &&
-        size.width > size.height &&
-        left < size.width - margin;
+        showNumbers && !lowHeightRail && left < size.width - margin;
     final top = topRibbon
         ? 8.0
         : math.max(
