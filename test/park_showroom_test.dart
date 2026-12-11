@@ -17,11 +17,16 @@ RoadScene scene(String gear, {double speed = 0}) => RoadScene.fromJson({
   'speedMps': speed,
 });
 
-RoadWorldPainter canvas(WidgetTester tester) => tester
-    .widgetList<CustomPaint>(find.byType(CustomPaint))
-    .map((widget) => widget.painter)
-    .whereType<RoadWorldPainter>()
-    .single;
+void expectNoOldRoad(WidgetTester tester) {
+  expect(
+    tester
+        .widgetList<CustomPaint>(find.byType(CustomPaint, skipOffstage: false))
+        .map((widget) => widget.painter)
+        .whereType<RoadWorldPainter>(),
+    isEmpty,
+    reason: 'injected studio needs no legacy road or software underlay',
+  );
+}
 
 void expectCanvas(
   WidgetTester tester,
@@ -29,6 +34,7 @@ void expectCanvas(
   double showroom = 0,
 }) {
   expect(find.byKey(const ValueKey('test-showroom-gpu')), findsNothing);
+  expectNoOldRoad(tester);
   final surface = activeRoadSurface(tester);
   expect(surface.painter, isA<FreshRoadPainter>());
   expect(surface.scene, same(gateway.scene));
@@ -175,55 +181,123 @@ void main() {
   });
 
   testWidgets(
-    'legacy P-D-P uses wall-clock tween even if telemetry timestamp is frozen',
+    'saved legacy flag P-D-P fades pure studio and Fresh endpoints with frozen telemetry',
     (tester) async {
       final gateway = GatewayController()
         ..mode = GatewayMode.demo
         ..scene = scene('park');
       addTearDown(gateway.dispose);
-      GpuSurfaceRequest? frame;
+      final frames = <GpuSurfaceRequest>[];
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
             controller: gateway,
             enableFreshRoadDevelopment: false,
             gpuSurfaceBuilder: (_, request) {
-              frame = request;
+              frames.add(request);
               return const SizedBox(key: ValueKey('test-showroom-gpu'));
             },
           ),
         ),
       );
-      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
-      expect(frame!.director.showroom, 1);
+      final frozenTimestamp = gateway.scene.monotonicTimeNanos;
+      void expectPureEndpoints() {
+        expectNoOldRoad(tester);
+        expect(frames, isNotEmpty);
+        expect(
+          frames.every((request) => request.director.showroom == 1),
+          isTrue,
+          reason: 'even outgoing/reversed studio frames stay at endpoint 1',
+        );
+        final fresh = find.byKey(
+          const ValueKey('fresh-road-development-surface'),
+        );
+        final studio = find.byKey(const ValueKey('test-showroom-gpu'));
+        expect(
+          fresh.evaluate().isNotEmpty && studio.evaluate().isNotEmpty,
+          isFalse,
+          reason: 'fade through ground, never two ego renderers',
+        );
+        if (fresh.evaluate().isNotEmpty) {
+          expectCanvas(tester, gateway);
+        }
+        expect(gateway.scene.monotonicTimeNanos, frozenTimestamp);
+      }
+
+      Future<void> change(String gear) async {
+        gateway.scene = scene(gear);
+        gateway.notifyListeners();
+        await tester.pump();
+        expectPureEndpoints();
+      }
+
+      Future<void> advance(int milliseconds) async {
+        await tester.pump(Duration(milliseconds: milliseconds));
+        expectPureEndpoints();
+      }
+
+      expectPureEndpoints();
       expect(
         find.byKey(const ValueKey('park-vehicle-features')),
         findsOneWidget,
       );
-      gateway.scene = scene('drive');
-      gateway.notifyListeners();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 600));
-      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsNothing);
-      expect(canvas(tester).lightweight, isTrue);
-      expect(canvas(tester).scene, same(gateway.scene));
-      final middle = canvas(tester).director!.showroom;
-      expect(middle, greaterThan(0));
-      expect(middle, lessThan(1));
-      gateway.scene = scene('park');
-      gateway.notifyListeners();
-      await tester.pump();
-      expect(frame!.director.showroom, closeTo(middle, .001));
-      await tester.pump(const Duration(milliseconds: 1200));
+      await change('drive');
+      await advance(100);
       expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
-      expect(frame!.director.showroom, 1);
-      gateway.scene = scene('drive');
-      gateway.notifyListeners();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 1200));
-      expect(canvas(tester).director!.showroom, 0);
-      expect(canvas(tester).scene, same(gateway.scene));
+      expect(
+        tester
+            .widget<Opacity>(
+              find.byKey(const ValueKey('fresh-showroom-transition')),
+            )
+            .opacity,
+        inExclusiveRange(0.0, 1.0),
+      );
+      // Reverse before the outgoing showroom has disappeared.
+      await change('park');
+      await advance(1200);
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
+      expect(
+        tester
+            .widget<Opacity>(
+              find.byKey(const ValueKey('fresh-showroom-transition')),
+            )
+            .opacity,
+        1,
+      );
+      // Complete P-D and verify the incoming road never morphs through oldroad.
+      await change('drive');
+      await advance(600);
+      expectCanvas(tester, gateway);
+      expect(
+        tester
+            .widget<Opacity>(
+              find.byKey(const ValueKey('fresh-road-transition')),
+            )
+            .opacity,
+        inExclusiveRange(0.0, 1.0),
+      );
+      // Rapid D-P-D reversal after Fresh has appeared also stays endpoint-only.
+      await change('park');
+      await advance(100);
+      await change('drive');
+      await advance(1200);
+      expectCanvas(tester, gateway);
+      expect(
+        tester
+            .widget<Opacity>(
+              find.byKey(const ValueKey('fresh-road-transition')),
+            )
+            .opacity,
+        1,
+      );
       expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
+      await change('park');
+      await advance(1200);
+      expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('park-vehicle-features')),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
     },

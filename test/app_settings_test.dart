@@ -311,47 +311,49 @@ void main() {
       await _settle(tester);
     }
 
-    testWidgets('changes viewpoint, theme, unit, layers and demo', (
-      tester,
-    ) async {
-      await pumpScreen(tester);
-      expect(
-        find.byKey(const ValueKey("setting-native-overlay")),
-        findsNothing,
-      );
-      expect(find.byKey(const ValueKey("setting-scenery")), findsNothing);
-      expect(find.text("쇼룸 화질"), findsOneWidget);
-      expect(find.byKey(const ValueKey('setting-app-theme')), findsNothing);
-      expect(find.text('정차 쇼룸'), findsOneWidget);
-      expect(find.text('로드뷰 시점'), findsOneWidget);
-      for (final (key, choice) in [
-        ('setting-viewpoint', '상단'),
-        ('setting-scene-theme', '어둡게'),
-        ('setting-unit', 'mph'),
-        ('setting-render-quality', '절약'),
-        ('setting-demo-route', '고속도로'),
-      ]) {
-        await tester.tap(find.byKey(ValueKey(key)));
-        await tester.pumpAndSettle();
-        await tester.tap(find.text(choice));
-        await tester.pumpAndSettle();
-      }
-      await tester.pump();
-      await tester.tap(find.byKey(const ValueKey('setting-lanes')));
-      await tester.tap(find.byKey(const ValueKey('setting-hud')));
-      await tester.tap(find.byKey(const ValueKey('setting-demo')));
-      await tester.pump();
-      final value = settings.value;
-      expect(value.viewpoint, SceneViewpoint.topDown);
-      expect(value.sceneTheme, SceneTheme.night);
-      expect(value.renderQuality, RenderQuality.saver);
-      expect(value.speedUnit, SpeedUnit.mph);
-      expect(value.demoRoute, DemoRoute.highway);
-      expect(value.showLanes, isFalse);
-      expect(value.showHud, isFalse);
-      expect(value.demoMode, isTrue);
-      expect(find.text('ENABLE_CANFD_LONGITUDINAL_STAGING'), findsNothing);
-    });
+    testWidgets(
+      'fixed new road viewpoint; changes theme, unit, layers and demo',
+      (tester) async {
+        await pumpScreen(tester);
+        expect(
+          find.byKey(const ValueKey("setting-native-overlay")),
+          findsNothing,
+        );
+        expect(find.byKey(const ValueKey("setting-scenery")), findsNothing);
+        expect(find.text("쇼룸 화질"), findsOneWidget);
+        expect(find.byKey(const ValueKey('setting-app-theme')), findsNothing);
+        expect(find.text('정차 쇼룸'), findsOneWidget);
+        expect(find.text('로드뷰 시점'), findsOneWidget);
+        for (final (key, choice) in [
+          ('setting-scene-theme', '어둡게'),
+          ('setting-unit', 'mph'),
+          ('setting-render-quality', '절약'),
+          ('setting-demo-route', '고속도로'),
+        ]) {
+          await tester.tap(find.byKey(ValueKey(key)));
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(choice));
+          await tester.pumpAndSettle();
+        }
+        await tester.pump();
+        await tester.tap(find.byKey(const ValueKey('setting-lanes')));
+        await tester.tap(find.byKey(const ValueKey('setting-hud')));
+        await tester.tap(find.byKey(const ValueKey('setting-demo')));
+        await tester.pump();
+        final value = settings.value;
+        expect(find.byKey(const ValueKey('setting-viewpoint')), findsNothing);
+        expect(find.text('새 로드뷰 · 후방 시점'), findsOneWidget);
+        expect(value.viewpoint, SceneViewpoint.chase);
+        expect(value.sceneTheme, SceneTheme.night);
+        expect(value.renderQuality, RenderQuality.saver);
+        expect(value.speedUnit, SpeedUnit.mph);
+        expect(value.demoRoute, DemoRoute.highway);
+        expect(value.showLanes, isFalse);
+        expect(value.showHud, isFalse);
+        expect(value.demoMode, isTrue);
+        expect(find.text('ENABLE_CANFD_LONGITUDINAL_STAGING'), findsNothing);
+      },
+    );
 
     testWidgets(
       'legacy weather remains readable without exposing removed weather options',

@@ -12,6 +12,7 @@ import 'package:kovalink/src/features/settings/kova_info_screen.dart';
 import 'package:kovalink/src/features/road_view/render_quality.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
+import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/features/settings/kova_params_panel.dart';
 import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
@@ -415,22 +416,14 @@ class _DisplaySection extends StatelessWidget {
         const _SectionTitle('화면 및 표시'),
         const Padding(
           padding: EdgeInsets.fromLTRB(4, 0, 4, 8),
-          child: Text('시점은 주행 로드뷰에 적용됩니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.'),
+          child: Text('로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.'),
         ),
         Card(
           child: Column(
             children: [
-              _Choice<SceneViewpoint>(
-                key: const ValueKey('setting-viewpoint'),
-                label: '로드뷰 시점',
-                value: value.viewpoint,
-                options: const [
-                  (SceneViewpoint.chase, '후방'),
-                  (SceneViewpoint.topDown, '상단'),
-                  (SceneViewpoint.driver, '운전석'),
-                ],
-                onChanged: (v) =>
-                    settings.update((s) => s.copyWith(viewpoint: v)),
+              const ListTile(
+                title: Text('로드뷰 시점'),
+                subtitle: Text('새 로드뷰 · 후방 시점'),
               ),
               _Choice<SceneTheme>(
                 key: const ValueKey('setting-scene-theme'),
@@ -842,14 +835,30 @@ class VehicleModelPreview extends StatelessWidget {
     }
     return ClipRRect(
       borderRadius: BorderRadius.circular(8),
-      child: CustomPaint(
-        painter: RoadWorldPainter(
-          scene: RoadScene.idle,
-          vehicle: EgoVehicleProfile.fromManifest(entry.manifest),
-          theme: SceneTheme.overcast,
-          layers: const SceneLayers(scenery: false),
-          viewpoint: SceneViewpoint.chase,
-        ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final profile = EgoVehicleProfile.fromManifest(entry.manifest);
+          final base = SceneDirector().update(
+            RoadScene.idle,
+            constraints.biggest,
+            vehicle: profile,
+          );
+          return CustomPaint(
+            painter: RoadWorldPainter(
+              scene: RoadScene.idle,
+              vehicle: profile,
+              theme: SceneTheme.overcast,
+              layers: const SceneLayers(scenery: false),
+              viewpoint: SceneViewpoint.chase,
+              director: SceneDirector.showroomFrame(
+                base,
+                constraints.biggest,
+                profile,
+                1,
+              ),
+            ),
+          );
+        },
       ),
     );
   }

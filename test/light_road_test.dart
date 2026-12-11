@@ -70,7 +70,14 @@ void main() {
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
             .whereType<RoadWorldPainter>();
-        expect(painters.single.lightweight, isTrue);
+        expect(painters, isEmpty);
+        expect(
+          t
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<FreshRoadPainter>(),
+          hasLength(1),
+        );
         expect(
           t.widget<DriveHud>(find.byType(DriveHud)).projectedEgo,
           isNotNull,

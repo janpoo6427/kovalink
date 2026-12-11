@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'package:kovalink/src/vehicle_pack/vehicle_model_library.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
@@ -192,7 +193,7 @@ void main() {
     }
   }
   testWidgets(
-    'default supports themes layers and bundled notifier; custom features retain renderer',
+    'themes layers and every model/view/old flag retain Fresh without oldroad',
     (t) async {
       final g = GatewayController()
         ..mode = GatewayMode.demo
@@ -204,6 +205,7 @@ void main() {
         SceneTheme theme = SceneTheme.clear,
         SceneLayers layers = const SceneLayers(),
         bool overlay = false,
+        bool enabled = true,
         SceneViewpoint view = SceneViewpoint.chase,
       }) async {
         await t.pumpWidget(
@@ -216,12 +218,25 @@ void main() {
                 theme: theme,
                 layers: layers,
                 nativeVehicleOverlay: overlay,
+                enableFreshRoadDevelopment: enabled,
                 viewpoint: view,
               ),
             ),
           ),
         );
         await t.pump();
+      }
+
+      void expectFresh() {
+        expect(find.byKey(selected), findsOneWidget);
+        final painters = t
+            .widgetList<CustomPaint>(
+              find.byType(CustomPaint, skipOffstage: false),
+            )
+            .map((p) => p.painter);
+        expect(painters.whereType<RoadWorldPainter>(), isEmpty);
+        final fresh = painters.whereType<FreshRoadPainter>().single;
+        expect(fresh.scene, same(g.scene));
       }
 
       for (final theme in SceneTheme.values) {
@@ -247,11 +262,11 @@ void main() {
         const SceneLayers(lanes: false, path: false, objects: false),
       );
       await show(overlay: true);
-      expect(find.byKey(selected), findsNothing);
+      expectFresh();
       await show(view: SceneViewpoint.driver);
-      expect(find.byKey(selected), findsNothing);
+      expectFresh();
       final base = VehicleModelLoadResult.bundledDefault;
-      model.value = VehicleModelLoadResult(
+      final custom = VehicleModelLoadResult(
         glbAssetPath: 'custom.glb',
         manifest: VehicleModelManifest(
           schemaVersion: 1,
@@ -265,18 +280,39 @@ void main() {
           appearance: base.manifest.appearance,
         ),
       );
-      await show();
-      expect(find.byKey(selected), findsNothing);
-      expect(
-        t
-            .widgetList<CustomPaint>(find.byType(CustomPaint))
-            .map((p) => p.painter)
-            .whereType<RoadWorldPainter>(),
-        isNotEmpty,
-      );
-      model.value = base;
-      await t.pump();
-      expect(find.byKey(selected), findsOneWidget);
+      // Load actual catalog manifests, plus imported/loading/fallback states.
+      // Model mesh rendering is covered independently; this is routing only.
+      final models = <VehicleModelLoadResult>[base];
+      for (final entry in VehicleModelLibrary.builtInPacks.entries) {
+        final loaded = await VehicleModelRepository.loadBundled(
+          directory: entry.value,
+        );
+        expect(loaded.manifest.id, entry.key);
+        models.add(loaded);
+      }
+      models.addAll([
+        custom,
+        VehicleModelLoadResult(
+          manifest: custom.manifest,
+          glbAssetPath: null,
+          warnings: const ['model unavailable'],
+        ),
+      ]);
+      for (final enabled in [false, true]) {
+        for (final view in SceneViewpoint.values) {
+          for (final overlay in [false, true]) {
+            await show(enabled: enabled, view: view, overlay: overlay);
+            for (final selectedModel in models) {
+              model.value = selectedModel;
+              await t.pump();
+              expectFresh();
+            }
+            model.value = base;
+            await t.pump();
+            expectFresh();
+          }
+        }
+      }
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },

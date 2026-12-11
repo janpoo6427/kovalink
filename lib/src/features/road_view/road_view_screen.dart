@@ -1,11 +1,7 @@
 import 'fresh_road/fresh_live_adapter.dart';
 import 'fresh_road/fresh_road_painter.dart';
-import 'package:kovalink/src/features/road_view/scene3d/rendered_vehicle_bounds.dart';
-import 'package:kovalink/src/features/road_view/scene3d/viewport_fit.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
-import 'package:kovalink/src/models/vehicle_model_manifest.dart';
-import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 import 'package:kovalink/src/features/road_view/park_vehicle_features.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'dart:math' as math;
@@ -22,7 +18,6 @@ import 'package:kovalink/src/features/road_view/road_scene_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
-import 'package:kovalink/src/features/road_view/scene3d/scene_markers.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_palette.dart';
 import 'package:kovalink/src/gpu_scene/scene_look.dart';
 import 'package:kovalink/src/models/display_units.dart';
@@ -32,8 +27,6 @@ import 'package:kovalink/src/services/vehicle_model_repository.dart';
 import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 import 'package:kovalink/src/widgets/liquid_glass.dart';
 import 'package:kovalink/src/widgets/while_shown_builder.dart';
-import 'package:thermion_flutter/thermion_flutter.dart' hide Material;
-import 'package:vector_math/vector_math_64.dart' as vector;
 
 import 'package:kovalink/src/features/road_view/road_display_controller.dart';
 
@@ -64,8 +57,7 @@ class RoadViewScreen extends StatefulWidget {
     super.key,
   });
 
-  /// Default road renderer. False is an explicit legacy comparison/test override.
-  /// Camera/overlay, showroom, custom packs and non-chase views retain their paths.
+  /// Compatibility input only. The old road renderer is removed; false is ignored.
   final bool enableFreshRoadDevelopment;
   final GatewayController controller;
   final KovaParamsController? kovaParams;
@@ -77,9 +69,7 @@ class RoadViewScreen extends StatefulWidget {
   final SceneTheme theme;
   final SceneLayers layers;
 
-  /// Layer the model pack's GLB (thermion) over the chase view on
-  /// Android/iOS. Off by default: the built-in renderer already draws the
-  /// ego in the same camera as the road.
+  /// Compatibility input only. Selected models are drawn by the road renderer.
   final bool nativeVehicleOverlay;
   final SpeedUnit speedUnit;
 
@@ -127,7 +117,6 @@ class RoadViewScreen extends StatefulWidget {
 class _RoadViewScreenState extends State<RoadViewScreen>
     with SingleTickerProviderStateMixin {
   RoadViewMode mode = RoadViewMode.scene;
-  final _viewportFit = ViewportFit();
   late final AnimationController _showroom;
   late RoadDisplayController _display;
   bool _ownsDisplay = false;
@@ -155,7 +144,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       if (!_freshRoute || _studioOpacity == 0) _gpuVerified = false;
       if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
-      _viewportFit.reset();
       // Continue from the current camera, even during a quick P-D-P change.
       _showroom.animateTo(
         target ? 1 : 0,
@@ -185,35 +173,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
 
   /// A GPU frame was confirmed on screen; the software underlay can go.
   bool _gpuVerified = false;
-  GpuSurfaceRequest? _boundsRequest;
-  VehicleDimensions? _gpuEgoDimensions;
-
-  void _onEgoBounds(GpuSurfaceRequest request, VehicleDimensions? dimensions) {
-    if (!mounted) return;
-    final old = _gpuEgoDimensions;
-    if (_boundsRequest?.egoGlbPath == request.egoGlbPath &&
-        identical(
-          _boundsRequest?.vehicle.dimensions,
-          request.vehicle.dimensions,
-        ) &&
-        old?.length == dimensions?.length &&
-        old?.width == dimensions?.width &&
-        old?.height == dimensions?.height) {
-      return;
-    }
-    setState(() {
-      _boundsRequest = request;
-      _gpuEgoDimensions = dimensions;
-    });
-  }
-
-  // Presentation family is stable across target, animation and freshness changes.
-  bool get _freshRoute =>
-      widget.enableFreshRoadDevelopment &&
-      mode == RoadViewMode.scene &&
-      widget.viewpoint == SceneViewpoint.chase &&
-      _vehicleModel.manifest.id == 'kovalink-basic' &&
-      !widget.nativeVehicleOverlay;
+  // All scene roads use the new renderer, regardless of saved model/view flags.
+  bool get _freshRoute => mode == RoadViewMode.scene;
 
   bool _freshEligible(RoadScene scene) =>
       _freshRoute && FreshLiveAdapter.sceneExclusion(scene) == null;
@@ -235,35 +196,16 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   }
 
   Rect? _projectGuidance(DirectorFrame frame, Size size) {
-    if (_freshRoute) {
-      if (_offlineShowroom || !_freshEligible(widget.controller.scene)) {
-        return null;
-      }
-      return FreshLiveAdapter.egoBounds(
-        size,
-        viewport: _freshViewport(widget.controller.scene, size),
-      );
-    }
-    final model = _vehicleModel;
-    final cpu = VehicleLaneGuidance.projectEgo(frame, size, model.profile);
-    if (!_useGpu || model.manifest.id == 'kovalink-basic') return cpu;
-    if (_boundsRequest?.egoGlbPath != model.glbAssetPath ||
-        !identical(
-          _boundsRequest?.vehicle.dimensions,
-          model.profile.dimensions,
-        ) ||
-        _gpuEgoDimensions == null) {
+    if (!_freshRoute ||
+        _offlineShowroom ||
+        !_freshEligible(widget.controller.scene)) {
       return null;
     }
-    final gpu = VehicleLaneGuidance.projectEgo(
-      frame,
+    return FreshLiveAdapter.egoBounds(
       size,
-      model.profile,
-      fittedDimensions: _gpuEgoDimensions,
+      viewport: _freshViewport(widget.controller.scene, size),
+      egoModel: _vehicleModel,
     );
-    return !_gpuVerified && cpu != null && gpu != null
-        ? gpu.expandToInclude(cpu)
-        : gpu;
   }
 
   GpuFailure? _gpuFailure;
@@ -341,15 +283,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     setState(() {
       // The GPU view remounts on return; confirm it again.
       _gpuVerified = false;
-      _viewportFit.reset();
       mode = next;
       _syncPark();
     });
   }
-
-  bool get _lightRoad => !_parkTarget;
-
-  bool get _useGpu => !_lightRoad && _gpuAvailable;
 
   bool get _gpuAvailable => RenderQualityPolicy.useGpu(
     widget.renderQuality,
@@ -428,11 +365,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     _diag.setState(state, reason: reason, note: note);
   }
 
-  static bool get _supportsNativeVehicle =>
-      !kIsWeb &&
-      (defaultTargetPlatform == TargetPlatform.android ||
-          defaultTargetPlatform == TargetPlatform.iOS);
-
   @override
   Widget build(BuildContext context) {
     // A full-screen page on top turns the ticker mode off: telemetry then
@@ -454,10 +386,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 680;
-            var roadFrame = _director.update(
+            final roadFrame = _director.update(
               scene,
               constraints.biggest,
-              viewpoint: widget.viewpoint,
+              viewpoint: SceneViewpoint.chase,
               vehicle: _vehicleModel.profile,
             );
             // The navigation dock owns real space, not an overlay over the ego.
@@ -471,10 +403,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               ),
               landscape: !portrait,
               roadRibbon: HudLayout.isShort(constraints.biggest),
-              showLanes:
-                  mode == RoadViewMode.scene &&
-                  !_parkTarget &&
-                  widget.viewpoint == SceneViewpoint.chase,
+              showLanes: mode == RoadViewMode.scene && !_parkTarget,
             );
             final dockLayout = HudLayout(
               constraints.biggest,
@@ -507,174 +436,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 ? 78.0 + 32 * (dockLayout.textScale - 1).clamp(0, 1)
                 : 20.0;
 
-            if ((dockSize.height > 0 || dockLayout.topRibbon) &&
-                !_parkTarget &&
-                widget.viewpoint == SceneViewpoint.chase &&
-                mode == RoadViewMode.scene) {
-              if (dockLayout.topRibbon &&
-                  roadFrame.camera is PerspectiveCamera) {
-                // Solve a shallow chase view beneath the ribbon, rather than
-                // squeezing focal length into the old right-dock corridor.
-                // Preserve actual yaw/roll and all scene data from the director.
-                final original = roadFrame.camera as PerspectiveCamera;
-                final farTop = math.max(
-                  60.0,
-                  dockLayout.navigationArea.bottom + 4,
-                );
-                // Fit the actual 170m road mesh endpoint, not the mathematical
-                // horizon beyond all rendered geometry. Otherwise a blank band
-                // steals the very forward-road area this layout reserves.
-                PerspectiveCamera candidate(double horizon) =>
-                    PerspectiveCamera.framed(
-                      constraints.biggest,
-                      egoWidthFraction: math.min(
-                        constraints.maxWidth >= 1100 ? .045 : .03,
-                        (constraints.maxWidth - 296) *
-                            .09 /
-                            constraints.maxWidth,
-                      ),
-                      distance: constraints.maxWidth >= 1100 ? 32 : 45,
-                      horizonFraction: horizon / constraints.maxHeight,
-                      contactFraction:
-                          (constraints.maxHeight - 4) / constraints.maxHeight,
-                    );
-                var low = -constraints.maxHeight;
-                var high = farTop;
-                for (var i = 0; i < 24; i++) {
-                  final mid = (low + high) / 2;
-                  final far = candidate(mid).project(const V3(170, 0, 0));
-                  if (far != null && far.offset.dy > farTop) {
-                    high = mid;
-                  } else {
-                    low = mid;
-                  }
-                }
-                final framed = candidate((low + high) / 2);
-                roadFrame = DirectorFrame(
-                  camera: PerspectiveCamera(
-                    eye: framed.eye,
-                    pitchRadians: framed.pitchRadians,
-                    yawRadians: original.yawRadians,
-                    focalPixels: framed.focalPixels,
-                    center: Offset(
-                      (280 + constraints.maxWidth - 16) / 2,
-                      framed.center.dy,
-                    ),
-                    viewportSize: constraints.biggest,
-                  ),
-                  rollRadians: roadFrame.rollRadians,
-                  path: roadFrame.path,
-                  blindSpots: roadFrame.blindSpots,
-                  leadTone: roadFrame.leadTone,
-                );
-              }
-              final ego = VehicleLaneGuidance.projectEgo(
-                roadFrame,
-                constraints.biggest,
-                _vehicleModel.profile,
-              );
-              final camera = roadFrame.camera;
-              if (ego != null &&
-                  camera is PerspectiveCamera &&
-                  !dockLayout.topRibbon) {
-                // Fit a quieter, smaller vehicle scene into the information
-                // corridor instead of merely translating the large hero view.
-                final left = HudLayout.isShort(constraints.biggest)
-                    ? dockLayout.cockpitArea.right + 16
-                    : constraints.maxWidth * .30;
-                final right = dockLayout.navigationArea.left - 20;
-                final corridor = math.max(96.0, right - left);
-                final availableHeight = math.max(
-                  32.0,
-                  constraints.maxHeight -
-                      dockLayout.bottomInset -
-                      (widget.bottomControlsReserved
-                          ? 16
-                          : HudLayout.buttonsClear) -
-                      dockLayout.navigationArea.bottom -
-                      24,
-                );
-                final visibleDepth = math.max(1.0, ego.height);
-                var occupiedHalfWidth = (ego.width / 2);
-                if (widget.layers.objects) {
-                  for (final bounds in RenderedVehicleBounds.offsets(
-                    scene: scene,
-                    camera: camera,
-                    size: constraints.biggest,
-                    viewpoint: widget.viewpoint,
-                    rollRadians: roadFrame.rollRadians,
-                  )) {
-                    occupiedHalfWidth = math.max(
-                      occupiedHalfWidth,
-                      math.max(bounds.left.abs(), bounds.right.abs()),
-                    );
-                  }
-                }
-                final targetFit = portrait
-                    ? (availableHeight / visibleDepth).clamp(.12, .80)
-                    : math.min(
-                        (corridor / (constraints.maxWidth * .45)).clamp(
-                          .30,
-                          .85,
-                        ),
-                        corridor / (2 * occupiedHalfWidth + 24),
-                      );
-                final fit = portrait
-                    ? targetFit
-                    : _viewportFit.update((
-                        constraints.biggest,
-                        dockLayout.navigationArea,
-                        widget.showHud,
-                        _vehicleModel.profile.dimensions,
-                      ), targetFit);
-                final centerX = portrait
-                    ? camera.center.dx
-                    : (left + right) / 2;
-                final fittedBottom =
-                    camera.center.dy + (ego.bottom - camera.center.dy) * fit;
-                // Move down by half the card rise, then clamp only for the
-                // actual lane stack and footer. Scaling remains uniform.
-                final oldBottom = portrait
-                    ? dockLayout.previousNavigationTop - 24
-                    : constraints.maxHeight - 24;
-                final requestedBottom =
-                    oldBottom + dockLayout.navigationRise / 2;
-                final floor =
-                    constraints.maxHeight -
-                    dockLayout.bottomInset -
-                    (widget.lowHeightRail
-                        ? 64 + 32 * (dockLayout.textScale - 1).clamp(0, 1)
-                        : portrait && !widget.bottomControlsReserved
-                        ? HudLayout.buttonsClear
-                        : 16);
-                final desiredBottom = math.min(
-                  floor,
-                  portrait
-                      ? math.max(
-                          requestedBottom,
-                          dockLayout.navigationArea.bottom +
-                              16 +
-                              ego.height * fit,
-                        )
-                      : requestedBottom,
-                );
-                final shift = fittedBottom - desiredBottom;
-                roadFrame = DirectorFrame(
-                  camera: PerspectiveCamera(
-                    eye: camera.eye,
-                    pitchRadians: camera.pitchRadians,
-                    yawRadians: camera.yawRadians,
-                    focalPixels: camera.focalPixels * fit,
-                    center: Offset(centerX, camera.center.dy - shift),
-                    viewportSize: constraints.biggest,
-                  ),
-                  rollRadians: roadFrame.rollRadians,
-                  path: roadFrame.path,
-                  blindSpots: roadFrame.blindSpots,
-                  leadTone: roadFrame.leadTone,
-                );
-              }
-            }
             final frame = SceneDirector.showroomFrame(
               roadFrame,
               constraints.biggest,
@@ -723,8 +484,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       projectedEgo:
                           mode == RoadViewMode.scene &&
                               (_freshRoute ||
-                                  (!_parkTarget && _showroom.value == 0)) &&
-                              widget.viewpoint == SceneViewpoint.chase
+                                  (!_parkTarget && _showroom.value == 0))
                           ? _projectGuidance(frame, constraints.biggest)
                           : null,
                       compact: compact,
@@ -885,19 +645,18 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   Widget _softwareWorld(
     RoadScene scene,
     DirectorFrame frame,
-    VehicleModelLoadResult vehicleModel, {
-    bool showroomSurface = false,
-  }) => RepaintBoundary(
+    VehicleModelLoadResult vehicleModel,
+  ) => RepaintBoundary(
     child: CustomPaint(
       painter: RoadWorldPainter(
         scene: scene,
         vehicle: vehicleModel.profile,
-        viewpoint: widget.viewpoint,
+        viewpoint: SceneViewpoint.chase,
         theme: widget.theme,
         layers: widget.layers,
         labelFontFamily: DefaultTextStyle.of(context).style.fontFamily,
         egoMesh: vehicleModel.mesh,
-        lightweight: showroomSurface ? false : _lightRoad,
+        lightweight: false,
         director: frame,
       ),
     ),
@@ -909,7 +668,21 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     NoticeArea notice,
     Size size,
   ) {
-    if (!_freshRoute) return _buildLegacySurface(scene, frame, notice, size);
+    if (!_freshRoute) {
+      if (_parkTarget || frame.showroom > 0) {
+        return _buildShowroomSurface(
+          scene,
+          SceneDirector.showroomFrame(
+            frame,
+            size,
+            _vehicleModel.profile,
+            1,
+            orbitRadians: _parkOrbit,
+          ),
+        );
+      }
+      return _buildCameraSurface(scene, notice);
+    }
     final night = SceneLook.resolve(widget.theme, scene.roadType).night;
     if (_studioOpacity == 0) _report(gpu: false, injected: false);
     return Stack(
@@ -930,7 +703,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
           Opacity(
             key: const ValueKey('fresh-showroom-transition'),
             opacity: _studioOpacity,
-            child: _buildLegacySurface(
+            child: _buildShowroomSurface(
               scene,
               SceneDirector.showroomFrame(
                 frame,
@@ -939,9 +712,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                 1,
                 orbitRadians: _parkOrbit,
               ),
-              notice,
-              size,
-              showroomSurface: true,
             ),
           ),
       ],
@@ -957,10 +727,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
           night: SceneLook.resolve(widget.theme, scene.roadType).night,
           layers: widget.layers,
           viewport: _freshViewport(scene, size),
+          egoModel: _vehicleModel,
         ),
         foregroundPainter: widget.layers.objects
             ? FreshWarningPainter(
                 viewport: _freshViewport(scene, size),
+                egoModel: _vehicleModel,
                 scene: scene,
                 frame: frame,
                 fontFamily: DefaultTextStyle.of(context).style.fontFamily,
@@ -970,119 +742,51 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     );
   }
 
-  Widget _buildLegacySurface(
-    RoadScene scene,
-    DirectorFrame frame,
-    NoticeArea notice,
-    Size size, {
-    bool showroomSurface = false,
-  }) {
-    if (_parkTarget || frame.showroom > 0 || mode == RoadViewMode.scene) {
-      final vehicleModel = _vehicleModel;
-      final glbAssetPath = vehicleModel.glbAssetPath;
-      final look = SceneLook.resolve(widget.theme, scene.roadType);
-      final rain = !_lightRoad && look.rain && frame.showroom == 0
-          ? IgnorePointer(
-              child: CustomPaint(
-                painter: RainOverlayPainter(
-                  timeSeconds: scene.monotonicTimeNanos / 1e9,
-                ),
-              ),
-            )
-          : null;
-      if (showroomSurface ? _gpuAvailable : _useGpu) {
-        final request = GpuSurfaceRequest(
-          scene: scene,
-          director: frame,
-          theme: widget.theme,
-          layers: widget.layers,
-          vehicle: vehicleModel.profile,
-          viewpoint: widget.viewpoint,
-          egoGlbPath: vehicleModel.manifest.id == 'kovalink-basic'
-              ? null
-              : glbAssetPath,
-          egoBodyNode: vehicleModel.manifest.nodes.body,
-          egoExcludeNodes: vehicleModel.manifest.excludeNodes.toSet(),
-        );
-        final injected = widget.gpuSurfaceBuilder?.call(context, request);
-        _report(gpu: true, injected: injected != null);
-        // Until a GPU frame is confirmed on screen the software road is
-        // drawn underneath, so a blank texture can never leave the road
-        // empty (2026-11-25 phone: HUD over the scaffold colour only).
-        final underlay = injected == null && !_gpuVerified;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            if (underlay)
-              KeyedSubtree(
-                key: const ValueKey('gpu-software-underlay'),
-                child: _softwareWorld(
-                  scene,
-                  frame,
-                  vehicleModel,
-                  showroomSurface: showroomSurface,
-                ),
-              ),
-            injected ??
-                GpuRoadSurface(
-                  key: ValueKey('gpu-road-$_gpuAttempt'),
-                  request: request,
-                  host: widget.gpuViewHost ?? const ThermionGpuViewHost(),
-                  onFallback: _onGpuFailure,
-                  onVerified: _onGpuVerified,
-                  onUnverified: _onGpuUnverified,
-                  onEgoBounds: _onEgoBounds,
-                ),
-            if (widget.layers.objects && !underlay && frame.showroom < .5)
-              IgnorePointer(
-                child: CustomPaint(
-                  painter: SceneMarkersPainter(
-                    scene: scene,
-                    frame: frame,
-                    viewpoint: widget.viewpoint,
-                    egoLength: vehicleModel.profile.dimensions.length,
-                    egoWidth: vehicleModel.profile.dimensions.width,
-                    fontFamily: DefaultTextStyle.of(context).style.fontFamily,
-                  ),
-                ),
-              ),
-            ?rain,
-          ],
-        );
-      }
+  // This is a studio-only renderer. It can never receive a road frame.
+  Widget _buildShowroomSurface(RoadScene scene, DirectorFrame frame) {
+    assert(frame.showroom == 1);
+    final vehicleModel = _vehicleModel;
+    if (!_gpuAvailable) {
       _report(gpu: false, injected: false);
-      return Stack(
-        fit: StackFit.expand,
-        children: [
-          _softwareWorld(
-            scene,
-            frame,
-            vehicleModel,
-            showroomSurface: showroomSurface,
-          ),
-          ?rain,
-          if (!_lightRoad &&
-              frame.showroom == 0 &&
-              widget.nativeVehicleOverlay &&
-              widget.viewpoint == SceneViewpoint.chase &&
-              _supportsNativeVehicle &&
-              glbAssetPath != null)
-            Positioned(
-              left: 24,
-              right: 24,
-              bottom: 18,
-              height: 340,
-              child: IgnorePointer(
-                child: _NativeVehicleModel(
-                  key: ValueKey(glbAssetPath),
-                  assetPath: glbAssetPath,
-                ),
-              ),
-            ),
-        ],
-      );
+      return _softwareWorld(scene, frame, vehicleModel);
     }
+    final request = GpuSurfaceRequest(
+      scene: scene,
+      director: frame,
+      theme: widget.theme,
+      layers: widget.layers,
+      vehicle: vehicleModel.profile,
+      viewpoint: SceneViewpoint.chase,
+      egoGlbPath: vehicleModel.manifest.id == 'kovalink-basic'
+          ? null
+          : vehicleModel.glbAssetPath,
+      egoBodyNode: vehicleModel.manifest.nodes.body,
+      egoExcludeNodes: vehicleModel.manifest.excludeNodes.toSet(),
+    );
+    final injected = widget.gpuSurfaceBuilder?.call(context, request);
+    _report(gpu: true, injected: injected != null);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        if (injected == null && !_gpuVerified)
+          KeyedSubtree(
+            key: const ValueKey('gpu-software-underlay'),
+            child: _softwareWorld(scene, frame, vehicleModel),
+          ),
+        injected ??
+            GpuRoadSurface(
+              key: ValueKey('gpu-road-$_gpuAttempt'),
+              request: request,
+              host: widget.gpuViewHost ?? const ThermionGpuViewHost(),
+              onFallback: _onGpuFailure,
+              onVerified: _onGpuVerified,
+              onUnverified: _onGpuUnverified,
+            ),
+      ],
+    );
+  }
 
+  Widget _buildCameraSurface(RoadScene scene, NoticeArea notice) {
     final stream = widget.controller.roadStream;
     if (!stream.hasVideo) {
       return _CameraPlaceholder(
@@ -1120,34 +824,6 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       ],
     );
   }
-}
-
-class _NativeVehicleModel extends StatefulWidget {
-  const _NativeVehicleModel({required this.assetPath, super.key});
-
-  final String assetPath;
-
-  @override
-  State<_NativeVehicleModel> createState() => _NativeVehicleModelState();
-}
-
-class _NativeVehicleModelState extends State<_NativeVehicleModel> {
-  late final ViewerWidget _viewer = ViewerWidget(
-    assetPath: widget.assetPath,
-    initial: const SizedBox.expand(),
-    initialCameraPosition: vector.Vector3(1.65, 1.05, 2.55),
-    manipulatorType: ManipulatorType.NONE,
-    background: Colors.transparent,
-    postProcessing: true,
-    transformToUnitCube: true,
-    directLight: DirectLight.sun(
-      direction: vector.Vector3(-0.7, -1.4, -0.8),
-      intensity: 110000,
-    ),
-  );
-
-  @override
-  Widget build(BuildContext context) => _viewer;
 }
 
 class RoadViewModeButton extends StatelessWidget {

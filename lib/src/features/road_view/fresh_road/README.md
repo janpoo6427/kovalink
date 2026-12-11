@@ -1,6 +1,6 @@
 # Fresh road Canvas painter
 
-Default bundled-model chase renderer. Production integration reuses existing scene3d warning/director interfaces. Camera/overlay, showroom, custom packs and non-chase retain their original paths.
+Production fixed-rear road renderer for every selected model. Existing warning/director and mesh-only interfaces are shared; no old road/background is invoked. Camera video/calibrated overlay and parked showroom are separate parent-owned surfaces. Historical sections below describe superseded routing before the all-model migration.
 
 ```dart
 CustomPaint(painter: FreshRoadPainter(scene: rawRoadScene, night: night))
@@ -71,3 +71,40 @@ Live road geometry remains authoritative: reported extra lanes, lane colors, pla
 `FRESH_PARITY_SHOTS=1 KOVA_SHOT_DIR=build/approved-parity flutter test --no-pub test/fresh_approved_parity_test.dart` generates 80 paired PNGs: 960x640, 412x915, 915x412, 320x640, 640x336; day/night; text scale 1/2; quiet/navigation. Each pair uses the exact same frozen Gateway-produced RoadScene (static demo-mode controller for screenshot lifetime; live-WebSocket tests cover watchdog expiry) in FreshRoadFrame and actual KovaLinkHome after persisted AppSettings loading. Reference only maps explicit known fixture kinds to corresponding assets; actual painter has no synthetic styles. Separate real-Gateway tests retain freshness/hold/continuity coverage.
 
 Final original-PNG calibration restores focal=min(width*.92,height*1.05), rear anchor .953H. Exact original six-demo reference taillights x440..518/y583..586 match approved x440..518/y584..586. Actual Home x444..515/y532..534 matches 584/640 shell viewport scaling. Fresh narrow navigation bounds its UI above lead/ego, pins maneuver and lanes on overflow and retains all detail in an explicitly indicated scroll area; no object coordinates are changed. test/fresh_original_and_long_nav_test.dart covers exact original scene and populated Korean navigation at320x640 night textscale2/3 including scroll access.
+
+
+## Selected vehicle meshes (2026-12-11)
+
+Pass `egoModel: VehicleModelLoadResult` to `FreshRoadPainter`,
+`FreshWarningPainter` and `FreshLiveAdapter.egoBounds` together. All three use
+`FreshEgoModel` dimensions and the same fixed FreshProjection. The trusted
+bundled basic asset retains the approved 4.6×1.85×1.45 procedural ego exactly,
+before and after asynchronous loading. An uploaded pack sharing its manifest ID
+is NOT treated as the bundled default: its file URI and real mesh are respected.
+
+Other selections render their actual loader LOD0 geometry (loader budget 20,000
+triangles) using existing VehicleMeshPainter materials, baked vertex textures,
+lighting, culling and decal depth ordering, but never RoadWorldPainter or old
+road geometry. Null mesh follows the existing loader contract (built-in SUV
+with selected profile); loader warnings remain untouched for UI display.
+The front bumper stays at x=0, rear at minus selected length. Object/ego ordering
+uses selected center depth, BSM anchors use selected body dimensions, navigation
+bounds conservatively include actual mesh extents such as mirrors.
+
+A four-entry LRU Picture cache keys mesh identity, profile, viewport/size,
+night and brake/blink state. Repeated telemetry frames replay one cached picture,
+rather than transforming and sorting a mesh each frame. Evicted pictures are
+disposed. Supersampling/shadow are disabled; uploaded texture/material colors
+are preserved. Cold model/lamp/size changes still incur the existing full mesh
+renderer cost and triangle/decal painter-order limitations. Very long/tall
+valid uploads may naturally cross the fixed camera viewport; geometry is not
+artificially shrunk or moved. No low-end-device FPS claim is made.
+
+`FRESH_VEHICLE_OUT=build/fresh-vehicle-evidence flutter test --no-pub test/fresh_vehicle_model_test.dart`
+checks real bundled sedan/toy GLBs and an actual file:// custom GLB round-trip,
+rear orientation, all-vertex projected containment, exact basic pixel parity,
+loader failure behavior, cache bounds and absence of old-road constructors.
+Day/night captures directly inspected: silhouettes/materials retained and no
+old scenery; small localized sedan dark triangle remains asset/painter detail
+of uncertain cause, no severe face bleed observed. Tests do not certify full
+vehicle UI or actual uploaded user packs beyond the loader contract.

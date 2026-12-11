@@ -268,14 +268,23 @@ void main() {
     await done(tester);
     expect(host.drawing, [false, true]);
   });
-  // Production default and explicit legacy retain identical lifecycle contracts.
+  // Saved legacy flags cannot restore oldroad; Fresh retains both lifecycles.
   for (final legacy in [false, true]) {
     CustomPainter canvas(WidgetTester tester) =>
         activeRoadSurface(tester).painter;
     void expectRenderer(WidgetTester tester) {
       final p = canvas(tester);
-      expect(p, legacy ? isA<RoadWorldPainter>() : isA<FreshRoadPainter>());
-      if (p is RoadWorldPainter) expect(p.lightweight, isTrue);
+      expect(p, isA<FreshRoadPainter>());
+      expect(
+        tester
+            .widgetList<CustomPaint>(
+              find.byType(CustomPaint, skipOffstage: false),
+            )
+            .map((paint) => paint.painter)
+            .whereType<RoadWorldPainter>(),
+        isEmpty,
+        reason: 'covered routes must not hide an oldroad renderer',
+      );
     }
 
     Future<int> canvasUpdates(WidgetTester tester, int frames) async {
@@ -291,7 +300,7 @@ void main() {
     }
 
     testWidgets(
-      'covered Canvas rests and first frame back is newest legacy=$legacy',
+      'covered Canvas rests and first frame back is newest savedLegacyFlag=$legacy',
       (tester) async {
         await pumpDrive(tester, showroom: false, legacy: legacy);
         await _run(tester, const Duration(seconds: 2));
@@ -330,30 +339,31 @@ void main() {
       },
     );
 
-    testWidgets('dialog keeps actual Canvas road updating legacy=$legacy', (
-      tester,
-    ) async {
-      await pumpDrive(tester, showroom: false, legacy: legacy);
-      await _run(tester, const Duration(seconds: 2));
-      unawaited(
-        showDialog<void>(
-          context: nav.currentContext!,
-          builder: (_) => const AlertDialog(content: Text('확인')),
-        ),
-      );
-      await _run(tester, const Duration(milliseconds: 500));
-      expect(await canvasUpdates(tester, 20), greaterThanOrEqualTo(15));
-      expect(activeRoadSurface(tester).scene, same(controller.scene));
-      expectRenderer(tester);
-      expect(host.sinks, isEmpty);
-      expect(host.drawing, isEmpty);
-      nav.currentState!.pop();
-      await _run(tester, const Duration(milliseconds: 500));
-      await done(tester);
-    });
+    testWidgets(
+      'dialog keeps actual Canvas road updating savedLegacyFlag=$legacy',
+      (tester) async {
+        await pumpDrive(tester, showroom: false, legacy: legacy);
+        await _run(tester, const Duration(seconds: 2));
+        unawaited(
+          showDialog<void>(
+            context: nav.currentContext!,
+            builder: (_) => const AlertDialog(content: Text('확인')),
+          ),
+        );
+        await _run(tester, const Duration(milliseconds: 500));
+        expect(await canvasUpdates(tester, 20), greaterThanOrEqualTo(15));
+        expect(activeRoadSurface(tester).scene, same(controller.scene));
+        expectRenderer(tester);
+        expect(host.sinks, isEmpty);
+        expect(host.drawing, isEmpty);
+        nav.currentState!.pop();
+        await _run(tester, const Duration(milliseconds: 500));
+        await done(tester);
+      },
+    );
 
     testWidgets(
-      'Canvas covered immediately resumes newest and disposes cleanly legacy=$legacy',
+      'Canvas covered immediately resumes newest and disposes cleanly savedLegacyFlag=$legacy',
       (tester) async {
         await pumpDrive(tester, showroom: false, legacy: legacy);
         unawaited(nav.currentState!.push(_page()));

@@ -36,25 +36,11 @@ void main() {
         );
         await t.pump();
         final card = t.getRect(find.byKey(const ValueKey('tbt-card')));
-        if (enabled) {
-          // Fresh uses inline SET/GEAR rather than the old top-right sign bank.
-          for (final key in ['speed-number', 'gear-plate', 'fresh-set-speed']) {
-            expect(
-              card.overlaps(t.getRect(find.byKey(ValueKey(key)))),
-              isFalse,
-            );
-          }
-          expect(card.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
-        } else {
-          expect(card.top, greaterThanOrEqualTo(114));
-          expect(
-            card.overlaps(
-              Rect.fromLTRB(size.width - 152, 16, size.width - 16, 106),
-            ),
-            isFalse,
-          );
-          expect(card.overlaps(const Rect.fromLTWH(180, 16, 64, 90)), isFalse);
+        // Both compatibility flag values use the same new HUD.
+        for (final key in ['speed-number', 'gear-plate', 'fresh-set-speed']) {
+          expect(card.overlaps(t.getRect(find.byKey(ValueKey(key)))), isFalse);
         }
+        expect(card.overlaps(t.getRect(find.byType(SignalPill))), isFalse);
         g.scene = RoadScene.fromJson({...payload, 'tbt': null});
         g.notifyListeners();
         await t.pump();
@@ -65,7 +51,7 @@ void main() {
         expect(hud.projectedEgo, isNotNull);
         expect(rect.overlaps(hud.projectedEgo!.inflate(16)), isFalse);
         expect(rect.bottom, lessThan(hud.projectedEgo!.top));
-        if (enabled) {
+        {
           expect(
             rect.overlaps(FreshLiveAdapter.egoBounds(size)!.inflate(16)),
             isFalse,

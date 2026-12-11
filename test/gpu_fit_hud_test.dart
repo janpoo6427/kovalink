@@ -1,5 +1,8 @@
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_projection.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_ego_model.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_live_adapter.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'dart:async';
-import 'dart:ui' as ui;
 import 'dart:math' as math;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -171,45 +174,38 @@ void main() {
         final painter = t
             .widgetList<CustomPaint>(find.byType(CustomPaint))
             .map((w) => w.painter)
-            .whereType<RoadWorldPainter>()
+            .whereType<FreshRoadPainter>()
             .single;
-        expect(painter.lightweight, isTrue);
-        expect(
-          painter.vehicle.dimensions,
-          same(models.value.manifest.dimensions),
-        );
+        expect(painter.egoModel, same(models.value));
+        expect(painter.scene, same(controller.scene));
+        final warnings = t
+            .widgetList<CustomPaint>(find.byType(CustomPaint))
+            .map((w) => w.foregroundPainter)
+            .whereType<FreshWarningPainter>()
+            .single;
+        expect(warnings.egoModel, same(models.value));
+        expect(warnings.warningScene.objects, same(controller.scene.objects));
         final hud = t.widget<DriveHud>(find.byType(DriveHud));
-        final expected = VehicleLaneGuidance.projectEgo(
-          painter.director!,
+        final expected = FreshLiveAdapter.egoBounds(
           size,
-          painter.vehicle,
+          viewport: painter.viewport,
+          egoModel: models.value,
         )!;
         expect(
           hud.projectedEgo,
           expected,
           reason:
-              'Canvas profile and active camera own the HUD, not unrendered GPU fit',
+              'Fresh selected mesh and camera own HUD, never unrendered GPU fit',
         );
-        // Check actual software mesh output remains inside the HUD envelope.
-        final recorder = ui.PictureRecorder();
-        Rect? painted;
-        RoadWorldPainter(
-          scene: painter.scene,
-          vehicle: painter.vehicle,
-          viewpoint: painter.viewpoint,
-          theme: painter.theme,
-          layers: painter.layers,
-          egoMesh: painter.egoMesh,
-          director: painter.director,
-          lightweight: painter.lightweight,
-          onVehicleDrawn: (object, pose, stats) {
-            if (object == null) painted = stats.bounds;
-          },
-        ).paint(Canvas(recorder), size);
-        recorder.endRecording().dispose();
-        expect(painted, isNotNull);
-        expect(expected.inflate(1).contains(painted!.topLeft), isTrue);
-        expect(expected.inflate(1).contains(painted!.bottomRight), isTrue);
+        final selected = FreshEgoModel(painter.egoModel);
+        final projection = FreshProjection(size, viewport: painter.viewport);
+        final vertices = selected.mesh.positions;
+        for (var i = 0; i < vertices.length; i += 3) {
+          final point = projection.project(
+            selected.worldPoint(vertices[i], vertices[i + 1], vertices[i + 2]),
+          )!;
+          expect(expected.inflate(.001).contains(point), isTrue);
+        }
         return expected;
       }
 

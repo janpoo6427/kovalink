@@ -1,3 +1,5 @@
+import '../../../services/vehicle_model_repository.dart';
+import 'fresh_ego_model.dart';
 import 'package:kovalink/src/models/road_lane_color.dart';
 import 'package:kovalink/src/models/object_orientation.dart';
 import 'dart:math' as math;
@@ -18,6 +20,7 @@ class FreshRoadPainter extends CustomPainter {
     required this.night,
     this.layers = const SceneLayers(),
     this.viewport,
+    this.egoModel,
   }) : _rawPreview = false,
        syntheticStyles = const {},
        syntheticEgoStyle = FreshPresentationStyle.sedan;
@@ -31,12 +34,14 @@ class FreshRoadPainter extends CustomPainter {
     this.syntheticEgoStyle = FreshPresentationStyle.sedan,
   }) : layers = const SceneLayers(),
        viewport = null,
+       egoModel = null,
        _rawPreview = true,
        syntheticStyles = Map.unmodifiable(styles);
   final bool _rawPreview;
   final Map<int, FreshPresentationStyle> syntheticStyles;
   final FreshPresentationStyle? syntheticEgoStyle;
 
+  final VehicleModelLoadResult? egoModel;
   final RoadScene scene;
   final bool night;
   final SceneLayers layers;
@@ -136,7 +141,8 @@ class FreshRoadPainter extends CustomPainter {
     var egoPainted = false;
     for (final entry in objects) {
       if (!egoPainted &&
-          entry.$2.distanceMeters + _dimensions(entry.$2).$1 / 2 < -2.3) {
+          entry.$2.distanceMeters + _dimensions(entry.$2).$1 / 2 <
+              -FreshEgoModel(egoModel).length / 2) {
         _ego(canvas, camera);
         egoPainted = true;
       }
@@ -990,6 +996,11 @@ class FreshRoadPainter extends CustomPainter {
   }
 
   void _ego(Canvas c, FreshProjection p) {
+    final selected = FreshEgoModel(egoModel);
+    if (!selected.approvedDefault) {
+      selected.paint(c, p, night: night, scene: scene);
+      return;
+    }
     ScenePoint v(double x, double y, double z) =>
         ScenePoint(forwardMeters: x - 4.6, leftMeters: y, upMeters: z);
     if (syntheticEgoStyle != null) {
@@ -1039,6 +1050,7 @@ class FreshRoadPainter extends CustomPainter {
   bool shouldRepaint(covariant FreshRoadPainter oldDelegate) =>
       !identical(scene, oldDelegate.scene) ||
       night != oldDelegate.night ||
+      !identical(egoModel, oldDelegate.egoModel) ||
       layers != oldDelegate.layers ||
       viewport != oldDelegate.viewport ||
       _rawPreview != oldDelegate._rawPreview ||

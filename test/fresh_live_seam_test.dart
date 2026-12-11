@@ -8,7 +8,7 @@ import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import 'package:kovalink/src/features/road_view/hud/nav_cards.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/road_world_painter.dart'
-    show SceneLayers;
+    show RoadWorldPainter, SceneLayers;
 import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 
@@ -45,7 +45,7 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const surface = ValueKey('fresh-road-development-surface');
   testWidgets(
-    'production renderer retains explicit legacy override and alternate viewpoint',
+    'saved legacy flag and every viewpoint retain Fresh with no oldroad',
     (t) async {
       final g = GatewayController()
         ..mode = GatewayMode.demo
@@ -75,8 +75,25 @@ void main() {
         await t.pump();
       }
 
-      await show(enabled: false);
-      expect(find.byKey(surface), findsNothing);
+      void expectFresh() {
+        expect(find.byKey(surface), findsOneWidget);
+        final painters = t
+            .widgetList<CustomPaint>(
+              find.byType(CustomPaint, skipOffstage: false),
+            )
+            .map((p) => p.painter);
+        expect(painters.whereType<RoadWorldPainter>(), isEmpty);
+        final fresh = painters.whereType<FreshRoadPainter>().single;
+        expect(fresh.scene, same(g.scene));
+        expect(fresh.syntheticStyles, isEmpty);
+      }
+
+      for (final enabled in [false, true]) {
+        for (final view in SceneViewpoint.values) {
+          await show(enabled: enabled, view: view);
+          expectFresh();
+        }
+      }
       await show();
       expect(find.byKey(surface), findsOneWidget);
       expect(find.byType(DriveHud), findsOneWidget);
@@ -89,7 +106,7 @@ void main() {
       expect(paint.scene, same(g.scene));
       expect(paint.syntheticStyles, isEmpty);
       await show(view: SceneViewpoint.driver);
-      expect(find.byKey(surface), findsNothing);
+      expectFresh();
       await show(layers: const SceneLayers(objects: false));
       expect(find.byKey(surface), findsOneWidget);
       final hidden = t

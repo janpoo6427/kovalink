@@ -1,3 +1,5 @@
+import '../../../services/vehicle_model_repository.dart';
+import 'fresh_ego_model.dart';
 import '../scene3d/scene_camera.dart';
 import '../scene3d/scene_director.dart';
 import '../scene3d/scene_markers.dart';
@@ -12,28 +14,13 @@ abstract final class FreshLiveAdapter {
     return null;
   }
 
-  /// Exact same fixed ego envelope and projection as FreshRoadPainter.
-  static Rect? egoBounds(Size size, {Rect? viewport}) {
-    final camera = FreshProjection(size, viewport: viewport);
-    final points = <Offset>[];
-    for (final x in [-4.6, 0.0]) {
-      for (final y in [-.925, .925]) {
-        for (final z in [0.0, 1.45]) {
-          final p = camera.project(
-            ScenePoint(forwardMeters: x, leftMeters: y, upMeters: z),
-          );
-          if (p == null) return null;
-          points.add(p);
-        }
-      }
-    }
-    return Rect.fromLTRB(
-      points.map((p) => p.dx).reduce((a, b) => a < b ? a : b),
-      points.map((p) => p.dy).reduce((a, b) => a < b ? a : b),
-      points.map((p) => p.dx).reduce((a, b) => a > b ? a : b),
-      points.map((p) => p.dy).reduce((a, b) => a > b ? a : b),
-    );
-  }
+  /// The same selected mesh envelope/projection used by the road painter.
+  static Rect? egoBounds(
+    Size size, {
+    Rect? viewport,
+    VehicleModelLoadResult? egoModel,
+  }) =>
+      FreshEgoModel(egoModel).bounds(FreshProjection(size, viewport: viewport));
 }
 
 /// Existing marker camera interface, matched to FreshProjection exactly.
@@ -62,7 +49,9 @@ class FreshWarningPainter extends CustomPainter {
     required this.frame,
     this.fontFamily,
     this.viewport,
+    this.egoModel,
   });
+  final VehicleModelLoadResult? egoModel;
   final RoadScene scene;
   final DirectorFrame frame;
   final String? fontFamily;
@@ -88,8 +77,8 @@ class FreshWarningPainter extends CustomPainter {
       camera,
       raw,
       frame.blindSpots,
-      egoLength: 4.6,
-      egoWidth: 1.85,
+      egoLength: FreshEgoModel(egoModel).length,
+      egoWidth: FreshEgoModel(egoModel).width,
       timeSeconds: scene.monotonicTimeNanos / 1e9,
     );
     SceneMarkers.paintLeadBubble(
@@ -108,5 +97,6 @@ class FreshWarningPainter extends CustomPainter {
       !identical(scene, old.scene) ||
       !identical(frame, old.frame) ||
       fontFamily != old.fontFamily ||
-      viewport != old.viewport;
+      viewport != old.viewport ||
+      !identical(egoModel, old.egoModel);
 }
