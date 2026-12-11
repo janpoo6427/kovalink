@@ -98,6 +98,7 @@ class FreshWarningPainter extends CustomPainter {
       raw,
       tone: frame.leadTone,
       fontFamily: fontFamily,
+      minimal: true,
     );
     canvas.restore();
   }

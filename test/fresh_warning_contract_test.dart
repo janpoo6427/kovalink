@@ -115,7 +115,13 @@ void main() {
           egoWidth: 1.85,
           timeSeconds: 1,
         );
-        SceneMarkers.paintLeadBubble(c, FreshMarkerCamera(size), raw, tone: .7);
+        SceneMarkers.paintLeadBubble(
+          c,
+          FreshMarkerCamera(size),
+          raw,
+          tone: .7,
+          minimal: true,
+        );
       });
       expect(actual, equals(expected));
       final held = fixture.scene([], display: [fake]);

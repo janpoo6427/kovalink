@@ -20,7 +20,7 @@ class FreshRoadPainter extends CustomPainter {
     this.viewport,
   }) : _rawPreview = false,
        syntheticStyles = const {},
-       syntheticEgoStyle = null;
+       syntheticEgoStyle = FreshPresentationStyle.sedan;
 
   /// Explicit preview-only styles keyed by raw object LIST INDEX, not identity.
   /// Does not modify classification, flags, position or dimensions of scene.
@@ -455,8 +455,19 @@ class FreshRoadPainter extends CustomPainter {
       leftMeters: o.leftMeters + (x - length / 2) * si + y * co,
       upMeters: z,
     );
-    if (syntheticStyle != null) {
-      final asset = FreshProjectedAsset(syntheticStyle);
+    // Raw kind is the only live styling authority. A generic vehicle uses
+    // the neutral reference car, not an invented SUV/bus subtype. Cyclists
+    // remain bicycles; unknown objects retain their uncertainty marker.
+    final style =
+        syntheticStyle ??
+        switch (o.kind) {
+          TrackedObjectKind.vehicle => FreshPresentationStyle.sedan,
+          TrackedObjectKind.truck => FreshPresentationStyle.truck,
+          TrackedObjectKind.pedestrian => FreshPresentationStyle.pedestrian,
+          _ => null,
+        };
+    if (style != null) {
+      final asset = FreshProjectedAsset(style);
       final (al, aw, ah) = asset.dimensions;
       asset.paint(
         c,

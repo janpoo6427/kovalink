@@ -144,7 +144,7 @@ void main() {
           final unitRect = t.getRect(
             find
                 .descendant(
-                  of: find.byType(SpeedCluster),
+                  of: find.byType(DriveHud),
                   matching: find.text('km/h'),
                 )
                 .first,
@@ -171,6 +171,7 @@ void main() {
             expect(
               t.getRect(tbt).shift(-origin).overlaps(ego.inflate(4)),
               isFalse,
+              reason: "nav=${t.getRect(tbt).shift(-origin)} ego=$ego",
             );
           }
           expect(t.takeException(), isNull);
@@ -281,7 +282,7 @@ void main() {
     },
   );
   test(
-    'rear adjacent observed path remains projected through ego without edge teleport',
+    'rear adjacent observed path remains continuous, naturally crossing frame edges',
     () {
       for (final size in [const Size(412, 915), const Size(800, 600)]) {
         final p = FreshProjection(size);
@@ -291,9 +292,12 @@ void main() {
           final point = p.project(
             ScenePoint(forwardMeters: x, leftMeters: 3.5, upMeters: 0),
           )!;
-          expect((Offset.zero & size).contains(point), isTrue);
+          expect(point.dx.isFinite && point.dy.isFinite, isTrue);
+          // Close chase framing must not teleport an offscreen rear track to
+          // an edge or shrink the entire road to force it inside the viewport.
           if (previous != null) {
-            expect((point - previous).distance, lessThan(5));
+            expect((point - previous).distance, lessThan(30));
+            expect(point.dy, lessThan(previous.dy));
           }
           previous = point;
         }

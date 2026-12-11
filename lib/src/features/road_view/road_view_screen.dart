@@ -219,59 +219,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   // Paint, raw warnings and navigation bounds share one responsive camera.
   // Layout never silently selects the legacy renderer on phones/enlarged text.
   Rect? _freshViewport(RoadScene scene, Size size) {
-    final layout = HudLayout(
-      size,
-      compact: size.width < 680,
-      showNumbers: widget.showHud,
-      bottomInset: MediaQuery.paddingOf(context).bottom,
-      bottomControlsReserved: widget.bottomControlsReserved,
-      lowHeightRail: widget.lowHeightRail,
-      speedRowRight: widget.showHud
-          ? HudLayout.margin +
-                SpeedCluster.rowWidth(
-                  context,
-                  compact: size.width < 680 || HudLayout.isShort(size),
-                  unit: widget.speedUnit,
-                )
-          : 0,
-      textScale: MediaQuery.textScalerOf(context).scale(14) / 14,
-      navigationSize: NavCards.measure(
-        context,
-        scene,
-        maxWidth: HudLayout.navigationMaxWidth(
-          size,
-          lowHeightRail: widget.lowHeightRail,
-        ),
-        landscape: size.width > size.height,
-        roadRibbon: HudLayout.isShort(size),
-        showLanes: true,
-      ),
-    );
-    if (HudLayout.isShort(size)) {
-      return Rect.fromLTRB(
-        math.min(280, size.width * .48),
-        math.min(
-          size.height * .48,
-          math.max(56, layout.navigationArea.bottom + 8),
-        ),
-        size.width - 16,
-        size.height - layout.bottomInset - 8,
-      );
-    }
-    final ego = FreshLiveAdapter.egoBounds(size)!;
-    final nav = NavCards.showsTbt(scene) || VehicleLaneGuidance.visible(scene);
-    final top = math.max(
-      layout.cockpitArea.bottom,
-      nav ? layout.navigationArea.bottom + 8 : 0.0,
-    );
-    if (size.width < 680 || (nav && ego.overlaps(layout.navigationArea))) {
-      final bottom =
-          size.height -
-          layout.bottomInset -
-          (widget.bottomControlsReserved ? 8 : HudLayout.buttonsClear);
-      return Rect.fromLTRB(0, math.min(top, bottom - 80), size.width, bottom);
-    }
-    return null;
+    // HUD floats over the full-width reference composition, never creates a
+    // right-hand miniature road panel. Shell controls already own their space.
+    final bottom =
+        MediaQuery.paddingOf(context).bottom +
+        (widget.bottomControlsReserved ? 0 : HudLayout.buttonsClear);
+    if (bottom == 0) return null;
+    return Rect.fromLTRB(0, 0, size.width, math.max(1, size.height - bottom));
   }
 
   Rect? _projectGuidance(DirectorFrame frame, Size size) {
@@ -749,6 +703,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                     opacity: (1 - _showroom.value * 2).clamp(0.0, 1.0),
                     child: DriveHud(
                       scene: scene,
+                      freshStyle: _freshEligible(
+                        scene,
+                        frame,
+                        constraints.biggest,
+                      ),
+                      night: widget.theme == SceneTheme.night,
+                      freshViewport: _freshViewport(scene, constraints.biggest),
                       projectedEgo:
                           mode == RoadViewMode.scene &&
                               !_parkTarget &&

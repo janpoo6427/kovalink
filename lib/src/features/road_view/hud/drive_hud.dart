@@ -1,3 +1,5 @@
+import 'lane_guidance_strip.dart';
+import '../fresh_road/fresh_projection.dart';
 import 'dart:math' as math;
 import 'package:kovalink/src/features/road_view/hud/vehicle_lane_guidance.dart';
 
@@ -100,12 +102,18 @@ class DriveHud extends StatelessWidget {
     this.bottomControlsReserved = false,
     this.lowHeightRail = false,
     this.projectedEgo,
+    this.freshStyle = false,
+    this.night = false,
+    this.freshViewport,
     super.key,
   });
 
   /// Same scene camera/model envelope as the visible renderer; absent outside
   /// model-based driving mode. Never an inferred current navigation lane.
   final Rect? projectedEgo;
+  final bool freshStyle;
+  final bool night;
+  final Rect? freshViewport;
 
   final bool lowHeightRail;
   final RoadScene scene;
@@ -122,6 +130,7 @@ class DriveHud extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (freshStyle) return _freshHud(context);
     // Notices stay above the home indicator / navigation bar.
     final bottomInset = MediaQuery.paddingOf(context).bottom;
     return DefaultTextStyle.merge(
@@ -165,6 +174,307 @@ class DriveHud extends StatelessWidget {
       ),
     );
   }
+
+  /// Approved quiet typography, with all live instruments retained. This is
+  /// presentation only: the exact producer scene still owns every value.
+  Widget _freshHud(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final size = box.biggest;
+      final narrow = size.width < 680 && size.height >= size.width;
+      final short = HudLayout.isShort(size);
+      final compactRoute = short || size.width < 380;
+      final scale = MediaQuery.textScalerOf(context).scale(14) / 14;
+      final ink = night ? const Color(0xffeef1f5) : const Color(0xff202832);
+      final muted = night ? const Color(0xff9aa5b3) : const Color(0xff7a8490);
+      final left = narrow ? 20.0 : 28.0;
+      final bankWidth = narrow ? size.width - left * 2 : 248.0;
+      final navWidth = narrow
+          ? size.width - 32
+          : math.min(400.0, size.width * .40);
+      final bankHeight = 24 + 64 * math.min(scale, 1.35) + 40 + 22 * scale;
+      // Small portrait instrument wrap includes a separate LIMIT line.
+      final signalTop = narrow
+          ? bankHeight + (size.width < 380 ? 24 : 12)
+          : 16.0;
+      final navTop = narrow ? signalTop + 52 : 68.0;
+      final navSize = NavCards.measure(
+        context,
+        scene,
+        maxWidth: navWidth,
+        landscape: !narrow,
+        roadRibbon: compactRoute,
+        showLanes: projectedEgo != null,
+      );
+      // Navigation may scroll on the smallest enlarged-text display, but it
+      // must never cover the measured lead or its distance label. Only UI is
+      // bounded; the camera and tracked geometry are not changed for a card.
+      final lead = scene.leadObject;
+      final leadTop = lead == null
+          ? null
+          : FreshProjection(size, viewport: freshViewport).project(
+              ScenePoint(
+                forwardMeters: lead.distanceMeters + lead.length * .4,
+                leftMeters: lead.leftMeters,
+                upMeters: lead.height + .15,
+              ),
+            );
+      final routeBottom = math.min(
+        projectedEgo?.top ?? size.height,
+        leadTop == null ? size.height : leadTop.dy - 30,
+      );
+      final routeHeight = narrow
+          ? math.max(120.0, routeBottom - navTop - 8)
+          : math.max(120.0, size.height - navTop - 8);
+      final layout = HudLayout(
+        size,
+        compact: compact,
+        showNumbers: showNumbers,
+        bottomInset: MediaQuery.paddingOf(context).bottom,
+        bottomControlsReserved: bottomControlsReserved,
+        lowHeightRail: lowHeightRail,
+        navigationSize: navSize,
+        textScale: scale,
+      );
+      final status = !scene.telemetryFresh
+          ? '주행 정보 수신 지연'
+          : !scene.engagementKnown
+          ? '조향 상태 확인 중'
+          : scene.engaged
+          ? 'ASSIST ACTIVE'
+          : scene.preparing
+          ? '콤마 준비 중'
+          : 'MANUAL';
+      return DefaultTextStyle.merge(
+        style: TextStyle(color: ink),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            if (showNumbers)
+              Positioned(
+                left: left,
+                top: 24,
+                width: bankWidth,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    MediaQuery(
+                      data: MediaQuery.of(context).copyWith(
+                        textScaler: MediaQuery.textScalerOf(
+                          context,
+                        ).clamp(maxScaleFactor: 1.35),
+                      ),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        alignment: Alignment.centerLeft,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.end,
+                          children: [
+                            Text(
+                              scene.telemetryFresh
+                                  ? '${unit.roundedFromMps(scene.speedMps)}'
+                                  : '—',
+                              key: const ValueKey('speed-number'),
+                              style: TextStyle(
+                                fontSize: 64,
+                                height: 1,
+                                fontWeight: FontWeight.w500,
+                                letterSpacing: -3,
+                                color: ink,
+                              ),
+                            ),
+                            Padding(
+                              padding: const EdgeInsets.only(
+                                left: 10,
+                                bottom: 6,
+                              ),
+                              child: Text(
+                                unit.label,
+                                style: TextStyle(fontSize: 14, color: muted),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    GestureDetector(
+                      key: const ValueKey('drive-vehicle-support-chip'),
+                      behavior: HitTestBehavior.opaque,
+                      onTap: onSupportPressed,
+                      child: Semantics(
+                        button: true,
+                        label: '차량 지원 기능 보기',
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(minHeight: 40),
+                          child: Align(
+                            alignment: Alignment.centerLeft,
+                            child: Text(
+                              status,
+                              style: TextStyle(
+                                fontSize: 13,
+                                height: 1,
+                                fontWeight: FontWeight.w600,
+                                letterSpacing: 1,
+                                color: scene.telemetryFresh && scene.engaged
+                                    ? const Color(0xff2878de)
+                                    : muted,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                    Wrap(
+                      spacing: 12,
+                      runSpacing: 6,
+                      children: [
+                        Text(
+                          'SET  ${scene.telemetryFresh ? unit.roundedFromMps(scene.setSpeedMps) : '—'}',
+                          key: const ValueKey('fresh-set-speed'),
+                          style: TextStyle(fontSize: 15, height: 1, color: ink),
+                        ),
+                        Text(
+                          'GEAR ${scene.telemetryFresh ? switch (scene.gear) {
+                                  VehicleGear.park => 'P',
+                                  VehicleGear.reverse => 'R',
+                                  VehicleGear.neutral => 'N',
+                                  VehicleGear.drive => 'D',
+                                  VehicleGear.unknown => '—',
+                                } : '—'}',
+                          key: const ValueKey('gear-plate'),
+                          style: TextStyle(fontSize: 15, height: 1, color: ink),
+                        ),
+                        if (scene.speedLimitKph != null)
+                          Text(
+                            'LIMIT ${unit.fromKph(scene.speedLimitKph!).round()}',
+                            key: const ValueKey('fresh-speed-limit'),
+                            style: TextStyle(
+                              fontSize: 15,
+                              height: 1,
+                              color: ink,
+                            ),
+                          ),
+                      ],
+                    ),
+                    if (scene.telemetryFresh && !scene.objectsReported)
+                      Text(
+                        '주변 차량 정보 확인 중',
+                        key: const ValueKey('objects-unavailable'),
+                        style: TextStyle(fontSize: 12, height: 1, color: muted),
+                      ),
+                  ],
+                ),
+              ),
+            if (!showNumbers)
+              Positioned(
+                left: left,
+                top: 24,
+                child: Text(status, style: TextStyle(color: muted)),
+              ),
+            Positioned(
+              left: narrow ? 16 : (size.width - 220) / 2,
+              top: signalTop,
+              width: narrow ? size.width - 32 : 220,
+              height: 44,
+              child: SignalPill(scene: scene, compact: true, night: night),
+            ),
+            if (!narrow)
+              Positioned(
+                right: 24,
+                top: 28,
+                child: Text(
+                  'KOVA / ROAD',
+                  style: TextStyle(
+                    color: muted,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: 2,
+                  ),
+                ),
+              ),
+            Positioned(
+              right: 16,
+              top: navTop,
+              width: navWidth,
+              child: ColorFiltered(
+                colorFilter: ColorFilter.matrix(
+                  night
+                      ? const [
+                          .18,
+                          -.82,
+                          -.82,
+                          0,
+                          255,
+                          -.82,
+                          .18,
+                          -.82,
+                          0,
+                          255,
+                          -.82,
+                          -.82,
+                          .18,
+                          0,
+                          255,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                        ]
+                      : const [
+                          1,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                          0,
+                          0,
+                          0,
+                          0,
+                          1,
+                          0,
+                        ],
+                ),
+                child: _FreshNavigationScroll(
+                  maxHeight: routeHeight,
+                  overflow: navSize.height > routeHeight,
+                  scene: scene,
+                  pinLanes: projectedEgo != null,
+                  child: NavCards(
+                    scene: scene,
+                    compact: true,
+                    single: short,
+                    roadRibbon: compactRoute,
+                    detailsOnly: navSize.height > routeHeight,
+                    showLanes:
+                        projectedEgo != null && navSize.height <= routeHeight,
+                  ),
+                ),
+              ),
+            ),
+            if (VehicleLaneGuidance.visible(scene) &&
+                projectedEgo != null &&
+                !NavCards.showsTbt(scene))
+              VehicleLaneGuidance(
+                scene: scene,
+                ego: projectedEgo!,
+                layout: layout,
+              ),
+          ],
+        ),
+      );
+    },
+  );
 
   Widget _buildStack(HudLayout layout) {
     final small = layout.small;
@@ -320,6 +630,116 @@ class DriveHud extends StatelessWidget {
       ],
     );
   }
+}
+
+/// A measured UI-only viewport on tiny enlarged-text screens. Full route and
+/// lane content remains available with an explicit persistent scroll affordance.
+class _FreshNavigationScroll extends StatefulWidget {
+  const _FreshNavigationScroll({
+    required this.maxHeight,
+    required this.overflow,
+    required this.child,
+    required this.scene,
+    required this.pinLanes,
+  });
+  final RoadScene scene;
+  final bool pinLanes;
+  final double maxHeight;
+  final bool overflow;
+  final Widget child;
+  @override
+  State<_FreshNavigationScroll> createState() => _FreshNavigationScrollState();
+}
+
+class _FreshNavigationScrollState extends State<_FreshNavigationScroll> {
+  final controller = ScrollController();
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ConstrainedBox(
+    constraints: BoxConstraints(maxHeight: widget.maxHeight),
+    child: Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (widget.overflow && NavCards.showsTbt(widget.scene))
+          Container(
+            color: HudColors.cardGlass,
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            child: Row(
+              children: [
+                Icon(
+                  maneuverIcon(widget.scene.tbt!.maneuver),
+                  color: HudColors.blue,
+                  size: 22,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  formatDistance(widget.scene.tbt!.distanceMeters),
+                  key: const ValueKey('fresh-pinned-maneuver'),
+                  textScaler: const TextScaler.linear(1.3),
+                  style: const TextStyle(
+                    fontSize: 16,
+                    height: 1,
+                    color: HudColors.ink,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        if (widget.overflow &&
+            widget.pinLanes &&
+            widget.scene.laneGuidance.isNotEmpty)
+          Container(
+            key: const ValueKey('vehicle-lane-guidance'),
+            height: 40,
+            color: HudColors.cardGlass,
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            child: LaneGuidanceStrip(
+              lanes: widget.scene.laneGuidance,
+              dense: true,
+              prominent: true,
+            ),
+          ),
+        Flexible(
+          child: Scrollbar(
+            controller: controller,
+            thumbVisibility: widget.overflow,
+            trackVisibility: widget.overflow,
+            child: SingleChildScrollView(
+              key: const ValueKey('fresh-navigation-scroll'),
+              controller: controller,
+              child: widget.child,
+            ),
+          ),
+        ),
+        if (widget.overflow)
+          Semantics(
+            label: '경로 상세는 위아래로 스크롤',
+            child: Container(
+              width: double.infinity,
+              color: HudColors.cardGlass,
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: const Text(
+                '↕ 경로 상세 스크롤',
+                key: ValueKey('fresh-navigation-scroll-hint'),
+                textAlign: TextAlign.center,
+                textScaler: TextScaler.noScaling,
+                style: TextStyle(
+                  fontSize: 14,
+                  height: 1.2,
+                  color: HudColors.ink,
+                ),
+              ),
+            ),
+          ),
+      ],
+    ),
+  );
 }
 
 /// Room for a road view notice and where in it the notice sits.
@@ -1088,20 +1508,29 @@ class GearRow extends StatelessWidget {
 /// the traffic light has its own slot between them, so a light coming
 /// up, going away or counting down never moves the arrows.
 class SignalPill extends StatelessWidget {
-  const SignalPill({required this.scene, required this.compact, super.key});
+  const SignalPill({
+    required this.scene,
+    required this.compact,
+    this.night = false,
+    super.key,
+  });
 
   final RoadScene scene;
   final bool compact;
 
   /// The whole row, blinkers included; narrower only if the screen is.
+  final bool night;
   static const width = 300.0;
   static const height = 44.0;
 
   @override
   Widget build(BuildContext context) {
     final blinkOn = (scene.monotonicTimeNanos ~/ 500000000).isEven;
-    Color arrow(bool active) =>
-        active && blinkOn ? const Color(0xFF4ADE80) : const Color(0xFF98A8A0);
+    Color arrow(bool active) => active && blinkOn
+        ? const Color(0xFF4ADE80)
+        : night
+        ? const Color(0xFFADBAB4)
+        : const Color(0xFF98A8A0);
     final signal = scene.trafficSignal;
     final distance = signal?.distanceMeters;
     final showSignal = signal != null && (distance == null || distance >= 0);

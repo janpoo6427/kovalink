@@ -97,14 +97,28 @@ List<(String, Rect)> driveScreenParts(WidgetTester tester) {
     }
   }
 
-  // The speed cluster is an L shape (number row, then the pills), so its
-  // pieces are checked instead of its bounding box.
   final cluster = find.byType(SpeedCluster);
-  add('속도 숫자', find.descendant(of: cluster, matching: find.byType(Row)).first);
-  add(
-    '속도 알약',
-    find.descendant(of: cluster, matching: find.byType(LiquidGlass)),
-  );
+  if (cluster.evaluate().isNotEmpty) {
+    add(
+      '속도 숫자',
+      find.descendant(of: cluster, matching: find.byType(Row)).first,
+    );
+    add(
+      '속도 알약',
+      find.descendant(of: cluster, matching: find.byType(LiquidGlass)),
+    );
+  } else {
+    for (final key in [
+      'speed-number',
+      'fresh-set-speed',
+      'gear-plate',
+      'fresh-speed-limit',
+      'drive-vehicle-support-chip',
+      'objects-unavailable',
+    ]) {
+      add(key, find.byKey(ValueKey(key)));
+    }
+  }
   add('신호 알약', find.byType(SignalPill));
   add('제한속도', find.byType(SpeedLimitSign));
   add('설정 버튼', find.byTooltip('설정'));

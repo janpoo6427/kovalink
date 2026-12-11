@@ -188,28 +188,26 @@ void main() {
           final viewport = find.byKey(const ValueKey('tbt-card'));
           final navRect = t.getRect(viewport);
           expect(navRect.height, greaterThan(0));
-          final pair = t.getRect(
-            find.byKey(const ValueKey("drive-speed-pair")),
-          );
-          if (HudLayout.isShort(size)) {
-            // Short landscape now puts signs LEFT of navigation.
-            expect(navRect.left, greaterThan(pair.right));
-            expect(navRect.overlaps(pair), isFalse);
-          } else {
-            expect(navRect.top, greaterThanOrEqualTo(pair.bottom));
+          // Inspect the actual fresh inline instruments, not legacy signs.
+          for (final key in [
+            'speed-number',
+            'fresh-set-speed',
+            'gear-plate',
+            'fresh-speed-limit',
+            'drive-vehicle-support-chip',
+          ]) {
+            final part = find.byKey(ValueKey(key));
+            expect(part, findsOneWidget);
+            expect(navRect.overlaps(t.getRect(part)), isFalse);
           }
           final support = t.getRect(
-            find.byKey(const ValueKey("drive-vehicle-support-chip")),
+            find.byKey(const ValueKey('drive-vehicle-support-chip')),
           );
           final objects = t.getRect(
-            find.byKey(const ValueKey("objects-unavailable")),
+            find.byKey(const ValueKey('objects-unavailable')),
           );
-          if (HudLayout.isShort(size)) {
-            expect(objects.left, greaterThanOrEqualTo(support.right));
-            expect(objects.overlaps(support), isFalse);
-          } else {
-            expect(objects.top, greaterThanOrEqualTo(support.bottom));
-          }
+          expect(objects.overlaps(support), isFalse);
+          expect(objects.top, greaterThanOrEqualTo(support.bottom));
           if (size.width > size.height) {
             expect(
               objects.overlaps(

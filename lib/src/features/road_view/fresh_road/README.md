@@ -10,12 +10,12 @@ Pass the original producer RoadScene. Production rendering consumes scene.render
 
 ## Geometry and cost
 
-- Meter-space elevated perspective camera, 24m behind ego front bumper / 10m high, 0.28rad downward pitch. Ego occupies x=-4.6..0; object rear is reported distance, rotating about its measured center if heading exists.
+- Meter-space elevated perspective camera, 16m behind ego front bumper / 10m high, 0.28rad downward pitch. Ego occupies x=-4.6..0; object rear is reported distance, rotating about its measured center if heading exists.
 - Near-plane segment and polygon clipping precedes perspective divide. Canvas clips to viewport. Objects wholly outside the camera/viewport naturally cannot be seen; no arbitrary object count or range cap.
 - Road surface only between observed boundary pair over their overlap, preserving the union of breakpoints. No path extrapolation, steering-derived road, invented scenery, or hidden source smoothing.
 - Source polyline batching is exact: each path <=96 segments; every adjacent input pair retained. Test covers 10,003 alternating sharp source points including elevations. Total work necessarily scales with input size; there is no dishonest fixed overall vertex bound that drops valid geometry.
 - Planned path is a narrow 1.30m blue plan ribbon, not a drivable-width assertion. Per-source-segment quads, no triangle mesh or per-triangle sorting.
-- One stable far-to-near object sort (O(N log N)); each object has fixed bounded face count. Fixed face ordering/backface rejection, no shadow blur, saveLayer, textures or imported assets. Four nested low-alpha contact footprints soften grounding; one viewport distance-fade gradient reduces distant contrast without dropping source geometry.
+- One stable far-to-near object sort (O(N log N)); each object has fixed bounded face count. Shared fixed-topology assets use per-object mean-camera-depth command ordering; no per-triangle sort, textures or imported assets. Four nested low-alpha contact footprints soften grounding; one viewport distance-fade gradient reduces distant contrast without dropping source geometry.
 - Dashed lanes subdivide in 8m periods (3m painted). A source segment over 384m uses a subdued continuous line, preserving its geometry with a documented style LOD instead of unbounded dash work. All normal segments use at most 49 dash fragments. Other lane styles preserve their original centerline; double-solid offsets are +/-0.1m.
 
 ## Limits
@@ -32,7 +32,7 @@ Optional `FRESH_INSPECT_OUT=/absolute/path/prefix` produces day/night PNGs from 
 
 ## Historical design iterations
 
-Camera details below describe earlier iterations. Current production uses a responsive viewport shared by road, warning and ego bounds; FreshProjection is authoritative. Actual home tests cover phone/tablet, scale 1/2, day/night and measured rear ground-contact visibility.
+Camera details below describe earlier iterations. Current production uses a responsive viewport shared by road, warning and ego bounds; FreshProjection is authoritative. Actual home tests cover phone/tablet, scale 1/2, day/night and continuous measured rear projection, including natural offscreen crossings.
 
 ### Reference-led revision (2026-12-11)
 
@@ -46,7 +46,7 @@ Strict first-still vision review did NOT approve commercial equivalence: ego/tra
 
 `FreshProjectedAsset(style).paint(canvas, project, body:)` is the common bounded metric geometry for sedan/SUV/truck/motorcycle-with-rider/bus/pedestrian. `FreshPresentationAsset` now uses that same geometry with an explicit catalogue camera; the prior detached illustration implementation has been replaced, not claimed as road integration.
 
-`FreshRoadPainter.syntheticPreview(scene: scene, night: false, styles: {objectListIndex: FreshPresentationStyle.suv})` opts into these styles. Mapping is explicit by current list index, never inferred from raw kind/ID/dimensions. Production constructor is unchanged and defaults to raw-kind rendering. Synthetic geometry scales into reported/nominal object dimensions and uses existing distance, yaw, clipping projection, object sorting, flags and brake/blinker overlays. Scene is immutable. No six-class live classifier is claimed. Preview defaults its ego to the shared sedan geometry; `syntheticEgoStyle: null` retains prior ego.
+`FreshRoadPainter.syntheticPreview(scene: scene, night: false, styles: {objectListIndex: FreshPresentationStyle.suv})` opts into these styles. Mapping is explicit by current list index, never inferred from raw kind/ID/dimensions. Production now uses this exact shared geometry for raw vehicle (neutral car), truck and pedestrian kinds, and for ego. Cyclist remains bicycle; unknown remains an uncertainty box. No SUV/bus/motorcycle subclass is inferred from ID/index/dimensions. Synthetic geometry scales into reported/nominal object dimensions and uses existing distance, yaw, clipping projection, object sorting, flags and brake/blinker overlays. Scene is immutable. No six-class live classifier is claimed. Both live and preview default ego to the shared sedan geometry; `syntheticEgoStyle: null` retains prior ego.
 
 `test/fresh_projected_preview_test.dart` creates explicitly synthetic positions/dimensions/headings, captures an UNLABELED actual road-camera scene, and verifies all raw source kinds remain unknown before/after preview and production pixels remain identical. `FRESH_PROJECTED_OUT=/absolute/scene.png` selects capture. `test/fresh_presentation_catalog_test.dart` provides labeled synthetic/nonlive evidence with the identical metric geometry via another camera.
 
@@ -61,3 +61,13 @@ Shared assets have fixed per-class topology: loops max 16 wheel vertices, 12 she
 Mean-depth sort applies only to each fixed-topology presentation object, not scene triangles. It includes windows/lines/head sphere so surfaces and detail follow the same depth convention. Contact footprints draw first. The supplied project callback is accompanied by actual camera depth in both road and catalog APIs.
 
 Final measured explicit synthetic API: 960x640, six styles plus ego, yaw sweep, 20 warmup + 200 sampled frames per theme: day p50 2.394ms p95 3.829ms mean 2.417ms; night p50 1.523ms p95 2.952ms mean 1.876ms. Worker JIT Canvas recording ONLY, excludes raster/compositor/device FPS. Concurrent regression tests may affect samples. No low-end certification.
+
+## Approved-view production parity correction
+
+The full-width chase camera and minimal live HUD replace the former small right-side viewport/dense instrument bank only when the fresh renderer is eligible. Default and persisted bundled/chase settings share this path. Camera, native overlay, custom model, driver and showroom branches remain unchanged. The shell still owns controls and safe-area clearance; therefore a 960x640 whole-app capture has a shorter road viewport than the 960x640 design-only reference. No tracked positions or dimensions are moved to compensate. Rear vehicles can naturally be larger than ego and cross the screen edge because they are nearer the camera.
+
+Live road geometry remains authoritative: reported extra lanes, lane colors, planned path, lead distance, BSM and lane navigation are not removed to imitate the sparse synthetic image. The fresh distance badge uses the same lead/tone policy with compact typography; night navigation applies a luminance transform only within the fresh HUD subtree. Synthetic SUV/bus/motorcycle appearances do not represent live classification support.
+
+`FRESH_PARITY_SHOTS=1 KOVA_SHOT_DIR=build/approved-parity flutter test --no-pub test/fresh_approved_parity_test.dart` generates 80 paired PNGs: 960x640, 412x915, 915x412, 320x640, 640x336; day/night; text scale 1/2; quiet/navigation. Each pair uses the exact same frozen Gateway-produced RoadScene (static demo-mode controller for screenshot lifetime; live-WebSocket tests cover watchdog expiry) in FreshRoadFrame and actual KovaLinkHome after persisted AppSettings loading. Reference only maps explicit known fixture kinds to corresponding assets; actual painter has no synthetic styles. Separate real-Gateway tests retain freshness/hold/continuity coverage.
+
+Final original-PNG calibration restores focal=min(width*.92,height*1.05), rear anchor .953H. Exact original six-demo reference taillights x440..518/y583..586 match approved x440..518/y584..586. Actual Home x444..515/y532..534 matches 584/640 shell viewport scaling. Fresh narrow navigation bounds its UI above lead/ego, pins maneuver and lanes on overflow and retains all detail in an explicitly indicated scroll area; no object coordinates are changed. test/fresh_original_and_long_nav_test.dart covers exact original scene and populated Korean navigation at320x640 night textscale2/3 including scroll access.

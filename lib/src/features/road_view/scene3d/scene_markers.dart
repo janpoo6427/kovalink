@@ -39,6 +39,7 @@ class SceneMarkers {
     double tone = 0,
     String? fontFamily,
     bool highlightLead = false,
+    bool minimal = false,
   }) {
     final lead = scene.renderedLeadObject;
     if (lead == null || lead.distanceMeters <= 0) return;
@@ -46,7 +47,7 @@ class SceneMarkers {
       V3(
         lead.distanceMeters + lead.length * 0.4,
         lead.leftMeters,
-        lead.height + 0.9,
+        lead.height + (minimal ? 0.15 : 0.9),
       ),
     );
     if (anchor == null) return;
@@ -91,12 +92,26 @@ class SceneMarkers {
         style: TextStyle(
           fontFamily: fontFamily,
           color: Colors.white,
-          fontSize: 15,
-          fontWeight: FontWeight.w800,
+          fontSize: minimal ? 12 : 15,
+          fontWeight: minimal ? FontWeight.w500 : FontWeight.w800,
         ),
       ),
       textDirection: TextDirection.ltr,
     )..layout();
+    if (minimal) {
+      final rect = Rect.fromCenter(
+        center: anchor.offset.translate(0, -text.height / 2 - 3),
+        width: text.width + 12,
+        height: text.height + 4,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(rect, const Radius.circular(5)),
+        Paint()..color = bubbleColors(tone).$2,
+      );
+      text.paint(canvas, rect.center - Offset(text.width / 2, text.height / 2));
+      text.dispose();
+      return;
+    }
     final rect = Rect.fromCenter(
       center: anchor.offset.translate(0, -text.height / 2 - 8),
       width: text.width + 22,

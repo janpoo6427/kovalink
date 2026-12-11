@@ -86,7 +86,12 @@ void main() {
       expect(find.byKey(surface), findsOneWidget);
       expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
       expect(find.byKey(const ValueKey('lane-guidance-strip')), findsOneWidget);
-      final ego = FreshLiveAdapter.egoBounds(size)!;
+      final fresh = t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.foregroundPainter)
+          .whereType<FreshWarningPainter>()
+          .single;
+      final ego = FreshLiveAdapter.egoBounds(size, viewport: fresh.viewport)!;
       expect(
         t.getRect(find.byKey(const ValueKey('tbt-card'))).overlaps(ego),
         isFalse,

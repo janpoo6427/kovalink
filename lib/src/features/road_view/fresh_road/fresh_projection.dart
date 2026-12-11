@@ -10,24 +10,26 @@ class FreshProjection {
     : viewport = viewport ?? Offset.zero & size,
       focal = math.min(
         (viewport?.width ?? size.width) * .92,
-        (viewport?.height ?? size.height) *
-            (size.width > size.height && size.height < 520 ? 1.35 : .90),
+        (viewport?.height ?? size.height) * 1.05,
       );
 
   final Rect viewport;
+  // Reference chase framing: one camera for every metric object. On a narrow
+  // screen preserve the ego's lower-center anchor without changing geometry.
   Offset get center => Offset(
     viewport.center.dx,
-    viewport.top +
-        viewport.height *
-            (size.width > size.height && size.height < 520 ? .30 : .565),
+    viewport.top + viewport.height * .953 - focal * _rearGroundRatio,
   );
+  static final _rearGroundRatio =
+      (cameraHeight * _cos - (cameraBack - 4.6) * _sin) /
+      ((cameraBack - 4.6) * _cos + cameraHeight * _sin);
 
   final Size size;
   final double focal;
   static const near = .65;
-  // Widen the measured rear-adjacent field without per-object clamping or
-  // extrapolation. Center preserves the original low ego composition.
-  static const cameraBack = 24.0;
+  // Approved close chase distance. Rear vehicles leave the viewport naturally;
+  // do not shrink the entire scene or clamp an individual tracked object.
+  static const cameraBack = 16.0;
   static const cameraHeight = 10.0;
   static final _cos = math.cos(.28);
   static final _sin = math.sin(.28);

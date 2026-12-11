@@ -9,6 +9,55 @@ import 'nav_cards_test.dart' as fixture;
 
 void main() {
   testWidgets(
+    'night inactive contrast preserves exact blink phases and active color',
+    (t) async {
+      for (final night in [false, true]) {
+        for (final timestamp in [
+          0,
+          499999999,
+          500000000,
+          999999999,
+          1000000000,
+        ]) {
+          final scene = RoadScene.fromJson({
+            ...fixture.frame(),
+            'monotonicTimeNanos': timestamp,
+            'leftBlinker': true,
+            'rightBlinker': false,
+          });
+          await t.pumpWidget(
+            MaterialApp(
+              home: Center(
+                child: SizedBox(
+                  width: 300,
+                  height: 44,
+                  child: SignalPill(scene: scene, compact: true, night: night),
+                ),
+              ),
+            ),
+          );
+          final left = t.widget<BlinkerArrow>(
+            find.byKey(const ValueKey('blinker-left')),
+          );
+          final right = t.widget<BlinkerArrow>(
+            find.byKey(const ValueKey('blinker-right')),
+          );
+          final idle = night
+              ? const Color(0xFFADBAB4)
+              : const Color(0xFF98A8A0);
+          expect(right.color, idle);
+          expect(
+            left.color,
+            (timestamp ~/ 500000000).isEven ? const Color(0xFF4ADE80) : idle,
+          );
+          expect(t.getSize(find.byType(SignalPill)), const Size(300, 44));
+        }
+      }
+      expect(t.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
     'arrow shaft doubles measured Material glyph without enlarging tile',
     (t) async {
       await loadReviewFonts();

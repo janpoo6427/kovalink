@@ -14,6 +14,7 @@ class NavCards extends StatefulWidget {
     this.single = false,
     this.showLanes = false,
     this.roadRibbon = false,
+    this.detailsOnly = false,
     super.key,
   });
 
@@ -21,6 +22,8 @@ class NavCards extends StatefulWidget {
   final bool compact;
   final bool showLanes;
   final bool roadRibbon;
+  // Fresh bounded HUD pins maneuver/distance externally; retain all details.
+  final bool detailsOnly;
 
   /// Retained for callers; only the turn-by-turn card is shown.
   final bool single;
@@ -141,6 +144,7 @@ class _NavCardsState extends State<NavCards> {
           link: scene.navigation!,
           compact: compact,
           roadRibbon: widget.roadRibbon,
+          detailsOnly: widget.detailsOnly,
         );
         final lanes = Container(
           key: const ValueKey('vehicle-lane-guidance'),
@@ -203,6 +207,7 @@ class TbtCard extends StatelessWidget {
     required this.link,
     this.compact = false,
     this.roadRibbon = false,
+    this.detailsOnly = false,
     super.key,
   });
 
@@ -210,6 +215,8 @@ class TbtCard extends StatelessWidget {
   final NavigationLink link;
   final bool compact;
   final bool roadRibbon;
+  // Fresh bounded HUD pins maneuver/distance externally; retain all details.
+  final bool detailsOnly;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
@@ -221,6 +228,39 @@ class TbtCard extends StatelessWidget {
         box.maxWidth,
         roadRibbon: roadRibbon,
       );
+      if (detailsOnly) {
+        return _Card(
+          key: const ValueKey('tbt-card'),
+          padding: const EdgeInsets.all(6),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              layout.line(layout.instruction, layout.instructionStyle),
+              const SizedBox(height: 4),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (layout.hasNext) ...[
+                    Icon(
+                      maneuverIcon(tbt.nextManeuver!),
+                      size: 18,
+                      color: HudColors.blue,
+                    ),
+                    const SizedBox(width: 6),
+                  ],
+                  Expanded(
+                    child: layout.line(layout.nextDistance, layout.detailStyle),
+                  ),
+                ],
+              ),
+              layout.line(layout.destination, layout.detailStyle),
+              const SizedBox(height: 4),
+              layout.line(layout.status, layout.statusStyle),
+            ],
+          ),
+        );
+      }
       return _Card(
         key: const ValueKey('tbt-card'),
         padding: EdgeInsets.all(layout.padding),

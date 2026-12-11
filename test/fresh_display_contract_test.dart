@@ -114,6 +114,7 @@ void main() {
               nanos: s.monotonicTimeNanos,
             ),
             night: false,
+            viewport: current().viewport,
           ),
         ),
       );
