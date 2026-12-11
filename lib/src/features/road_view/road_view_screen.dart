@@ -150,8 +150,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     if (!mounted) return;
     final target = _eligiblePark;
     if (target != _parkTarget) {
-      // A showroom GPU surface is newly mounted after each drive.
-      _gpuVerified = false;
+      // Fresh transitions retain the visible studio on reversal. Only a new
+      // mount needs verification; do not reintroduce its CPU ego underneath.
+      if (!_freshRoute || _studioOpacity == 0) _gpuVerified = false;
       if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
       _viewportFit.reset();
@@ -206,15 +207,20 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     });
   }
 
-  bool _freshEligible(RoadScene scene, DirectorFrame frame, Size size) =>
+  // Presentation family is stable across target, animation and freshness changes.
+  bool get _freshRoute =>
       widget.enableFreshRoadDevelopment &&
-      !_parkTarget &&
-      frame.showroom == 0 &&
       mode == RoadViewMode.scene &&
       widget.viewpoint == SceneViewpoint.chase &&
       _vehicleModel.manifest.id == 'kovalink-basic' &&
-      !widget.nativeVehicleOverlay &&
-      FreshLiveAdapter.sceneExclusion(scene) == null;
+      !widget.nativeVehicleOverlay;
+
+  bool _freshEligible(RoadScene scene) =>
+      _freshRoute && FreshLiveAdapter.sceneExclusion(scene) == null;
+
+  // Fade through shared ground; never show two ego vehicles/warning layers.
+  double get _roadOpacity => (1 - _showroom.value * 2).clamp(0.0, 1.0);
+  double get _studioOpacity => ((_showroom.value - .5) * 2).clamp(0.0, 1.0);
 
   // Paint, raw warnings and navigation bounds share one responsive camera.
   // Layout never silently selects the legacy renderer on phones/enlarged text.
@@ -229,7 +235,10 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   }
 
   Rect? _projectGuidance(DirectorFrame frame, Size size) {
-    if (_freshEligible(widget.controller.scene, frame, size)) {
+    if (_freshRoute) {
+      if (_offlineShowroom || !_freshEligible(widget.controller.scene)) {
+        return null;
+      }
       return FreshLiveAdapter.egoBounds(
         size,
         viewport: _freshViewport(widget.controller.scene, size),
@@ -340,16 +349,16 @@ class _RoadViewScreenState extends State<RoadViewScreen>
 
   bool get _lightRoad => !_parkTarget;
 
-  bool get _useGpu =>
-      !_lightRoad &&
-      RenderQualityPolicy.useGpu(
-        widget.renderQuality,
-        gpuAvailable:
-            !_gpuFailed &&
-            (widget.gpuSurfaceBuilder != null ||
-                widget.gpuViewHost != null ||
-                GpuRoadSurface.supported),
-      );
+  bool get _useGpu => !_lightRoad && _gpuAvailable;
+
+  bool get _gpuAvailable => RenderQualityPolicy.useGpu(
+    widget.renderQuality,
+    gpuAvailable:
+        !_gpuFailed &&
+        (widget.gpuSurfaceBuilder != null ||
+            widget.gpuViewHost != null ||
+            GpuRoadSurface.supported),
+  );
 
   static bool _defaultRetry(GpuFailure failure, int attempt) {
     if (!failure.retryable || attempt > 0) return false;
@@ -676,7 +685,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
             return Stack(
               fit: StackFit.expand,
               children: [
-                _buildRoadSurface(scene, frame, notice, constraints.biggest),
+                _buildRoadSurface(
+                  scene,
+                  _freshRoute ? roadFrame : frame,
+                  notice,
+                  constraints.biggest,
+                ),
                 if (_parkTarget && _eligiblePark && _showroom.value == 1)
                   Positioned.fromRect(
                     rect: SceneDirector.showroomBounds(constraints.biggest),
@@ -698,22 +712,18 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       },
                     ),
                   ),
-                if (_showroom.value < 1)
+                if (_freshRoute ? _roadOpacity > 0 : _showroom.value < 1)
                   Opacity(
-                    opacity: (1 - _showroom.value * 2).clamp(0.0, 1.0),
+                    opacity: _roadOpacity,
                     child: DriveHud(
                       scene: scene,
-                      freshStyle: _freshEligible(
-                        scene,
-                        frame,
-                        constraints.biggest,
-                      ),
+                      freshStyle: _freshRoute,
                       night: widget.theme == SceneTheme.night,
                       freshViewport: _freshViewport(scene, constraints.biggest),
                       projectedEgo:
                           mode == RoadViewMode.scene &&
-                              !_parkTarget &&
-                              _showroom.value == 0 &&
+                              (_freshRoute ||
+                                  (!_parkTarget && _showroom.value == 0)) &&
                               widget.viewpoint == SceneViewpoint.chase
                           ? _projectGuidance(frame, constraints.biggest)
                           : null,
@@ -721,8 +731,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       unit: widget.speedUnit,
                       showNumbers: widget.showHud,
                       bottomControlsReserved: widget.bottomControlsReserved,
-                      roadHorizonY:
-                          _freshEligible(scene, frame, constraints.biggest)
+                      roadHorizonY: _freshRoute
                           ? constraints.maxHeight * .46
                           : roadFrame.camera.horizonY,
                       lowHeightRail: widget.lowHeightRail,
@@ -876,8 +885,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   Widget _softwareWorld(
     RoadScene scene,
     DirectorFrame frame,
-    VehicleModelLoadResult vehicleModel,
-  ) => RepaintBoundary(
+    VehicleModelLoadResult vehicleModel, {
+    bool showroomSurface = false,
+  }) => RepaintBoundary(
     child: CustomPaint(
       painter: RoadWorldPainter(
         scene: scene,
@@ -887,7 +897,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         layers: widget.layers,
         labelFontFamily: DefaultTextStyle.of(context).style.fontFamily,
         egoMesh: vehicleModel.mesh,
-        lightweight: _lightRoad,
+        lightweight: showroomSurface ? false : _lightRoad,
         director: frame,
       ),
     ),
@@ -899,28 +909,74 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     NoticeArea notice,
     Size size,
   ) {
-    if (_freshEligible(scene, frame, size)) {
-      _report(gpu: false, injected: false);
-      return RepaintBoundary(
-        key: const ValueKey('fresh-road-development-surface'),
-        child: CustomPaint(
-          painter: FreshRoadPainter(
-            scene: scene,
-            night: SceneLook.resolve(widget.theme, scene.roadType).night,
-            layers: widget.layers,
-            viewport: _freshViewport(scene, size),
-          ),
-          foregroundPainter: widget.layers.objects
-              ? FreshWarningPainter(
-                  viewport: _freshViewport(scene, size),
-                  scene: scene,
-                  frame: frame,
-                  fontFamily: DefaultTextStyle.of(context).style.fontFamily,
-                )
-              : null,
+    if (!_freshRoute) return _buildLegacySurface(scene, frame, notice, size);
+    final night = SceneLook.resolve(widget.theme, scene.roadType).night;
+    if (_studioOpacity == 0) _report(gpu: false, injected: false);
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        ColoredBox(
+          color: night ? const Color(0xff171d22) : const Color(0xfff4f5f6),
         ),
-      );
-    }
+        if (_roadOpacity > 0 &&
+            (!_offlineShowroom || !_parkTarget) &&
+            _freshEligible(scene))
+          Opacity(
+            key: const ValueKey('fresh-road-transition'),
+            opacity: _roadOpacity,
+            child: _buildFreshSurface(scene, frame, size),
+          ),
+        if (_studioOpacity > 0)
+          Opacity(
+            key: const ValueKey('fresh-showroom-transition'),
+            opacity: _studioOpacity,
+            child: _buildLegacySurface(
+              scene,
+              SceneDirector.showroomFrame(
+                frame,
+                size,
+                _vehicleModel.profile,
+                1,
+                orbitRadians: _parkOrbit,
+              ),
+              notice,
+              size,
+              showroomSurface: true,
+            ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildFreshSurface(RoadScene scene, DirectorFrame frame, Size size) {
+    return RepaintBoundary(
+      key: const ValueKey('fresh-road-development-surface'),
+      child: CustomPaint(
+        painter: FreshRoadPainter(
+          scene: scene,
+          night: SceneLook.resolve(widget.theme, scene.roadType).night,
+          layers: widget.layers,
+          viewport: _freshViewport(scene, size),
+        ),
+        foregroundPainter: widget.layers.objects
+            ? FreshWarningPainter(
+                viewport: _freshViewport(scene, size),
+                scene: scene,
+                frame: frame,
+                fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+              )
+            : null,
+      ),
+    );
+  }
+
+  Widget _buildLegacySurface(
+    RoadScene scene,
+    DirectorFrame frame,
+    NoticeArea notice,
+    Size size, {
+    bool showroomSurface = false,
+  }) {
     if (_parkTarget || frame.showroom > 0 || mode == RoadViewMode.scene) {
       final vehicleModel = _vehicleModel;
       final glbAssetPath = vehicleModel.glbAssetPath;
@@ -934,7 +990,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
               ),
             )
           : null;
-      if (_useGpu) {
+      if (showroomSurface ? _gpuAvailable : _useGpu) {
         final request = GpuSurfaceRequest(
           scene: scene,
           director: frame,
@@ -960,7 +1016,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
             if (underlay)
               KeyedSubtree(
                 key: const ValueKey('gpu-software-underlay'),
-                child: _softwareWorld(scene, frame, vehicleModel),
+                child: _softwareWorld(
+                  scene,
+                  frame,
+                  vehicleModel,
+                  showroomSurface: showroomSurface,
+                ),
               ),
             injected ??
                 GpuRoadSurface(
@@ -993,7 +1054,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       return Stack(
         fit: StackFit.expand,
         children: [
-          _softwareWorld(scene, frame, vehicleModel),
+          _softwareWorld(
+            scene,
+            frame,
+            vehicleModel,
+            showroomSurface: showroomSurface,
+          ),
           ?rain,
           if (!_lightRoad &&
               frame.showroom == 0 &&
@@ -1315,7 +1381,7 @@ class _CameraNotice extends StatelessWidget {
   }
 }
 
-/// Text names the destination, in both modes (not an ambiguous camera icon).
+/// The icon names the destination; speech and long press explain the action.
 class RoadDisplayButton extends StatelessWidget {
   const RoadDisplayButton({required this.controller, super.key});
   final RoadDisplayController controller;
@@ -1324,6 +1390,8 @@ class RoadDisplayButton extends StatelessWidget {
     final destination = controller.showroom ? '로드뷰' : '쇼룸뷰';
     return Tooltip(
       message: '$destination로 전환 · 화면만 변경',
+      excludeFromSemantics: true,
+      triggerMode: TooltipTriggerMode.longPress,
       child: OutlinedButton(
         key: const ValueKey('road-showroom-toggle'),
         style: OutlinedButton.styleFrom(
@@ -1342,10 +1410,16 @@ class RoadDisplayButton extends StatelessWidget {
           ),
         ),
         onPressed: controller.toggle,
-        child: Text(
-          '$destination로 전\u2060환',
-          semanticsLabel: '$destination로 전환',
-          textAlign: TextAlign.center,
+        child: Semantics(
+          label: '$destination로 전환',
+          child: ExcludeSemantics(
+            child: Icon(
+              controller.showroom
+                  ? Icons.add_road_rounded
+                  : Icons.directions_car_rounded,
+              size: 26,
+            ),
+          ),
         ),
       ),
     );

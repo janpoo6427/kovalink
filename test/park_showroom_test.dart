@@ -175,7 +175,7 @@ void main() {
   });
 
   testWidgets(
-    'P-D-P uses wall-clock tween even if telemetry timestamp is frozen',
+    'legacy P-D-P uses wall-clock tween even if telemetry timestamp is frozen',
     (tester) async {
       final gateway = GatewayController()
         ..mode = GatewayMode.demo
@@ -186,6 +186,7 @@ void main() {
         MaterialApp(
           home: RoadViewScreen(
             controller: gateway,
+            enableFreshRoadDevelopment: false,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
               return const SizedBox(key: ValueKey('test-showroom-gpu'));
@@ -220,7 +221,8 @@ void main() {
       gateway.notifyListeners();
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 1200));
-      expectCanvas(tester, gateway);
+      expect(canvas(tester).director!.showroom, 0);
+      expect(canvas(tester).scene, same(gateway.scene));
       expect(find.byKey(const ValueKey('park-vehicle-features')), findsNothing);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());

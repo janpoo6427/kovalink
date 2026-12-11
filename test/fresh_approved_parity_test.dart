@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:io';
+import 'package:kovalink/src/models/road_scene.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/app/kovalink_home.dart';
@@ -61,80 +63,118 @@ void main() {
             await t.pump();
           }
 
-          Future<void> packet(bool navigation) async {
-            await t.runAsync(
-              () => live.send(g, ws, {
-                ...nav.frames['picture'] as Map<String, dynamic>,
-                'gear': 'drive',
-                'speedMps': 22.0,
-                'setSpeedMps': 25.0,
-                'monotonicTimeNanos': navigation ? 2000000000 : 1000000000,
-                if (!navigation) 'navigation': null,
-                if (!navigation) 'tbt': null,
-                if (!navigation) 'laneGuidance': [],
-                'plannedPath': [
-                  for (var x = 0; x <= 100; x += 2) {'x': x, 'y': 0},
-                ],
-                'laneLines': [
-                  for (final y in [-2.0, 2.0])
+          Future<RoadScene> packet(bool navigation) async {
+            // Capture the accepted producer frame synchronously at notification,
+            // not after runAsync returns: the real socket expiry timer can fire
+            // during a cold/parallel raster stall before the test resumes.
+            final accepted = Completer<RoadScene>();
+            final timestamp = navigation ? 2000000000 : 1000000000;
+            void capture() {
+              final scene = g.scene;
+              if (!accepted.isCompleted &&
+                  scene.telemetryFresh &&
+                  scene.monotonicTimeNanos == timestamp) {
+                accepted.complete(scene);
+              }
+            }
+
+            g.addListener(capture);
+            try {
+              await t.runAsync(
+                () => live.send(g, ws, {
+                  ...nav.frames['picture'] as Map<String, dynamic>,
+                  'gear': 'drive',
+                  'speedMps': 22.0,
+                  'setSpeedMps': 25.0,
+                  'monotonicTimeNanos': navigation ? 2000000000 : 1000000000,
+                  if (!navigation) 'navigation': null,
+                  if (!navigation) 'tbt': null,
+                  if (!navigation) 'laneGuidance': [],
+                  'plannedPath': [
+                    for (var x = 0; x <= 100; x += 2) {'x': x, 'y': 0},
+                  ],
+                  'laneLines': [
+                    for (final y in [-2.0, 2.0])
+                      {
+                        'points': [
+                          for (var x = 0; x <= 100; x += 2) {'x': x, 'y': y},
+                        ],
+                        'probability': 1,
+                        'color': 'white',
+                        'style': 'solid',
+                      },
+                  ],
+                  'roadEdges': [],
+                  'objects': [
                     {
-                      'points': [
-                        for (var x = 0; x <= 100; x += 2) {'x': x, 'y': y},
-                      ],
-                      'probability': 1,
-                      'color': 'white',
-                      'style': 'solid',
-                    },
-                ],
-                'roadEdges': [],
-                'objects': [
-                  {
-                    'id': 1,
-                    'kind': 'vehicle',
-                    'distanceMeters': 14,
-                    'leftMeters': -4,
-                    'relativeSpeedMps': 0,
-                  },
-                  {
-                    'id': 2,
-                    'kind': 'vehicle',
-                    'distanceMeters': 14,
-                    'leftMeters': 0,
-                    'relativeSpeedMps': 0,
-                    'isLead': navigation,
-                  },
-                  {
-                    'id': 3,
-                    'kind': 'truck',
-                    'distanceMeters': 28,
-                    'leftMeters': 4.2,
-                    'relativeSpeedMps': 0,
-                  },
-                  {
-                    'id': 4,
-                    'kind': 'pedestrian',
-                    'distanceMeters': 9,
-                    'leftMeters': 4.7,
-                    'relativeSpeedMps': 0,
-                  },
-                  if (navigation)
-                    {
-                      'id': 5,
+                      'id': 1,
                       'kind': 'vehicle',
-                      'distanceMeters': -6,
-                      'leftMeters': -3.5,
+                      'distanceMeters': 14,
+                      'leftMeters': -4,
                       'relativeSpeedMps': 0,
                     },
-                ],
-              }),
-            );
+                    {
+                      'id': 2,
+                      'kind': 'vehicle',
+                      'distanceMeters': 14,
+                      'leftMeters': 0,
+                      'relativeSpeedMps': 0,
+                      'isLead': navigation,
+                    },
+                    {
+                      'id': 3,
+                      'kind': 'truck',
+                      'distanceMeters': 28,
+                      'leftMeters': 4.2,
+                      'relativeSpeedMps': 0,
+                    },
+                    {
+                      'id': 4,
+                      'kind': 'pedestrian',
+                      'distanceMeters': 9,
+                      'leftMeters': 4.7,
+                      'relativeSpeedMps': 0,
+                    },
+                    if (navigation)
+                      {
+                        'id': 5,
+                        'kind': 'vehicle',
+                        'distanceMeters': -6,
+                        'leftMeters': -3.5,
+                        'relativeSpeedMps': 0,
+                      },
+                  ],
+                }),
+              );
+              return await accepted.future.timeout(const Duration(seconds: 2));
+            } finally {
+              g.removeListener(capture);
+            }
           }
 
           final stem =
               '${size.width.toInt()}x${size.height.toInt()}-${night ? 'night' : 'day'}-s$scale';
           for (final navigation in [false, true]) {
-            await packet(navigation);
-            final scene = g.scene;
+            final scene = await packet(navigation);
+            expect(scene.telemetryFresh, isTrue);
+            expect(scene.gear, VehicleGear.drive);
+            if (size == const Size(960, 640) &&
+                !night &&
+                scale == 1 &&
+                !navigation) {
+              // Reproduce the cold-mount gap deliberately. Expiry must still
+              // clear the live controller, without invalidating this immutable
+              // already-accepted frame used for presentation parity.
+              await t.runAsync(
+                () => Future<void>.delayed(
+                  GatewayController.telemetryTimeout +
+                      const Duration(milliseconds: 100),
+                ),
+              );
+              expect(g.telemetryStale, isTrue);
+              expect(g.scene.telemetryFresh, isFalse);
+              expect(scene.telemetryFresh, isTrue);
+            }
             // Freeze the producer result, not its packet: screenshots may take
             // longer than the live timeout under concurrent test load.
             final snapshot = GatewayController()

@@ -1,3 +1,4 @@
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
 import "dart:ui" as ui;
 import "package:flutter/material.dart";
@@ -81,44 +82,81 @@ void main() {
     await t.pumpWidget(const SizedBox());
   });
 
-  testWidgets("showroom retains GPU and driving removes it immediately", (
-    t,
-  ) async {
-    final controller = GatewayController();
-    addTearDown(controller.dispose);
-    var calls = 0;
-    Widget screen() => MaterialApp(
-      home: RoadViewScreen(
-        controller: controller,
-        gpuSurfaceBuilder: (_, request) {
-          calls++;
-          return const SizedBox(key: ValueKey("gpu"));
-        },
-      ),
-    );
-    await t.pumpWidget(screen());
-    expect(find.byKey(const ValueKey("gpu")), findsOneWidget);
-    for (var i = 0; i < 3; i++) {
-      controller.mode = GatewayMode.demo;
-      controller.scene = RoadScene.fromJson({
-        "monotonicTimeNanos": 1000000000,
-        "gear": "drive",
-        "speedMps": 20,
-      });
+  testWidgets(
+    "showroom GPU stays pure while visible and unmounts before fresh road",
+    (t) async {
+      final controller = GatewayController();
+      addTearDown(controller.dispose);
+      var calls = 0;
+      Widget screen() => MaterialApp(
+        home: RoadViewScreen(
+          controller: controller,
+          gpuSurfaceBuilder: (_, request) {
+            calls++;
+            expect(request.director.showroom, 1);
+            return const SizedBox(key: ValueKey("gpu"));
+          },
+        ),
+      );
       await t.pumpWidget(screen());
-      final before = calls;
-      await t.pump(const Duration(milliseconds: 100));
-      expect(find.byKey(const ValueKey("gpu")), findsNothing);
-      await t.pump(const Duration(seconds: 2));
-      expect(calls, before);
-      controller.mode = GatewayMode.disconnected;
-      await t.pumpWidget(screen());
-      await t.pump(const Duration(seconds: 2));
       expect(find.byKey(const ValueKey("gpu")), findsOneWidget);
-      expect(t.takeException(), isNull);
-    }
-    await t.pumpWidget(const SizedBox());
-  });
+      for (var i = 0; i < 3; i++) {
+        controller.mode = GatewayMode.demo;
+        controller.scene = RoadScene.fromJson({
+          "monotonicTimeNanos": 1000000000,
+          "gear": "drive",
+          "speedMps": 20,
+        });
+        await t.pumpWidget(screen());
+        final studioElement = find
+            .byKey(const ValueKey("gpu"))
+            .evaluate()
+            .single;
+        expect(find.byKey(const ValueKey('park-orbit-gesture')), findsNothing);
+        await t.pump(const Duration(milliseconds: 100));
+        expect(find.byKey(const ValueKey("gpu")), findsOneWidget);
+        expect(
+          find.byKey(const ValueKey("gpu")).evaluate().single,
+          same(studioElement),
+        );
+        expect(
+          find.byKey(const ValueKey('fresh-road-development-surface')),
+          findsNothing,
+        );
+        // By 700ms the studio is gone and the incoming fresh road is visible.
+        await t.pump(const Duration(milliseconds: 600));
+        expect(find.byKey(const ValueKey("gpu")), findsNothing);
+        expect(studioElement.mounted, isFalse);
+        expect(
+          find.byKey(const ValueKey('fresh-road-development-surface')),
+          findsOneWidget,
+        );
+        final before = calls;
+        await t.pump(const Duration(milliseconds: 500));
+        expect(calls, before);
+        expect(
+          t
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<FreshRoadPainter>(),
+          hasLength(1),
+        );
+        expect(
+          t
+              .widgetList<CustomPaint>(find.byType(CustomPaint))
+              .map((w) => w.painter)
+              .whereType<RoadWorldPainter>(),
+          isEmpty,
+        );
+        controller.mode = GatewayMode.disconnected;
+        await t.pumpWidget(screen());
+        await t.pump(const Duration(seconds: 2));
+        expect(find.byKey(const ValueKey("gpu")), findsOneWidget);
+        expect(t.takeException(), isNull);
+      }
+      await t.pumpWidget(const SizedBox());
+    },
+  );
 
   test("bounded objects preserve lead and blind spot before distance", () {
     final scene = RoadScene.fromJson({

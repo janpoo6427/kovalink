@@ -86,15 +86,39 @@ void main() {
       g.notifyListeners();
       await tester.pump();
       expect(find.byKey(const ValueKey('park-orbit-gesture')), findsNothing);
-      // D unmounts Filament immediately; inspect the active Canvas camera,
-      // not the last (now stale) showroom request retained by the fake.
+      // D immediately disables orbit, but the outgoing studio stays at its
+      // pure endpoint until its fade ends. No legacy road camera is exposed.
       DirectorFrame roadFrame() => activeRoadSurface(tester).director;
-      expect(find.byKey(const ValueKey('showroom-gpu')), findsNothing);
+      final studioElement = find
+          .byKey(const ValueKey('showroom-gpu'))
+          .evaluate()
+          .single;
+      expect(frame!.director.showroom, 1);
       expect(
-        (activeRoadSurface(tester).camera as PerspectiveCamera).yawRadians,
+        (frame!.director.camera as PerspectiveCamera).yawRadians,
         closeTo(rotated, 1e-6),
       );
-      await tester.pump(const Duration(milliseconds: 1200));
+      await tester.drag(find.byType(RoadViewScreen), const Offset(100, 0));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byKey(const ValueKey('park-orbit-gesture')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('showroom-gpu')).evaluate().single,
+        same(studioElement),
+      );
+      expect(frame!.director.showroom, 1);
+      expect(
+        (frame!.director.camera as PerspectiveCamera).yawRadians,
+        closeTo(rotated, 1e-6),
+      );
+      expect(
+        find.byKey(const ValueKey('fresh-road-development-surface')),
+        findsNothing,
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byKey(const ValueKey('showroom-gpu')), findsNothing);
+      expect(studioElement.mounted, isFalse);
+      expect(activeRoadSurface(tester).painter, isA<FreshRoadPainter>());
+      await tester.pump(const Duration(milliseconds: 500));
       expect(roadFrame().showroom, 0);
       expect(activeRoadSurface(tester).painter, isA<FreshRoadPainter>());
       expect(activeRoadSurface(tester).scene, same(g.scene));
