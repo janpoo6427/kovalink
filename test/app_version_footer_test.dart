@@ -73,20 +73,33 @@ void main() {
         (list.childrenDelegate as SliverChildListDelegate).children;
     expect(children.last, isA<AppVersionFooter>());
     final scroll = tester
-        .state<ScrollableState>(find.byType(Scrollable).first)
+        .state<ScrollableState>(
+          find.byWidgetPredicate(
+            (widget) =>
+                widget is Scrollable &&
+                widget.axisDirection == AxisDirection.down,
+          ),
+        )
         .position;
     // Lazy sliver extents change as the longer settings help is laid out.
     await tester.scrollUntilVisible(
       find.byKey(const ValueKey('app-version-footer')),
       300,
-      scrollable: find.byType(Scrollable).first,
+      scrollable: find.byWidgetPredicate(
+        (widget) =>
+            widget is Scrollable && widget.axisDirection == AxisDirection.down,
+      ),
     );
     await tester.pumpAndSettle();
     expect(find.text('KovaLink 9.8.7 · 빌드 654').hitTestable(), findsOneWidget);
     expect(tester.takeException(), isNull);
     scroll.jumpTo(0);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('설치 안내'));
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('settings-tab-install')),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('settings-tab-install')));
     await tester.pumpAndSettle();
     expect(find.byType(AppVersionFooter), findsNothing);
     expect(tester.takeException(), isNull);

@@ -95,6 +95,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
         widget.settings?.value.lastSettingsTab ??
         SettingsTab.app,
   );
+  final _tabAnchors = {
+    for (final tab in [
+      SettingsTab.app,
+      SettingsTab.kovapilot,
+      SettingsTab.install,
+    ])
+      tab: GlobalKey(),
+  };
+  (SettingsTab, double, double)? _tabLayout;
   KovaParamsController? _ownedKova;
   late ScrollController _scroll = _newScroll(_tab);
   Map<SettingsTab, double> get _positions => _memory.positions;
@@ -168,141 +177,184 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context, _) => LayoutBuilder(
         builder: (context, constraints) => PageStorage(
           bucket: _pageStorage,
-          child: Scrollbar(
-            controller: _scroll,
-            thumbVisibility: true,
-            child: ListView(
-              key: PageStorageKey('settings-scroll-${_tab.name}'),
-              controller: _scroll,
-              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-              padding: EdgeInsets.fromLTRB(
-                math.max(16, (constraints.maxWidth - readablePageWidth) / 2),
-                8,
-                math.max(16, (constraints.maxWidth - readablePageWidth) / 2),
-                32 + MediaQuery.paddingOf(context).bottom,
-              ),
-              children: [
-                LayoutBuilder(
-                  builder: (context, box) {
-                    final colors = Theme.of(context).colorScheme;
-                    final large =
-                        MediaQuery.textScalerOf(context).scale(14) > 18;
-                    final columns =
-                        box.maxWidth < 350 &&
-                            MediaQuery.textScalerOf(context).scale(14) > 25
-                        ? 1
-                        : box.maxWidth < 350 || large
-                        ? 2
-                        : 3;
-                    final width = (box.maxWidth - (columns - 1) * 4) / columns;
-                    return Wrap(
-                      key: const ValueKey('settings-tabs'),
-                      spacing: 4,
-                      runSpacing: 4,
-                      children: [
-                        for (final (tab, label) in [
-                          (SettingsTab.app, '앱'),
-                          (SettingsTab.kovapilot, 'kovapilot'),
-                          (SettingsTab.install, '설치 안내'),
-                        ])
-                          SizedBox(
-                            width: width,
-                            child: Semantics(
-                              selected: _tab == tab,
-                              child: TextButton(
-                                style: TextButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 12,
-                                  ),
-                                  backgroundColor: _tab == tab
-                                      ? colors.primary.withValues(alpha: 0.12)
-                                      : Colors.transparent,
-                                  foregroundColor: _tab == tab
-                                      ? KovaTheme.accentText
-                                      : colors.onSurfaceVariant,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                  textStyle: Theme.of(context)
-                                      .textTheme
-                                      .labelLarge!
-                                      .copyWith(
-                                        fontSize: 14,
-                                        fontWeight: _tab == tab
-                                            ? FontWeight.w700
-                                            : FontWeight.w500,
-                                      ),
-                                ),
-                                onPressed: () => _select(tab),
-                                child: Text(label, textAlign: TextAlign.center),
+          child: Column(
+            children: [
+              _buildTabs(context, constraints.maxWidth),
+              Expanded(
+                child: Scrollbar(
+                  controller: _scroll,
+                  thumbVisibility: true,
+                  child: ListView(
+                    key: PageStorageKey('settings-scroll-${_tab.name}'),
+                    controller: _scroll,
+                    keyboardDismissBehavior:
+                        ScrollViewKeyboardDismissBehavior.onDrag,
+                    padding: EdgeInsets.fromLTRB(
+                      math.max(
+                        16,
+                        (constraints.maxWidth - readablePageWidth) / 2,
+                      ),
+                      8,
+                      math.max(
+                        16,
+                        (constraints.maxWidth - readablePageWidth) / 2,
+                      ),
+                      32 + MediaQuery.paddingOf(context).bottom,
+                    ),
+                    children: [
+                      if (_tab == SettingsTab.install)
+                        const InstallGuidePanel()
+                      else if (_tab == SettingsTab.kovapilot) ...[
+                        const SizedBox(height: 10),
+                        KovaParamsPanel(
+                          onOpenConnect: widget.onOpenConnect,
+                          onOpenInfo: () => KovaRoutes.open(
+                            context,
+                            KovaInfoScreen.route(
+                              gateway: controller,
+                              kova: _kova,
+                              address: _settingsAddress,
+                              vehicleSupport: widget.vehicleSupport,
+                            ),
+                          ),
+                          settings: settings,
+                          viewMemory: _memory.kova,
+                          gateway: controller,
+                          controller: _kova,
+                          address: _settingsAddress,
+                          now: widget.now,
+                        ),
+                      ] else if (settings != null) ...[
+                        _DisplaySection(settings: settings),
+                        _LayerSection(settings: settings),
+                        _ShowroomSection(settings: settings),
+                        _DemoSection(
+                          settings: settings,
+                          controller: controller,
+                        ),
+                        _AutoConnectSection(settings: settings),
+                        if (widget.library != null)
+                          _VehicleModelSection(
+                            settings: settings,
+                            library: widget.library!,
+                            current:
+                                vehicleModel?.value ??
+                                VehicleModelLoadResult.bundledDefault,
+                            picker: modelPicker,
+                          ),
+                        const DiagnosticsEntry(),
+                        if (settings.storageError case final error?)
+                          Padding(
+                            padding: const EdgeInsets.only(top: 10),
+                            child: Text(
+                              error,
+                              style: const TextStyle(
+                                color: Color(0xFF976000),
+                                fontSize: 12,
                               ),
                             ),
                           ),
-                      ],
-                    );
-                  },
-                ),
-                const SizedBox(height: 6),
-                if (_tab == SettingsTab.install)
-                  const InstallGuidePanel()
-                else if (_tab == SettingsTab.kovapilot) ...[
-                  const SizedBox(height: 10),
-                  KovaParamsPanel(
-                    onOpenConnect: widget.onOpenConnect,
-                    onOpenInfo: () => KovaRoutes.open(
-                      context,
-                      KovaInfoScreen.route(
-                        gateway: controller,
-                        kova: _kova,
-                        address: _settingsAddress,
-                        vehicleSupport: widget.vehicleSupport,
-                      ),
-                    ),
-                    settings: settings,
-                    viewMemory: _memory.kova,
-                    gateway: controller,
-                    controller: _kova,
-                    address: _settingsAddress,
-                    now: widget.now,
+                      ] else
+                        VehicleModelCard(
+                          result:
+                              vehicleModel?.value ??
+                              VehicleModelLoadResult.bundledDefault,
+                        ),
+                      if (_tab == SettingsTab.app) const AppVersionFooter(),
+                    ],
                   ),
-                ] else if (settings != null) ...[
-                  _DisplaySection(settings: settings),
-                  _LayerSection(settings: settings),
-                  _ShowroomSection(settings: settings),
-                  _DemoSection(settings: settings, controller: controller),
-                  _AutoConnectSection(settings: settings),
-                  if (widget.library != null)
-                    _VehicleModelSection(
-                      settings: settings,
-                      library: widget.library!,
-                      current:
-                          vehicleModel?.value ??
-                          VehicleModelLoadResult.bundledDefault,
-                      picker: modelPicker,
-                    ),
-                  const DiagnosticsEntry(),
-                  if (settings.storageError case final error?)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 10),
-                      child: Text(
-                        error,
-                        style: const TextStyle(
-                          color: Color(0xFF976000),
-                          fontSize: 12,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildTabs(BuildContext context, double availableWidth) {
+    final colors = Theme.of(context).colorScheme;
+    final inset = math.max(12.0, (availableWidth - readablePageWidth) / 2);
+    final width = math.max(0.0, availableWidth - inset * 2);
+    final style = Theme.of(
+      context,
+    ).textTheme.labelLarge!.copyWith(fontSize: 14, fontWeight: FontWeight.w700);
+    const items = [
+      (SettingsTab.app, '앱'),
+      (SettingsTab.kovapilot, 'kovapilot'),
+      (SettingsTab.install, '설치 안내'),
+    ];
+    var minimumWidth = 88.0;
+    for (final (_, label) in items) {
+      final measure = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      minimumWidth = math.max(minimumWidth, measure.width + 16);
+      measure.dispose();
+    }
+    final itemWidth = math.max(minimumWidth, (width - 8) / 3);
+    final layout = (_tab, width, itemWidth);
+    if (_tabLayout != layout) {
+      _tabLayout = layout;
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _tabLayout != layout) return;
+        final anchor = _tabAnchors[layout.$1]?.currentContext;
+        if (anchor != null) Scrollable.ensureVisible(anchor, alignment: .5);
+      });
+    }
+    return Material(
+      color: colors.surface,
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
+        child: SingleChildScrollView(
+          key: const ValueKey('settings-tabs'),
+          scrollDirection: Axis.horizontal,
+          child: Row(
+            children: [
+              for (final (tab, label) in items) ...[
+                if (tab != SettingsTab.app) const SizedBox(width: 4),
+                SizedBox(
+                  key: _tabAnchors[tab],
+                  width: itemWidth,
+                  child: Semantics(
+                    selected: _tab == tab,
+                    child: TextButton(
+                      key: ValueKey('settings-tab-${tab.name}'),
+                      style: TextButton.styleFrom(
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        backgroundColor: _tab == tab
+                            ? colors.primary.withValues(alpha: .12)
+                            : Colors.transparent,
+                        foregroundColor: _tab == tab
+                            ? KovaTheme.accentText
+                            : colors.onSurfaceVariant,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        textStyle: style.copyWith(
+                          fontWeight: _tab == tab
+                              ? FontWeight.w700
+                              : FontWeight.w500,
                         ),
                       ),
+                      onPressed: () => _select(tab),
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        softWrap: false,
+                        textAlign: TextAlign.center,
+                      ),
                     ),
-                ] else
-                  VehicleModelCard(
-                    result:
-                        vehicleModel?.value ??
-                        VehicleModelLoadResult.bundledDefault,
                   ),
-                if (_tab == SettingsTab.app) const AppVersionFooter(),
+                ),
               ],
-            ),
+            ],
           ),
         ),
       ),
