@@ -447,6 +447,7 @@ void main() {
         'khronos-toy-car',
         'kovalink-basic',
         'kovalink-sedan',
+        'volkswagen-id4',
         'my-test-car',
       ]);
 

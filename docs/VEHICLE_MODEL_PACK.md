@@ -248,3 +248,24 @@ uses the built-in renderer with reference dimensions instead of failing.
   exceeds the recommended triangle count (warning only; 91k triangles are
   drawn as a ≈17k simplified copy). Its display cloth node `Fabric` is
   excluded with `excludeNodes`.
+- `assets/vehicles/volkswagen_id4/` — Volkswagen ID.4 (id `volkswagen-id4`).
+  Original "Volkswagen ID.4 Pro (2025)" by geyges on Sketchfab (Sketchfab
+  Standard license, not open source), taken from carrot-ha's `vehicle.glb`
+  as used by MyID4 and converted with `tool/vehicle_packs/convert_id4.mjs`
+  (exterior only, about 18.3k triangles, manufacturer marks removed). See its
+  `LICENSE.md`.
+
+## Automatic choice for the recognized car
+
+With no model chosen in 설정 → 차량 모델 (the "인식된 차량에 맞추기" entry),
+the app draws the built-in pack that matches the car kovapilot reports in
+vehicle info `selectedVehicleName` (carFingerprint):
+
+| Recognized car | Model |
+| --- | --- |
+| Any name with an `ID4` / `ID.4` / `ID 4` or `MEB` token, e.g. `VOLKSWAGEN_ID4_MK1`, `VOLKSWAGEN_ID4_MK2` | `volkswagen-id4` |
+| Anything else, or no vehicle info yet | `kovalink-basic` |
+
+The last received vehicle info is cached, so the matching model also shows
+before the next connection. Choosing a model in the list overrides the
+automatic choice until "인식된 차량에 맞추기" is chosen again.

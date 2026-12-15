@@ -241,6 +241,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                                 vehicleModel?.value ??
                                 VehicleModelLoadResult.bundledDefault,
                             picker: modelPicker,
+                            vehicleName: widget
+                                .vehicleSupport
+                                ?.value
+                                ?.vehicleInfo
+                                ?.selectedVehicleName,
                           ),
                         const DiagnosticsEntry(),
                         if (settings.storageError case final error?)
@@ -736,12 +741,16 @@ class _VehicleModelSection extends StatefulWidget {
     required this.library,
     required this.current,
     required this.picker,
+    this.vehicleName,
   });
 
   final SettingsController settings;
   final VehicleModelLibrary library;
   final VehicleModelLoadResult current;
   final ModelFilePicker picker;
+
+  /// Car recognized by openpilot (carFingerprint); drives automatic choice.
+  final String? vehicleName;
 
   @override
   State<_VehicleModelSection> createState() => _VehicleModelSectionState();
@@ -807,9 +816,15 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
 
   @override
   Widget build(BuildContext context) {
-    final selected =
-        widget.settings.value.vehicleModelId ??
-        VehicleModelLibrary.defaultModelId;
+    final automatic = widget.settings.value.vehicleModelId == null;
+    final selected = VehicleModelLibrary.effectiveModelId(
+      selectedModelId: widget.settings.value.vehicleModelId,
+      vehicleName: widget.vehicleName,
+    );
+    String? automaticName;
+    for (final entry in _entries) {
+      if (entry.id == selected) automaticName = entry.manifest.displayName;
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -821,6 +836,33 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
               final list = _entries;
               return Column(
                 children: [
+                  ListTile(
+                    key: const ValueKey('model-auto'),
+                    leading: const SizedBox(
+                      width: 72,
+                      height: 48,
+                      child: Icon(Icons.directions_car_outlined),
+                    ),
+                    title: const Text('인식된 차량에 맞추기'),
+                    subtitle: Text(
+                      automatic && automaticName != null
+                          ? '지금: $automaticName'
+                          : 'ID.4 등 MEB 차량은 ID.4 모델로 보여 줘요',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    selected: automatic,
+                    onTap: () => widget.settings.update(
+                      (s) => s.copyWith(clearVehicleModel: true),
+                    ),
+                    trailing: automatic
+                        ? const Icon(
+                            Icons.check_circle,
+                            color: Color(0xFF087E8B),
+                          )
+                        : null,
+                  ),
+                  const Divider(height: 1),
                   for (final entry in list)
                     ListTile(
                       key: ValueKey('model-${entry.id}'),
@@ -835,14 +877,14 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                       ),
-                      selected: entry.id == selected,
+                      selected: !automatic && entry.id == selected,
                       onTap: () => widget.settings.update(
                         (s) => s.copyWith(vehicleModelId: entry.id),
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (entry.id == selected)
+                          if (!automatic && entry.id == selected)
                             const Icon(
                               Icons.check_circle,
                               color: Color(0xFF087E8B),

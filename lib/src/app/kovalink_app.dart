@@ -126,6 +126,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
               ? MemoryVehicleSupportStore()
               : FileVehicleSupportStore(storageRoot)),
     );
+    vehicleSupport.addListener(_syncVehicleModel);
     _vehicleSupportBinding = VehicleSupportBinding(
       cache: vehicleSupport,
       params: kovaParams,
@@ -264,15 +265,26 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
         controller.stopDemo();
       }
     }
-    if (!_modelLoaded || value.vehicleModelId != _loadedModelId) {
-      _loadVehicleModel();
-    }
+    _syncVehicleModel();
     if (settings.loaded) autoConnect?.setEnabled(value.autoConnect);
     setState(() {});
   }
 
+  /// The user's choice wins; with no choice the model follows the car
+  /// openpilot recognized (MEB/ID.4 -> Volkswagen ID.4).
+  String get _effectiveModelId => VehicleModelLibrary.effectiveModelId(
+    selectedModelId: settings.value.vehicleModelId,
+    vehicleName: vehicleSupport.value?.vehicleInfo?.selectedVehicleName,
+  );
+
+  void _syncVehicleModel() {
+    if (!_modelLoaded || _effectiveModelId != _loadedModelId) {
+      _loadVehicleModel();
+    }
+  }
+
   Future<void> _loadVehicleModel() async {
-    final id = settings.value.vehicleModelId;
+    final id = _effectiveModelId;
     _loadedModelId = id;
     _modelLoaded = true;
     final result = await library.load(id);
@@ -296,6 +308,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
     _telemetryWatch?.dispose();
     autoConnect?.dispose();
     settings.removeListener(_applySettings);
+    vehicleSupport.removeListener(_syncVehicleModel);
     _vehicleSupportBinding.dispose();
     vehicleSupport.dispose();
     controller.dispose();

@@ -79,6 +79,7 @@ flutter:
     - assets/vehicles/toy_car/
     - assets/vehicles/kovalink_basic/
     - assets/vehicles/kovalink_sedan/
+    - assets/vehicles/volkswagen_id4/
     - assets/environments/
 
   # To add assets to your application, add an assets section, like this:

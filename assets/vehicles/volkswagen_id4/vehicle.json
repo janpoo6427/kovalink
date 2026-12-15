@@ -1,0 +1,49 @@
+{
+  "schemaVersion": 1,
+  "id": "volkswagen-id4",
+  "displayName": "Volkswagen ID.4",
+  "author": "geyges (Sketchfab), via carrot-ha / MyID4",
+  "license": "LicenseRef-Sketchfab-Standard",
+  "asset": "vehicle.glb",
+  "coordinateSystem": "RH_Y_UP_Z_FORWARD",
+  "origin": "rearAxleGround",
+  "scale": 1.0,
+  "dimensionsMeters": {
+    "length": 4.58,
+    "width": 1.85,
+    "height": 1.64,
+    "wheelbase": 2.76
+  },
+  "appearance": {
+    "paintColor": "#333234",
+    "glassColor": "#0D141C",
+    "lampColor": "#B01D31"
+  },
+  "nodes": {
+    "body": "Body",
+    "frontLeftWheel": "Wheel_FL",
+    "frontRightWheel": "Wheel_FR",
+    "rearLeftWheel": "Wheel_RL",
+    "rearRightWheel": "Wheel_RR",
+    "leftTurnSignals": [],
+    "rightTurnSignals": [],
+    "brakeLights": [],
+    "reverseLights": []
+  },
+  "materials": {
+    "bodyPaint": "KL_BodyPaint",
+    "glass": "KL_Glass",
+    "tailLights": "KL_Tail",
+    "brakeLights": "KL_Brake"
+  },
+  "cameras": {
+    "park": {
+      "position": [2.6, 1.6, 6.0],
+      "target": [0, 0.6, 1.4]
+    },
+    "drive": {
+      "position": [0, 2.2, -5.5],
+      "target": [0, 0.8, 2.0]
+    }
+  }
+}

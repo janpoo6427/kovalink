@@ -50,12 +50,47 @@ class VehicleModelLibrary {
 
   static const defaultModelId = 'kovalink-basic';
 
+  /// Built-in Volkswagen ID.4 pack, chosen automatically for MEB cars.
+  static const volkswagenId4ModelId = 'volkswagen-id4';
+
   /// Built-in packs: asset directory per pack id.
   static const builtInPacks = {
     'khronos-toy-car': 'assets/vehicles/toy_car/',
     'kovalink-basic': 'assets/vehicles/kovalink_basic/',
     'kovalink-sedan': 'assets/vehicles/kovalink_sedan/',
+    volkswagenId4ModelId: 'assets/vehicles/volkswagen_id4/',
   };
+
+  /// Built-in pack that matches the car openpilot selected, or null.
+  ///
+  /// [vehicleName] is the device's carFingerprint (for example
+  /// `VOLKSWAGEN_ID4_MK1`) or a display name such as `Volkswagen ID.4`.
+  /// Any ID.4 or MEB platform name selects the ID.4 model.
+  static String? autoModelIdFor(String? vehicleName) {
+    if (vehicleName == null) return null;
+    final tokens = vehicleName
+        .toUpperCase()
+        .replaceAll('.', '')
+        .split(RegExp(r'[^A-Z0-9]+'))
+        .where((token) => token.isNotEmpty)
+        .toList();
+    for (var i = 0; i < tokens.length; i++) {
+      final token = tokens[i];
+      if (token == 'MEB' || token == 'ID4') return volkswagenId4ModelId;
+      // "ID 4" written with a separator.
+      if (token == 'ID' && i + 1 < tokens.length && tokens[i + 1] == '4') {
+        return volkswagenId4ModelId;
+      }
+    }
+    return null;
+  }
+
+  /// Model to draw: the user's explicit choice first, otherwise the model
+  /// matching the recognized car, otherwise the default model.
+  static String effectiveModelId({
+    required String? selectedModelId,
+    required String? vehicleName,
+  }) => selectedModelId ?? autoModelIdFor(vehicleName) ?? defaultModelId;
 
   /// App storage root (path_provider application support directory).
   final Future<Directory> Function() storageRoot;
