@@ -11,6 +11,7 @@ import 'package:kovalink/src/models/road_travel.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'package:kovalink/src/network/local_endpoint_policy.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
+import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 
 enum GatewayMode { demo, connecting, live, disconnected, error }
@@ -19,13 +20,40 @@ enum GatewayMode { demo, connecting, live, disconnected, error }
 typedef WebSocketConnector = Future<WebSocket> Function(String url);
 
 class GatewayController extends ChangeNotifier {
-  GatewayController({WebSocketConnector? webSocketConnector})
-    : _connectSocket = webSocketConnector ?? ((url) => WebSocket.connect(url));
+  GatewayController({
+    WebSocketConnector? webSocketConnector,
+    WebRtcRoadStream? roadStream,
+  }) : roadStream = roadStream ?? WebRtcRoadStream(),
+       _connectSocket = webSocketConnector ?? ((url) => WebSocket.connect(url));
 
   final WebSocketConnector _connectSocket;
   bool _backgroundAttempt = false;
 
-  final WebRtcRoadStream roadStream = WebRtcRoadStream();
+  final WebRtcRoadStream roadStream;
+
+  /// Local development fallback only; production uses the checked CommaLink.
+  String? get cameraEndpoint => cameraEndpointFor();
+
+  String? cameraEndpointFor({CommaLink? link}) {
+    if (link != null) return link.cameraEndpoint;
+    if (mode != GatewayMode.live || connectedEndpoint == null) return null;
+    final uri = Uri.tryParse(connectedEndpoint!);
+    if (uri == null ||
+        uri.hasQuery ||
+        uri.hasFragment ||
+        uri.userInfo.isNotEmpty ||
+        !LocalEndpointPolicy.isLoopbackHost(uri.host) ||
+        (uri.scheme != 'ws' && uri.scheme != 'wss')) {
+      return null;
+    }
+    return uri
+        .replace(
+          scheme: uri.scheme == 'wss' ? 'https' : 'http',
+          path: '/v1/stream',
+        )
+        .toString();
+  }
+
   GatewayMode mode = GatewayMode.disconnected;
   RoadScene scene = DemoDriveScenario().sceneAt(Duration.zero);
   String? errorMessage;
@@ -176,7 +204,7 @@ class GatewayController extends ChangeNotifier {
         unawaited(socket.close());
         return mode == GatewayMode.live;
       }
-      _closeTransport();
+      _closeTransport(stopCamera: false);
       errorMessage = null;
       _attach(socket, endpoint.trim(), authenticated: _authenticated(session));
       return true;
@@ -318,7 +346,7 @@ class GatewayController extends ChangeNotifier {
   }
 
   void _handleDisconnect(String message) {
-    _closeTransport(closeSocket: false);
+    _closeTransport(closeSocket: false, stopCamera: false);
     mode = GatewayMode.error;
     errorMessage = message;
     connectedEndpoint = null;
@@ -326,7 +354,10 @@ class GatewayController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _closeTransport({bool closeSocket = true}) {
+  void _closeTransport({bool closeSocket = true, bool stopCamera = true}) {
+    // A silent/offroad telemetry socket is not the camera transport. Explicit
+    // disconnect/demo switches still close video; telemetry recovery does not.
+    if (stopCamera) unawaited(roadStream.disconnect());
     _telemetryTimer?.cancel();
     _telemetryTimer = null;
     _displayHoldTimer?.cancel();

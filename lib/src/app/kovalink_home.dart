@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 import 'package:kovalink/src/features/road_view/road_display_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
@@ -39,10 +41,18 @@ class KovaLinkHome extends StatefulWidget {
     this.autoConnect,
     this.link,
     this.kovawebCookies,
+    this.cameraEnabled = cameraPreviewEnabled,
+    this.simulateDisplayModes = false,
     super.key,
   });
 
   final GatewayController controller;
+  final bool cameraEnabled;
+
+  /// For visual layout fixtures only. Cycles placeholder surfaces without
+  /// fetching a stream; never enabled by application routes.
+  @visibleForTesting
+  final bool simulateDisplayModes;
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
   final SettingsController? settings;
   final VehicleModelLibrary? library;
@@ -70,28 +80,153 @@ class KovaLinkHome extends StatefulWidget {
   State<KovaLinkHome> createState() => _KovaLinkHomeState();
 }
 
-class _KovaLinkHomeState extends State<KovaLinkHome> {
+class _KovaLinkHomeState extends State<KovaLinkHome>
+    with WidgetsBindingObserver {
+  ValueListenable<TickerModeData>? _visibility;
+  Object? _cameraSession;
+  String? _cameraEndpoint;
+
+  void _stopCamera() {
+    if (_cameraEndpoint == null) return;
+    _cameraEndpoint = null;
+    _cameraSession = null;
+    _roadMode.value = RoadViewMode.scene;
+    unawaited(widget.controller.roadStream.disconnect());
+  }
+
+  void _streamChanged() {
+    if (_cameraEndpoint == null) return;
+    final stream = widget.controller.roadStream;
+    if (stream.hasVideo) {
+      _roadMode.value = RoadViewMode.camera;
+    } else if (stream.status == RoadStreamStatus.error ||
+        stream.status == RoadStreamStatus.idle) {
+      _cameraEndpoint = null;
+      _cameraSession = null;
+      _roadMode.value = RoadViewMode.scene;
+    }
+  }
+
+  void _connectionChanged() {
+    if (_cameraEndpoint == null) return;
+    if (_cameraEndpoint !=
+            widget.controller.cameraEndpointFor(link: widget.link) ||
+        !identical(_cameraSession, widget.link?.session) ||
+        widget.link?.session?.isClosed == true) {
+      _stopCamera();
+    }
+  }
+
+  void _visibilityChanged() {
+    if (_visibility?.value.enabled == false) _stopCamera();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = TickerMode.getValuesNotifier(context);
+    if (!identical(next, _visibility)) {
+      _visibility?.removeListener(_visibilityChanged);
+      _visibility = next..addListener(_visibilityChanged);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stopCamera();
+  }
+
+  void _showroomChanged() {
+    if (_display.showroom) _stopCamera();
+  }
+
+  void _toggleCamera() {
+    if (_cameraEndpoint != null) {
+      _stopCamera();
+      return;
+    }
+    if (!widget.cameraEnabled) return;
+    final stream = widget.controller.roadStream;
+    if (stream.cleanupBlocked) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text(WebRtcRoadStream.cleanupMessage)),
+      );
+      return;
+    }
+    final endpoint = widget.controller.cameraEndpointFor(link: widget.link);
+    if (endpoint == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+            "먼저 콤마를 와이파이 또는 등록된 VPN으로 연결해 주세요. 주행 정보가 없어도 카메라를 켤 수 있어요.",
+          ),
+        ),
+      );
+      return;
+    }
+    debugPrint('KovaLink camera: road.start');
+    _cameraEndpoint = endpoint;
+    _cameraSession = widget.link?.session;
+    _display.selectShowroom(false);
+    unawaited(
+      widget.controller.roadStream.connect(
+        signalingEndpoint: endpoint,
+        session: widget.link?.sessionFor(endpoint),
+      ),
+    );
+  }
+
   final _roadMode = ValueNotifier(RoadViewMode.scene);
   late RoadDisplayController _display;
   @override
   void initState() {
     super.initState();
-    _display = RoadDisplayController(widget.controller);
+    _display = RoadDisplayController(widget.controller)
+      ..addListener(_showroomChanged);
+    widget.controller.status.addListener(_connectionChanged);
+    widget.link?.addListener(_connectionChanged);
+    widget.link?.settings.addListener(_connectionChanged);
+    widget.controller.roadStream.addListener(_streamChanged);
+    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void didUpdateWidget(covariant KovaLinkHome oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!widget.cameraEnabled && oldWidget.cameraEnabled) _stopCamera();
+    if (oldWidget.link != widget.link) {
+      oldWidget.link?.removeListener(_connectionChanged);
+      oldWidget.link?.settings.removeListener(_connectionChanged);
+      widget.link?.addListener(_connectionChanged);
+      widget.link?.settings.addListener(_connectionChanged);
+      _stopCamera();
+    }
     if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.roadStream.removeListener(_streamChanged);
+      widget.controller.roadStream.addListener(_streamChanged);
+      _cameraEndpoint = null;
+      _cameraSession = null;
+      oldWidget.controller.status.removeListener(_connectionChanged);
+      unawaited(oldWidget.controller.roadStream.disconnect());
+      widget.controller.status.addListener(_connectionChanged);
+      _roadMode.value = RoadViewMode.scene;
       final selection = _display.manualShowroom;
       _display.dispose();
       _display = RoadDisplayController(widget.controller)
-        ..selectShowroom(selection);
+        ..selectShowroom(selection)
+        ..addListener(_showroomChanged);
     }
   }
 
   @override
   void dispose() {
+    widget.controller.roadStream.removeListener(_streamChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    _visibility?.removeListener(_visibilityChanged);
+    widget.controller.status.removeListener(_connectionChanged);
+    widget.link?.removeListener(_connectionChanged);
+    widget.link?.settings.removeListener(_connectionChanged);
+    unawaited(widget.controller.roadStream.disconnect());
     _roadMode.dispose();
     _display.dispose();
     super.dispose();
@@ -130,7 +265,11 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
 
   Widget _buildHome(BuildContext context) {
     _display.refresh();
-    void openConnect() => KovaRoutes.open(context, _pages.connectPage());
+    void openConnect() {
+      _stopCamera();
+      KovaRoutes.open(context, _pages.connectPage());
+    }
+
     // Give the actions their own measured row. It cannot paint or receive
     // taps over the vehicle summary or navigation, even with large text.
     final actions = Padding(
@@ -146,15 +285,26 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
             key: const ValueKey('home-action-row'),
             mainAxisAlignment: MainAxisAlignment.start,
             children: [
-              ValueListenableBuilder<RoadViewMode>(
-                valueListenable: _roadMode,
-                builder: (context, mode, _) => RoadViewModeButton(
-                  key: const ValueKey("road-view-mode-button"),
-                  mode: mode,
-                  onPressed: () => _roadMode.value = RoadViewMode
-                      .values[(mode.index + 1) % RoadViewMode.values.length],
+              if (widget.cameraEnabled || widget.simulateDisplayModes)
+                ValueListenableBuilder<RoadViewMode>(
+                  valueListenable: _roadMode,
+                  builder: (context, mode, _) => RoadViewModeButton(
+                    key: const ValueKey("road-view-mode-button"),
+                    tooltip: widget.simulateDisplayModes
+                        ? null
+                        : mode == RoadViewMode.camera
+                        ? "로드뷰로 돌아가기"
+                        : "카메라 보기 또는 연결 취소",
+                    mode: mode,
+                    onPressed: widget.simulateDisplayModes
+                        ? () {
+                            _roadMode.value =
+                                RoadViewMode.values[(mode.index + 1) %
+                                    RoadViewMode.values.length];
+                          }
+                        : _toggleCamera,
+                  ),
                 ),
-              ),
               const SizedBox(width: 6),
               if (compact) Expanded(child: toggle) else toggle,
               const SizedBox(width: 6),
@@ -185,12 +335,16 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
                   flat: true,
                   tooltip: '설정',
                   icon: Icons.settings_outlined,
-                  onPressed: () => KovaRoutes.open(
-                    context,
-                    _pages.settingsPage(
-                      widget.settings?.value.lastSettingsTab ?? SettingsTab.app,
-                    ),
-                  ),
+                  onPressed: () {
+                    _stopCamera();
+                    KovaRoutes.open(
+                      context,
+                      _pages.settingsPage(
+                        widget.settings?.value.lastSettingsTab ??
+                            SettingsTab.app,
+                      ),
+                    );
+                  },
                 ),
               ),
             ],
@@ -233,6 +387,34 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
   }
 
   Widget _roadView({bool lowHeightRail = false}) {
+    final road = _scene(lowHeightRail: lowHeightRail);
+    if (!widget.cameraEnabled) return road;
+    final stream = widget.controller.roadStream;
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        road,
+        AnimatedBuilder(
+          animation: stream,
+          builder: (context, _) {
+            final message = switch (stream.status) {
+              RoadStreamStatus.connecting => '카메라 연결 중',
+              RoadStreamStatus.error => stream.errorMessage,
+              _ => null,
+            };
+            return message == null
+                ? const SizedBox.shrink()
+                : Align(
+                    alignment: Alignment.topCenter,
+                    child: IgnorePointer(child: Chip(label: Text(message))),
+                  );
+          },
+        ),
+      ],
+    );
+  }
+
+  Widget _scene({bool lowHeightRail = false}) {
     final settings = widget.settings;
     if (settings == null) {
       return RoadViewScreen(

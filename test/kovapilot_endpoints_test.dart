@@ -235,7 +235,7 @@ void main() {
       expect(find.textContaining('192.168.0.40'), findsWidgets);
       expect(find.text('지금 찾기'), findsOneWidget);
       expect(find.byKey(const ValueKey('auto-connect-status')), findsOneWidget);
-      expect(find.text('카메라 켜기'), findsOneWidget);
+      expect(find.text('카메라 켜기'), findsNothing);
       expect(find.textContaining('입력한 주소'), findsNothing);
 
       expect(gateway.mode, GatewayMode.disconnected);

@@ -543,24 +543,18 @@ void main() {
       }
     });
 
-    testWidgets('camera waits for a comma; no comma.local anywhere', (
-      tester,
-    ) async {
-      await pumpConnect(tester);
-      expect(find.text('콤마를 연결하면 켤 수 있어요.'), findsOneWidget);
-      final camera = tester.widget<FilledButton>(
-        find.ancestor(
-          of: find.text('카메라 켜기'),
-          matching: find.byType(FilledButton),
-        ),
-      );
-      expect(camera.onPressed, isNull);
-      expect(find.textContaining('comma.local'), findsNothing);
-      expect(
-        KovapilotEndpoints.fromOrigin(settings.value.lastDeviceEndpoint),
-        isNull,
-      );
-    });
+    testWidgets(
+      'ordinary build hides diagnostic camera; no comma.local anywhere',
+      (tester) async {
+        await pumpConnect(tester);
+        expect(find.text('카메라 켜기'), findsNothing);
+        expect(find.textContaining('comma.local'), findsNothing);
+        expect(
+          KovapilotEndpoints.fromOrigin(settings.value.lastDeviceEndpoint),
+          isNull,
+        );
+      },
+    );
   });
 
   test('fixtures exist', () {

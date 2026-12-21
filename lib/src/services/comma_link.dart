@@ -131,6 +131,35 @@ class CommaLink extends ChangeNotifier {
     return uri != null && session.covers(uri) ? session : null;
   }
 
+  /// Camera availability follows checked gateway identity, not driving data.
+  /// A saved address alone is never sufficient. VPN additionally requires the
+  /// active pin to belong to a registered comma; server permission still wins.
+  String? get cameraEndpoint {
+    final active = session;
+    final checked = health;
+    if (active == null ||
+        active.isClosed ||
+        problem != null ||
+        checked == null ||
+        checked.status != 'ok' ||
+        checked.bindScope != active.expectedScope ||
+        checked.authentication != active.wifiAuthentication ||
+        !active.endpoints.secure ||
+        active.wifiAuthentication == null) {
+      return null;
+    }
+    if (LocalEndpointPolicy.isTailnetAddress(active.endpoints.host)) {
+      final pin = active.credentials?.pin ?? active.localNetworkPin;
+      if (!settings.value.registeredCommas.any((comma) => comma.pin == pin)) {
+        return null;
+      }
+    }
+    final endpoint = active.endpoints.signaling;
+    return LocalEndpointPolicy.validateSignaling(endpoint) == null
+        ? endpoint
+        : null;
+  }
+
   /// Opens the session to [device] and checks it (pin, then token). Null
   /// when it is ready; the problem otherwise. A working session to the same
   /// address is kept.

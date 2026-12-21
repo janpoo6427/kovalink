@@ -72,9 +72,9 @@ void main() {
     expect(find.text('VPN으로 보기 연결'), findsNothing);
     expect(find.textContaining('소유자'), findsNothing);
     expect(find.byKey(const ValueKey('telemetry-card')), findsOneWidget);
-    expect(find.byKey(const ValueKey('camera-card')), findsOneWidget);
+    expect(find.byKey(const ValueKey('camera-card')), findsNothing);
     expect(find.byKey(const ValueKey('connect-demo')), findsOneWidget);
-    expect(find.byKey(const ValueKey('camera-on')), findsOneWidget);
+    expect(find.byKey(const ValueKey('camera-on')), findsNothing);
     expect(find.byKey(const ValueKey('connect-roadview-only')), findsOneWidget);
   }
 

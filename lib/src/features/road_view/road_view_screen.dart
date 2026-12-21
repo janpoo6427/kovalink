@@ -287,6 +287,14 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       // The GPU view remounts on return; confirm it again.
       _gpuVerified = false;
       mode = next;
+      // Only a real, rendered stream preempts the showroom transition.
+      // Preserve standalone and visual-fixture presentation policy.
+      if (next == RoadViewMode.camera &&
+          widget.controller.roadStream.hasVideo) {
+        _showroom.stop();
+        _showroom.value = 0;
+        _parkTarget = false;
+      }
       _syncPark();
     });
   }
@@ -383,6 +391,8 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
+        // Preserve idle showroom geometry; never expose its placeholder
+        // zero speed / disengagement as live truth in the road or camera HUD.
         final scene = _offlineShowroom
             ? RoadScene.idle
             : widget.controller.scene;
@@ -489,7 +499,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                   Opacity(
                     opacity: _roadOpacity,
                     child: DriveHud(
-                      scene: scene,
+                      scene: _offlineShowroom ? RoadScene.unavailable : scene,
                       freshStyle: _freshRoute,
                       night: widget.theme == SceneTheme.night,
                       freshViewport: _freshViewport(scene, constraints.biggest),
@@ -843,19 +853,23 @@ class RoadViewModeButton extends StatelessWidget {
   const RoadViewModeButton({
     required this.mode,
     required this.onPressed,
+    this.tooltip,
     super.key,
   });
   final RoadViewMode mode;
   final VoidCallback onPressed;
+  final String? tooltip;
 
   @override
   Widget build(BuildContext context) {
     return Tooltip(
-      message: switch (mode) {
-        RoadViewMode.scene => '카메라 화면으로 바꾸기',
-        RoadViewMode.camera => '카메라에 도로 겹쳐 보기',
-        RoadViewMode.overlay => '3D 화면으로 바꾸기',
-      },
+      message:
+          tooltip ??
+          switch (mode) {
+            RoadViewMode.scene => '카메라 화면으로 바꾸기',
+            RoadViewMode.camera => '카메라에 도로 겹쳐 보기',
+            RoadViewMode.overlay => '3D 화면으로 바꾸기',
+          },
       child: Material(
         color: const Color(0xFFF4F6F8),
         shape: RoundedRectangleBorder(
@@ -930,11 +944,11 @@ class _CameraPlaceholder extends StatelessWidget {
             maxWidth: 380,
             child: compactNotice
                 ? Tooltip(
-                    message: errorMessage ?? '연결 화면에서 카메라를 켜 주세요.',
+                    message: errorMessage ?? '로드뷰로 돌아간 뒤 카메라 버튼으로 다시 시도해 주세요.',
                     child: Semantics(
                       label: status == RoadStreamStatus.connecting
                           ? '카메라 연결 중'
-                          : '카메라가 연결되지 않았어요. 연결 화면에서 카메라를 켜 주세요.',
+                          : '카메라가 연결되지 않았어요. 로드뷰로 돌아간 뒤 카메라 버튼으로 다시 시도해 주세요.',
                       child: LiquidGlass(
                         key: const ValueKey('camera-notice'),
                         padding: const EdgeInsets.all(8),
@@ -955,7 +969,7 @@ class _CameraPlaceholder extends StatelessWidget {
                     title: status == RoadStreamStatus.connecting
                         ? '카메라 연결 중'
                         : '카메라가 연결되지 않았어요',
-                    detail: errorMessage ?? '연결 화면에서 카메라를 켜 주세요.',
+                    detail: errorMessage ?? '로드뷰로 돌아간 뒤 카메라 버튼으로 다시 시도해 주세요.',
                   ),
           ),
         ],
