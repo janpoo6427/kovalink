@@ -553,7 +553,7 @@ void main() {
     await kova.refresh();
     await kova.setValue('steering.always_on', true);
     await tester.pump();
-    expect(find.textContaining('시동 OFF 조건으로 저장을 거부'), findsOneWidget);
+    expect(find.textContaining('시동을 꺼야 저장할 수 있어요'), findsOneWidget);
   });
 
   group('settings screen', () {
@@ -615,7 +615,7 @@ void main() {
       );
 
       await openMoreSettings(tester);
-      expect(find.text('로드뷰 시점'), findsOneWidget);
+      expect(find.text('로드뷰 화면'), findsOneWidget);
       expect(find.text('연결 상태'), findsNothing);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
 
@@ -634,12 +634,12 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('kova-open-connect')), findsOneWidget);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
-      expect(find.text('로드뷰 시점'), findsNothing);
+      expect(find.text('로드뷰 화면'), findsNothing);
 
       await openSettingsTab(tester, SettingsTab.install);
       expect(find.byKey(const ValueKey('install-address')), findsOneWidget);
       expect(find.byKey(const ValueKey('kova-settings-header')), findsNothing);
-      expect(find.text('로드뷰 시점'), findsNothing);
+      expect(find.text('로드뷰 화면'), findsNothing);
       expect(find.byKey(const ValueKey('session-card')), findsNothing);
     });
   });

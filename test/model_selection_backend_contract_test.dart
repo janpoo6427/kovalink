@@ -339,7 +339,7 @@ void main() {
       expect(verdictText(s.apply["verdict"]), "적용 실패");
       expect(
         failureText(f, s.apply["verdict"]),
-        "이번 시동: 현재 모델 유지 / 다음 시동: 이전 모델 복귀 예정",
+        "이번 시동: 현재 모델 유지 / 다음 시동: 이전 모델로 복구 예정",
       );
     },
   );
@@ -382,7 +382,7 @@ void main() {
         MaterialApp(home: ModelSelectionScreen(controller: c)),
       );
       await tester.pumpAndSettle();
-      expect(find.textContaining("미실행 ·"), findsOneWidget);
+      expect(find.textContaining("실행 중 아님 ·"), findsOneWidget);
       expect(tester.takeException(), isNull);
       t.getName = "slow-frame-failure";
       await c.refresh();

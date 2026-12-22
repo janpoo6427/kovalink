@@ -370,11 +370,11 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
-    testWidgets('each state has a sentence in 해요체', (tester) async {
+    testWidgets('each state has its concise user-facing label', (tester) async {
       final cases = {
         RendererState.checking: '3D 화면을 켜고 있어요',
-        RendererState.gpu: '3D 화면이 잘 나오고 있어요',
-        RendererState.software: '이 기기에서는 2D 도로로 그리고 있어요',
+        RendererState.gpu: '3D 화면 표시 중',
+        RendererState.software: '2D 화면 표시 중',
       };
       for (final e in cases.entries) {
         diag
@@ -383,14 +383,14 @@ void main() {
           ..setState(e.key);
         await card(tester);
         expect(text(tester, 'diagnostics-headline'), e.value);
-        expect(e.value, endsWith('요'));
+        expect(e.value.length, lessThanOrEqualTo(32));
       }
       diag
         ..reset()
         ..setQuality('절약')
         ..setState(RendererState.software);
       await card(tester);
-      expect(text(tester, 'diagnostics-headline'), '절약 화질이라 2D 도로로 그리고 있어요');
+      expect(text(tester, 'diagnostics-headline'), '절약 모드 · 2D 화면');
       expect(
         text(tester, 'diagnostics-explanation'),
         '화질을 자동이나 고품질로 바꾸면 3D로 그려요.',

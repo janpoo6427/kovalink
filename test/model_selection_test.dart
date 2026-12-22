@@ -86,7 +86,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('model-selection-entry')));
     await t.pumpAndSettle();
     expect(find.byType(ModelSelectionScreen), findsOneWidget);
-    expect(find.text('먼저 등록한 콤마에 연결해 주세요.'), findsOneWidget);
+    expect(find.text('콤마가 연결되어 있지 않습니다.'), findsOneWidget);
   });
 
   test('approved API v3 example parses', () {
@@ -326,7 +326,7 @@ void main() {
       );
       await t.pump();
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.text('일시정지 · 실패 아님'), findsOneWidget);
+      expect(find.text('일시정지'), findsOneWidget);
       expect(
         t
             .widget<LinearProgressIndicator>(
@@ -337,7 +337,7 @@ void main() {
       );
       await t.drag(find.byType(ListView), const Offset(0, -900));
       await t.pump(const Duration(milliseconds: 100));
-      expect(find.text('처음부터 받기'), findsOneWidget);
+      expect(find.text('처음부터 다운로드'), findsOneWidget);
       expect(f.posts, isEmpty);
       await t.pumpWidget(const SizedBox());
       c.dispose();
@@ -428,7 +428,7 @@ void main() {
           'thisIgnition': 'same_model_continues',
           'nextIgnition': 'previous_model',
         }, 'failed'),
-        '이번 시동: 현재 모델 유지 / 다음 시동: 이전 모델 복귀 예정',
+        '이번 시동: 현재 모델 유지 / 다음 시동: 이전 모델로 복구 예정',
       );
       expect(
         failureText({'thisIgnition': 'small_model'}, 'failed'),
@@ -567,14 +567,14 @@ void main() {
       await t.pumpAndSettle();
       await t.drag(find.byType(ListView), const Offset(0, -1200));
       await t.pumpAndSettle();
-      await t.tap(find.text('받기만'));
+      await t.tap(find.text('다운로드만'));
       await t.pumpAndSettle();
       expect(f.posts, isEmpty);
       await t.tap(find.text('확인'));
       await t.pumpAndSettle();
-      expect(find.text('데이터 요금 망 사용 동의'), findsOneWidget);
+      expect(find.text('데이터를 사용해 다운로드할까요?'), findsOneWidget);
       expect(f.posts, isEmpty);
-      await t.tap(find.text(consent ? '확인' : '돌아가기'));
+      await t.tap(find.text(consent ? '확인' : '취소'));
       await t.pumpAndSettle();
       expect(f.posts.length, consent ? 1 : 0);
       if (consent) expect(f.posts.single.body['allowMetered'], true);

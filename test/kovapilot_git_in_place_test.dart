@@ -1,6 +1,6 @@
 // A kovapilot from 2026-11-30 changes its folder in place (janpoo6427
 // 2026-11-30): server-granted mutation permission, local edits removed, an older commit of
-// another branch in one change, then "바뀜: branch / commit" and a restart
+// another branch in one change, then "변경 완료: branch / commit" and a restart
 // asked by restartEnabled, including D+brake, and what came back after the restart.
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -22,9 +22,9 @@ void main() {
       'legacy offroad block explains ignition-off retry and supported upgrade',
       () {
         final text = kovaMutationBlockText('offroadOrUpdaterBusy');
-        expect(text, contains('변경을 거부'));
-        expect(text, contains('정차 변경을 지원하는'));
-        expect(text, contains('시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요'));
+        expect(text, contains('시동을 끄고 업데이트가 끝난 뒤'));
+        expect(text, contains('정차 중 변경을 지원하는'));
+        expect(text, contains('시동을 끄고 업데이트가 끝난 뒤 다시 시도해 주세요'));
       },
     );
 
@@ -82,7 +82,7 @@ void main() {
       expect(m.detail, ['ui']);
       expect(
         kovaRollbackText(m),
-        '새 버전이 3분 안에 제대로 켜지지 않아서(멈춘 프로그램: ui) 이전 판으로 되돌렸어요. 문제 판: ${shortCommit('b' * 40)}',
+        '새 버전이 3분 안에 정상 실행되지 않아 (멈춘 프로그램: ui) 이전 버전으로 복구했어요. 실패한 버전: ${shortCommit('b' * 40)}',
       );
       expect(
         kovaRollbackText(
@@ -92,7 +92,7 @@ void main() {
             reason: 'buildFailed',
           ),
         ),
-        '새 버전이 빌드되지 않아서 이전 판으로 되돌렸어요.',
+        '새 버전의 실행 준비에 실패해 이전 버전으로 복구했어요.',
       );
     });
 
@@ -125,7 +125,7 @@ void main() {
       expect(kovaApplyBlockReason(status, plan), isNull);
       expect(
         kovaMutationBlockText('updaterBusy'),
-        '완전히 정차하고, 진행 중인 업데이트나 바꾸기가 끝난 뒤 다시 미리 봐 주세요.',
+        '완전히 정차하고 진행 중인 업데이트나 변경이 끝나면 다시 확인해 주세요.',
       );
     });
   });
@@ -194,7 +194,7 @@ void main() {
           ..dirtyFiles = ['openpilot/selfdrive/x.py'],
       );
       expect(
-        find.textContaining('콤마 폴더가 바로 그 버전으로 바뀌어요(완전히 정차했을 때)'),
+        find.textContaining('완전히 정차한 상태에서 적용하면 파일이 즉시 변경되고'),
         findsOneWidget,
       );
       // History of another branch, then its older commit.
@@ -210,10 +210,10 @@ void main() {
       final older = fakeSha('shadow-0');
       await tester.tap(find.byKey(ValueKey('git-commit-$older')));
       await tester.pumpAndSettle();
-      expect(find.text('‘$_shadow’ 브랜치의 이 커밋으로 한 번에 가요.'), findsOneWidget);
+      expect(find.text('‘$_shadow’ 브랜치의 선택한 커밋으로 변경해요.'), findsOneWidget);
       expect(
         find.textContaining(
-          '콤마에서 바뀐 파일 1개는 지워지고 바뀌어요(보관 없음): openpilot/selfdrive/x.py',
+          '직접 수정한 파일 1개의 수정 내용이 삭제돼요(보관되지 않음): openpilot/selfdrive/x.py',
         ),
         findsOneWidget,
       );
@@ -224,11 +224,11 @@ void main() {
       expect(apply.onPressed, isNotNull);
       await tester.tap(find.byKey(const ValueKey('git-apply')));
       await frames(tester);
-      expect(find.text('콤마가 바꾸기를 시작했어요.'), findsOneWidget);
+      expect(find.text('버전 변경을 시작했어요.'), findsOneWidget);
       expect(gateway.applies.single['branch'], _shadow);
       expect(gateway.applies.single['commit'], older);
       final short = shortCommit(older);
-      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋으로 바꾸고 있어요.'), findsOneWidget);
+      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋으로 변경 중'), findsOneWidget);
 
       // Moved after acceptance: the server no longer permits restart.
       gateway.restartEnabled = false;
@@ -236,8 +236,8 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-changed-dialog')), findsOneWidget);
-      expect(find.text('바뀜: $_shadow / $short'), findsWidgets);
-      expect(find.textContaining('완전히 정차한 뒤 다시 켜 주세요.'), findsWidgets);
+      expect(find.text('변경 완료: $_shadow / $short'), findsWidgets);
+      expect(find.textContaining('완전히 정차한 뒤 재부팅해 주세요.'), findsWidgets);
       expect(find.byKey(const ValueKey('git-changed-later')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('git-changed-ok')));
       await tester.pumpAndSettle();
@@ -251,7 +251,7 @@ void main() {
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-changed-dialog')), findsOneWidget);
-      expect(find.textContaining('지금 재부팅할까요?'), findsOneWidget);
+      expect(find.textContaining('새 버전을 실행하려면 재부팅이 필요해요'), findsOneWidget);
       expect(find.byKey(const ValueKey('git-restart-staged')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('git-changed-ok')));
       await tester.pumpAndSettle();
@@ -276,14 +276,14 @@ void main() {
           ..parked = true;
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
-        expect(find.textContaining('지금 재부팅할까요?'), findsOneWidget);
+        expect(find.textContaining('새 버전을 실행하려면 재부팅이 필요해요'), findsOneWidget);
         // Permission revoked before confirmation; stale Park cannot grant it.
         gateway.restartEnabled = false;
         await tester.tap(find.byKey(const ValueKey('git-changed-ok')));
         await tester.pumpAndSettle();
         expect(gateway.restartCalls, 0);
         expect(
-          find.text('콤마가 지금 재시작을 허용하지 않아요. 완전히 정차한 뒤 다시 시도해 주세요.'),
+          find.text('지금은 재부팅할 수 없어요. 완전히 정차한 뒤 다시 시도해 주세요.'),
           findsOneWidget,
         );
         gateway.maintenance = {...gateway.maintenance!, 'phase': 'installed'};
@@ -306,7 +306,7 @@ void main() {
           ..parked = true;
         await tester.pump(const Duration(seconds: 3));
         await tester.pumpAndSettle();
-        expect(find.textContaining('지금 재부팅할까요?'), findsOneWidget);
+        expect(find.textContaining('새 버전을 실행하려면 재부팅이 필요해요'), findsOneWidget);
         // Old status remains parked=true, but a new server check fails.
         gateway.mode = FakeGitMode.down;
         final before = gateway.requests
@@ -356,8 +356,8 @@ void main() {
         findsOne,
       );
       final short = shortCommit(fakeSha('master-29'));
-      expect(find.text('이전 판으로 되돌림: master / $short'), findsOneWidget);
-      expect(find.textContaining('새 버전이 빌드되지 않아서'), findsOneWidget);
+      expect(find.text('이전 버전 복구: master / $short'), findsOneWidget);
+      expect(find.textContaining('새 버전의 실행 준비에 실패해'), findsOneWidget);
     });
   });
 }

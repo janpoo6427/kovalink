@@ -82,7 +82,7 @@ class ParkVehicleFeatures extends StatelessWidget {
               const SizedBox(height: 12),
               if ((!connected || telemetryUnavailable) && !demo) ...[
                 Text(
-                  telemetryUnavailable ? '주행 데이터 수신 중단 · 오프라인 쇼룸' : '콤마 미연결',
+                  telemetryUnavailable ? '주행 정보 끊김 · 저장된 차량 표시' : '콤마 미연결',
                   key: const ValueKey('offline-showroom-status'),
                   style: TextStyle(color: muted, fontSize: 12),
                 ),
@@ -123,7 +123,7 @@ class ParkVehicleFeatures extends StatelessWidget {
                           : (storageError == null
                                 ? '마지막 연결 정보 저장됨'
                                 : '지원 정보 저장 실패'))
-                    : (demo ? '차량 연결 후 자동으로 표시됩니다' : '콤마 연결 후 확인 · 아직 미확인'),
+                    : (demo ? '콤마 연결 후 확인' : '콤마 연결 후 확인'),
                 style: TextStyle(color: muted, fontSize: 12),
               ),
             ],
@@ -184,23 +184,12 @@ class ParkVehicleFeatures extends StatelessWidget {
             style: Theme.of(context).textTheme.titleLarge,
           ),
           const SizedBox(height: 8),
-          const Text(
-            '아래로 스크롤하여 차량·모델·지원 기능을 확인하세요.',
-            style: TextStyle(fontSize: 12),
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            '목록은 차량 지원 여부입니다. 초록 체크는 최근 차량 응답에서 작동이 확인된 경우에만 표시합니다. 선택값과 실제 작동은 다릅니다.',
-          ),
+          const Text('이 차량이 지원하는 기능입니다. 초록 체크는 현재 작동이 확인된 기능입니다.'),
           const SizedBox(height: 8),
           if (snapshot case final saved?) ...[
             Text('마지막 확인: ${_date(saved.checkedAt)}'),
             if (saved.label case final label?) Text(label),
-            Text(
-              storageError == null
-                  ? '저장된 콤마 연결 정보 · 다음 연결 시 갱신'
-                  : '이번 앱 실행에서 확인한 정보 · 저장 실패',
-            ),
+            Text(storageError == null ? '마지막 연결 때 확인한 정보' : '정보를 저장하지 못했어요.'),
             const SizedBox(height: 12),
           ],
           VehicleInfoDetails(
@@ -212,11 +201,9 @@ class ParkVehicleFeatures extends StatelessWidget {
             bigProvenanceText: info?.bigModel.provenance?.detailsText,
           ),
           if (!fullyKnown)
-            const Text(
-              '일부 또는 전체 지원 여부를 확인하지 못했습니다. 확인된 기능만 집계하며, 0은 미지원 판정이 아닙니다.',
-            ),
+            const Text('아직 확인하지 못한 기능이 있습니다. 개수가 0이어도 미지원이라는 뜻은 아닙니다.'),
           if (fullyKnown && features.isEmpty)
-            const Text('마지막 응답에서 지원이 확인된 기능이 없습니다. 확인 불가 항목은 개수에 포함하지 않습니다.'),
+            const Text('마지막 연결에서 확인된 지원 기능이 없습니다.'),
           for (final entry in entries)
             ListTile(
               contentPadding: EdgeInsets.zero,
@@ -248,7 +235,7 @@ class ParkVehicleFeatures extends StatelessWidget {
             Text(
               storageError == null
                   ? '콤마 미연결 · 저장된 정보입니다.'
-                  : '콤마 미연결 · 앱을 종료하면 이 정보가 유지되지 않을 수 있습니다.',
+                  : '콤마 미연결 · 앱을 닫으면 이 정보가 사라질 수 있어요.',
             ),
           const SizedBox(height: 12),
           Align(

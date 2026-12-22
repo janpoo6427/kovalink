@@ -166,7 +166,7 @@ void main() {
         home: Scaffold(body: ParkVehicleFeatures(document: null, demo: true)),
       ),
     );
-    expect(find.text('차량 연결 후 자동으로 표시됩니다'), findsOneWidget);
+    expect(find.text('콤마 연결 후 확인'), findsOneWidget);
     expect(find.text('방향지시등 연동 자동 차선 변경'), findsNothing);
   });
 }

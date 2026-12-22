@@ -51,12 +51,12 @@ void main() {
       );
       // Saved telemetry preference is not evidence of the applied setting.
       expect(find.text('자동'), findsNothing);
-      expect(find.textContaining('실제 적용값 · 확인 불가'), findsOneWidget);
+      expect(find.textContaining('현재 적용 · 확인 불가'), findsOneWidget);
       expect(find.textContaining('현재 동작 · 대기'), findsOneWidget);
       expect(find.text('신호 수신'), findsOneWidget);
       expect(find.textContaining('왼쪽 경고 없음 · 오른쪽 감지'), findsOneWidget);
       expect(find.text('레이더 트랙'), findsOneWidget);
-      expect(find.text('확인할 수 없음'), findsNWidgets(2));
+      expect(find.text('확인할 수 없음'), findsOneWidget);
       expect(find.text('꺼짐'), findsNothing);
       expect(tester.takeException(), isNull);
       gateway.lastTelemetryAt = DateTime.now().subtract(
@@ -65,7 +65,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('자동'), findsNothing);
       expect(find.text('신호 수신'), findsNothing);
-      expect(find.text('확인할 수 없음'), findsNWidgets(3));
+      expect(find.text('확인할 수 없음'), findsNWidgets(2));
       await tester.pumpWidget(const SizedBox());
     },
   );
@@ -86,8 +86,8 @@ void main() {
         ),
       ),
     );
-    expect(find.textContaining('데모 화면'), findsOneWidget);
-    expect(find.text('확인할 수 없음'), findsNWidgets(3));
+    expect(find.textContaining('데모 · 실제 차량 상태 아님'), findsOneWidget);
+    expect(find.text('확인할 수 없음'), findsNWidgets(2));
     expect(find.text('사용 중'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -168,8 +168,8 @@ void main() {
         final label = applied == null
             ? '확인 불가'
             : ['서버 정지', '서버 수동', '서버 자동'][applied];
-        expect(find.textContaining('실제 적용값 · $label'), findsOneWidget);
-        expect(find.textContaining('저장값 · 서버 자동'), findsOneWidget);
+        expect(find.textContaining('현재 적용 · $label'), findsOneWidget);
+        expect(find.textContaining('저장된 설정 · 서버 자동'), findsOneWidget);
         Color? laneColor() =>
             tester.widget<Icon>(find.byIcon(Icons.alt_route)).color;
         final context = tester.element(find.byType(VehicleFeaturesCard));
@@ -187,7 +187,7 @@ void main() {
           await tester.pump(const Duration(seconds: 1));
           final accepted = !age.isNegative && age < const Duration(seconds: 6);
           expect(
-            find.textContaining('실제 적용값 · ${accepted ? label : '확인 불가'}'),
+            find.textContaining('현재 적용 · ${accepted ? label : '확인 불가'}'),
             findsOneWidget,
           );
           expect(
@@ -195,7 +195,7 @@ void main() {
             accepted ? colors.primary : colors.onSurfaceVariant,
           );
           expect(find.text('사용 중'), accepted ? findsOneWidget : findsNothing);
-          expect(find.textContaining('저장값 · 서버 자동'), findsOneWidget);
+          expect(find.textContaining('저장된 설정 · 서버 자동'), findsOneWidget);
         }
         // Fresh settings cannot make a future-dated telemetry frame current.
         settings.lastReadAt = DateTime.now();
@@ -203,15 +203,15 @@ void main() {
           const Duration(seconds: 1),
         );
         await tester.pump(const Duration(seconds: 1));
-        expect(find.textContaining('실제 적용값 · 확인 불가'), findsOneWidget);
+        expect(find.textContaining('현재 적용 · 확인 불가'), findsOneWidget);
         expect(laneColor(), colors.onSurfaceVariant);
         expect(find.text('사용 중'), findsNothing);
         settings.lastReadAt = DateTime.now().subtract(
           const Duration(minutes: 5),
         );
         await tester.pump(const Duration(seconds: 1));
-        expect(find.textContaining('실제 적용값 · 확인 불가'), findsOneWidget);
-        expect(find.textContaining('저장값 · 확인 불가'), findsOneWidget);
+        expect(find.textContaining('현재 적용 · 확인 불가'), findsOneWidget);
+        expect(find.textContaining('저장된 설정 · 확인 불가'), findsOneWidget);
         await tester.pumpWidget(const SizedBox());
       },
     );

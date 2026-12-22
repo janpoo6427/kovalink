@@ -77,7 +77,7 @@ void main() {
     expect(find.text('kovapilot 버전'), findsOneWidget);
     expect(
       find.textContaining(
-        '지금은 미리보기만 할 수 있어요. 콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+        '지금은 미리보기만 할 수 있어요. 지금은 변경할 수 없어요. 완전히 정차한 뒤 휴대폰 등록과 업데이트 상태를 확인해 주세요.',
       ),
       findsOneWidget,
     );
@@ -95,11 +95,11 @@ void main() {
       findsOneWidget,
     );
     expect(
-      find.descendant(of: status, matching: find.text('없어요')),
+      find.descendant(of: status, matching: find.text('없음')),
       findsOneWidget,
     );
     expect(
-      find.descendant(of: status, matching: find.text('쉬고 있어요')),
+      find.descendant(of: status, matching: find.text('대기 중')),
       findsOneWidget,
     );
     expect(find.text('브랜치 4개'), findsOneWidget);
@@ -138,7 +138,7 @@ void main() {
       ),
       findsOneWidget,
     );
-    expect(find.text('확인 못 했어요'), findsOneWidget);
+    expect(find.text('확인하지 못했어요'), findsOneWidget);
   });
 
   testWidgets('branch search and its empty state', (tester) async {
@@ -174,7 +174,7 @@ void main() {
     await tester.pumpAndSettle();
     final dialog = find.byKey(const ValueKey('git-preview-dialog'));
     expect(
-      find.descendant(of: dialog, matching: find.text('브랜치 바꾸기 미리보기')),
+      find.descendant(of: dialog, matching: find.text('브랜치 변경 미리보기')),
       findsOneWidget,
     );
     final shadow = h.gateway.commitOf('feature/longitudinal-shadow');
@@ -187,7 +187,7 @@ void main() {
       find.descendant(of: dialog, matching: find.text(shortCommit(shadow.sha))),
       findsOneWidget,
     );
-    expect(find.text('적용하면 kovapilot을 다시 시작해야 해요.'), findsOneWidget);
+    expect(find.text('적용하려면 재부팅이 필요해요.'), findsOneWidget);
     expect(find.byKey(const ValueKey('git-plan-dirty')), findsNothing);
     final apply = tester.widget<FilledButton>(
       find.byKey(const ValueKey('git-apply')),
@@ -197,7 +197,7 @@ void main() {
       find.descendant(
         of: find.byKey(const ValueKey('git-apply-locked')),
         matching: find.text(
-          '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+          '지금은 변경할 수 없어요. 완전히 정차한 뒤 휴대폰 등록과 업데이트 상태를 확인해 주세요.',
         ),
       ),
       findsOneWidget,
@@ -219,17 +219,20 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('git-branch-master')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('git-plan-files')), findsOneWidget);
-    expect(find.text('이미 이 커밋이라 달라지는 게 없어요.'), findsOneWidget);
-    expect(find.text('적용하면 kovapilot을 다시 시작해야 해요.'), findsNothing);
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('git-plan-files'))).data,
+      '없어요',
+    );
+    expect(find.text('적용하려면 재부팅이 필요해요.'), findsNothing);
   });
 
   testWidgets('modified files: status and preview warn', (tester) async {
     await _open(tester, setup: (g) => g.dirty = true);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('git-dirty'))).data,
-      '있어요',
+      '있음',
     );
-    expect(find.text('콤마에서 직접 고친 파일이 있어요. 바꾸기 전에 확인해야 해요.'), findsOneWidget);
+    expect(find.text('버전을 변경하기 전에 수정된 파일을 확인해 주세요.'), findsOneWidget);
     await _show(
       tester,
       find.byKey(const ValueKey('git-branch-release/stable')),
@@ -267,13 +270,13 @@ void main() {
     await _show(tester, tile);
     await tester.tap(tile);
     await tester.pumpAndSettle();
-    expect(find.text('이 커밋으로 되돌리기 미리보기'), findsOneWidget);
+    expect(find.text('커밋 변경 미리보기'), findsOneWidget);
     expect(h.gateway.posts.last, {
       'operation': 'reset',
       'branch': 'master',
       'commit': older.sha,
     });
-    expect(find.text('master의 최신 커밋보다 앞선 커밋으로 돌아가요.'), findsOneWidget);
+    expect(find.text('master의 이전 커밋으로 변경해요.'), findsOneWidget);
     // Nothing to pick: one fixed line names the branch.
     expect(find.byKey(const ValueKey('git-reset-branch')), findsNothing);
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
@@ -299,7 +302,7 @@ void main() {
     await _open(tester);
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('git-branches-note'))).data,
-      '브랜치를 누르면 바꿨을 때 무엇이 달라지는지 미리 볼 수 있어요. '
+      '브랜치를 선택해 변경 내용을 확인하세요. '
       '다른 브랜치의 커밋으로 가려면 먼저 그 브랜치로 바꾼 뒤, 그 브랜치의 커밋 기록에서 골라요.',
     );
     await _show(tester, find.text('‘master’ 커밋 기록'));
@@ -309,7 +312,7 @@ void main() {
     expect(
       tester.widget<Text>(find.byKey(const ValueKey('git-history-note'))).data,
       '지금 브랜치 ‘master’의 커밋만 보여요. '
-      '커밋을 누르면 그 커밋으로 되돌렸을 때를 미리 볼 수 있어요. 길게 누르면 커밋 번호를 복사해요.',
+      '커밋을 선택해 변경 내용을 확인하세요. 길게 누르면 커밋 번호를 복사해요.',
     );
   });
 
@@ -625,7 +628,7 @@ void main() {
     expect(find.text(KovaGitText.localOnlyDetail), findsOneWidget);
     expect(find.textContaining('콤마가 아니'), findsNothing);
     h.gateway.mode = FakeGitMode.normal;
-    await tester.tap(find.text('다시 해 보기'));
+    await tester.tap(find.text('다시 시도'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('git-status-card')), findsOneWidget);
   });
@@ -667,7 +670,7 @@ void main() {
     await tester.pumpWidget(h.app());
     await tester.pump();
     expect(find.byKey(const ValueKey('git-loading')), findsOneWidget);
-    expect(find.text('콤마에서 kovapilot 버전을 읽고 있어요.'), findsOneWidget);
+    expect(find.text('kovapilot 버전 확인 중'), findsOneWidget);
     h.gateway.hold!.complete();
     h.gateway.hold = null;
     await tester.pumpAndSettle();
@@ -678,7 +681,7 @@ void main() {
   testWidgets('without a comma address', (tester) async {
     await _open(tester, endpoint: null);
     expect(find.byKey(const ValueKey('git-no-endpoint')), findsOneWidget);
-    expect(find.text('먼저 콤마에 연결해 주세요.'), findsOneWidget);
+    expect(find.text('콤마가 연결되어 있지 않습니다.'), findsOneWidget);
   });
 
   testWidgets('two columns on a tablet or a phone on its side', (tester) async {
@@ -696,11 +699,11 @@ void main() {
   });
 
   test('updater words and commit times', () {
-    expect(kovaUpdaterStateLabel(null), '알 수 없어요');
-    expect(kovaUpdaterStateLabel('idle'), '쉬고 있어요');
-    expect(kovaUpdaterStateLabel('checking...'), '새 버전을 확인하고 있어요');
-    expect(kovaUpdaterStateLabel('downloading...'), '새 버전을 받고 있어요');
-    expect(kovaUpdaterStateLabel('finalizing update...'), '새 버전을 준비하고 있어요');
+    expect(kovaUpdaterStateLabel(null), '상태 미확인');
+    expect(kovaUpdaterStateLabel('idle'), '대기 중');
+    expect(kovaUpdaterStateLabel('checking...'), '새 버전 확인 중');
+    expect(kovaUpdaterStateLabel('downloading...'), '새 버전 다운로드 중');
+    expect(kovaUpdaterStateLabel('finalizing update...'), '새 버전 준비 중');
     expect(kovaUpdaterStateLabel('custom'), 'custom');
     final now = DateTime(2026, 11, 25, 16);
     expect(
@@ -714,7 +717,7 @@ void main() {
     expect(kovaCommitTimeLabel(null), '');
     expect(
       kovaMutationBlockText(null),
-      '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.',
+      '지금은 변경할 수 없어요. 완전히 정차한 뒤 휴대폰 등록과 업데이트 상태를 확인해 주세요.',
     );
     // Was '이 앱에서는 아직 바꾸기를 할 수 없어요.': the app applies now.
     expect(

@@ -107,7 +107,7 @@ void main() {
       await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
       await t.pumpAndSettle();
       await t.scrollUntilVisible(
-        find.textContaining('마지막 응답에서 지원이 확인된'),
+        find.textContaining('마지막 연결에서 확인된 지원 기능'),
         150,
         scrollable: find
             .descendant(
@@ -116,7 +116,7 @@ void main() {
             )
             .first,
       );
-      expect(find.textContaining('마지막 응답에서 지원이 확인된'), findsOneWidget);
+      expect(find.textContaining('마지막 연결에서 확인된 지원 기능'), findsOneWidget);
       expect(t.takeException(), isNull);
       await t.pumpWidget(const SizedBox());
     },
@@ -129,7 +129,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('vehicle-support-chip')));
     await t.pumpAndSettle();
     await t.scrollUntilVisible(
-      find.textContaining('0은 미지원 판정이 아닙니다'),
+      find.textContaining('0이어도 미지원이라는 뜻은 아닙니다'),
       120,
       scrollable: find
           .descendant(
@@ -138,7 +138,7 @@ void main() {
           )
           .first,
     );
-    expect(find.textContaining('0은 미지원 판정이 아닙니다'), findsOneWidget);
+    expect(find.textContaining('0이어도 미지원이라는 뜻은 아닙니다'), findsOneWidget);
   });
   testWidgets('small landscape chip and long feature sheet stay scrollable', (
     t,

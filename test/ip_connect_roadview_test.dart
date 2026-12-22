@@ -172,7 +172,7 @@ void main() {
         );
         await tester.tap(find.byKey(const ValueKey('link-problem-more')));
         await tester.pumpAndSettle();
-        expect(find.textContaining('앱 업데이트만으로는'), findsOneWidget);
+        expect(find.textContaining('앱이 아닌 콤마의 kovapilot 업데이트'), findsOneWidget);
         await tester.tap(find.byKey(const ValueKey('ip-connect')));
         await tester.pumpAndSettle();
         expectNoTokenRoute();

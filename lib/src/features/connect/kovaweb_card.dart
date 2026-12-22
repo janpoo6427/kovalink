@@ -1,3 +1,4 @@
+import 'package:kovalink/src/widgets/comma_connection_note.dart';
 // kovaweb (kova_kovaweb_1216, janpoo 12/16 09:01): owner registration, device
 // settings, the VPN, the lab key, Git and restart moved to the comma settings
 // web page. KovaLink keeps its own app settings and reads the device; this card
@@ -63,18 +64,16 @@ class KovawebCard extends StatelessWidget {
               '콤마 설정 웹(kovaweb)',
               style: Theme.of(context).textTheme.titleMedium,
             ),
-            const SizedBox(height: 8),
-            const Text(
-              '소유자 등록·기기 설정·VPN·연구실 키·Git·재시작은 콤마 설정 웹에서 바꿔요. '
-              'KovaLink는 콤마를 보기만 해요.',
-            ),
-            const SizedBox(height: 4),
-            Text(
-              uri == null
-                  ? '콤마와 같은 Wi-Fi에 연결하면 열 수 있어요.'
-                  : '콤마와 같은 Wi-Fi에서 열려요 · ${uri.host}:${uri.port}',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
+            if (uri == null) ...[
+              const SizedBox(height: 4),
+              if (gateway == null || gateway!.trim().isEmpty)
+                const CommaConnectionNote()
+              else
+                Text(
+                  '같은 Wi-Fi 연결이 필요합니다.',
+                  style: Theme.of(context).textTheme.bodySmall,
+                ),
+            ],
             const SizedBox(height: 8),
             FilledButton.icon(
               key: const ValueKey('kovaweb-open'),

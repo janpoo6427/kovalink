@@ -53,7 +53,7 @@ Future<void> open(WidgetTester t, harness.Fake f, dynamic c) async {
 }
 
 Future<void> answer(WidgetTester t, [bool yes = true]) async {
-  await t.tap(find.text(yes ? "확인" : "돌아가기"));
+  await t.tap(find.text(yes ? "확인" : "취소"));
   await t.pumpAndSettle();
 }
 
@@ -252,11 +252,11 @@ void main() {
       addTearDown(c.dispose);
       await open(t, f, c);
       expect(find.text(failedTrialWarning), findsOneWidget);
-      await t.tap(find.text("다음 시동 적용 예약"));
+      await t.tap(find.text("다음 시동에 적용"));
       await t.pumpAndSettle();
       expect(f.posts, isEmpty);
       await answer(t);
-      expect(find.text("실패 이력이 있는 모델 다시 선택"), findsOneWidget);
+      expect(find.text("실패한 모델을 다시 선택할까요?"), findsOneWidget);
       expect(f.posts, isEmpty);
       await answer(t, yes);
       expect(f.posts.length, yes ? 1 : 0);
@@ -277,16 +277,16 @@ void main() {
         final c = harness.controller(f);
         addTearDown(c.dispose);
         await open(t, f, c);
-        await t.tap(find.text("받기만"));
+        await t.tap(find.text("다운로드만"));
         await t.pumpAndSettle();
         await answer(t, stage > 0);
         if (stage > 0) {
-          expect(find.text("실패 이력이 있는 모델 다시 선택"), findsOneWidget);
+          expect(find.text("실패한 모델을 다시 선택할까요?"), findsOneWidget);
           expect(f.posts, isEmpty);
           await answer(t, stage > 1);
         }
         if (stage > 1) {
-          expect(find.text("데이터 요금 망 사용 동의"), findsOneWidget);
+          expect(find.text("데이터를 사용해 다운로드할까요?"), findsOneWidget);
           expect(f.posts, isEmpty);
           await answer(t, stage > 2);
         }
@@ -310,7 +310,9 @@ void main() {
       expect(m.allowed, false);
       expect(m.meteredConsentAllowed, false);
       expect(
-        t.widget<TextButton>(find.widgetWithText(TextButton, "받기만")).onPressed,
+        t
+            .widget<TextButton>(find.widgetWithText(TextButton, "다운로드만"))
+            .onPressed,
         isNull,
       );
       expect(
@@ -332,7 +334,7 @@ void main() {
       } else {
         expect(find.text(reasonText("egpu_not_seen")), findsOneWidget);
         expect(reasonText("egpu_not_seen"), contains("현재 버전"));
-        expect(reasonText("egpu_not_seen"), contains("다른 선택 제한은 유지"));
+        expect(reasonText("egpu_not_seen"), contains("다른 제한 가능"));
       }
     });
   }
@@ -346,10 +348,10 @@ void main() {
       addTearDown(c.dispose);
       await open(t, f, c);
       expect(find.textContaining("상세 실패 기록 없음"), findsOneWidget);
-      await t.tap(find.text("받기만"));
+      await t.tap(find.text("다운로드만"));
       await t.pumpAndSettle();
       await answer(t);
-      expect(find.text("실패 이력이 있는 모델 다시 선택"), findsOneWidget);
+      expect(find.text("실패한 모델을 다시 선택할까요?"), findsOneWidget);
       await answer(t, false);
       expect(f.posts, isEmpty);
     },
@@ -363,7 +365,7 @@ void main() {
     final c = harness.controller(f);
     addTearDown(c.dispose);
     await open(t, f, c);
-    await t.tap(find.text("받기만"));
+    await t.tap(find.text("다운로드만"));
     await t.pumpAndSettle();
     await answer(t);
     await answer(t);

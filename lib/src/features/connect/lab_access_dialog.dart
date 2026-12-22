@@ -109,7 +109,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
         scrollable: true,
         title: const Text('접속 키 추가'),
         content: const Text(
-          'kovapilot이 보관한 공개키를 추가하고 SSH도 켭니다. 짝이 되는 비밀키를 가진 쪽은 이 콤마에 comma 계정으로 접속하고 sudo를 사용할 수 있어요. 신뢰하는 실험실에 접속을 허용할 때만 추가해 주세요. 기존 GitHub 키는 보존돼요.',
+          '실험실 공개키를 추가하면 SSH가 켜져요. 짝이 되는 비밀키를 가진 사람은 comma 계정으로 접속해 관리자 권한(sudo)을 쓸 수 있어요. 믿을 수 있는 실험실에만 허용해 주세요. 기존 GitHub 키는 그대로 둬요.',
         ),
         actions: [
           TextButton(
@@ -182,7 +182,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('P·시동 꺼짐 상태에서만 변경해 주세요. 키 추가 시 SSH도 켜집니다.'),
+            const Text('기어를 P에 놓고 시동을 꺼 주세요. 키를 추가하면 SSH도 켜져요.'),
             const SizedBox(height: 12),
             if (_busy) const LinearProgressIndicator(),
             if (status != null) ...[
@@ -191,13 +191,12 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
                 'outdated' => '실험실 키 업데이트 필요',
                 _ => '실험실 키 없음',
               }),
-              if (status.willEnable) const Text('키 추가 시 SSH도 켭니다.'),
               if (!status.canChange)
-                const Text('지금은 키를 추가할 수 없어요. P·시동 꺼짐 상태에서만 가능해요.'),
+                const Text('지금은 키를 추가할 수 없어요. 기어가 P인지, 시동이 꺼졌는지 확인해 주세요.'),
               Text(status.sshEnabled ? 'SSH 켜짐' : 'SSH 꺼짐'),
             ],
             if (status != null && !status.customKeysSupported)
-              const Text('직접 입력하려면 이 기능을 지원하는 kovapilot 업데이트가 필요해요.'),
+              const Text('공개키를 직접 넣으려면 kovapilot을 업데이트해 주세요.'),
             const SizedBox(height: 8),
             OutlinedButton(
               key: const ValueKey('lab-access-manage-keys'),
@@ -208,7 +207,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
               child: const Text('등록된 SSH 키 관리'),
             ),
             if (status != null && !status.keyManagementSupported)
-              const Text('등록 키 관리는 지원되는 kovapilot 업데이트가 필요해요.'),
+              const Text('등록한 키를 관리하려면 kovapilot을 업데이트해 주세요.'),
             if (_notice case final notice?) ...[
               const SizedBox(height: 8),
               Text(notice),
@@ -227,7 +226,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
                 label: const Text('hostname 복사'),
               ),
               const SizedBox(height: 8),
-              const Text('실제 접속에는 VPN 공유 등 네트워크 연결도 필요해요.'),
+              const Text('접속하려면 VPN 공유 등으로 네트워크도 연결해야 해요.'),
             ],
             if (_error case final error?) ...[
               const SizedBox(height: 8),
@@ -237,9 +236,7 @@ class _LabAccessDialogState extends State<LabAccessDialog> {
               ),
             ],
             const SizedBox(height: 12),
-            const Text(
-              '등록된 키는 콤마에서 관리해요. 직접 입력한 키는 앱에 저장하지 않아요. 콤마 설정에서 키를 지워도 저절로 다시 넣지 않아요.',
-            ),
+            const Text('키는 앱이 아닌 콤마에 저장해요. 지운 키는 자동으로 다시 추가하지 않아요.'),
           ],
         ),
       ),

@@ -31,7 +31,6 @@ class DiagnosticsEntry extends StatelessWidget {
                 key: const ValueKey('diagnostics-entry'),
                 leading: Icon(_icon(r.state), color: _tone(r.state)),
                 title: Text(r.headline),
-                subtitle: const Text('눌러서 자세한 내용을 보고 복사할 수 있어요.'),
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => KovaRoutes.open(
                   context,

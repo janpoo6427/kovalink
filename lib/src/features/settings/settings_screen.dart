@@ -119,7 +119,7 @@ class _SettingsViewMemory {
 }
 
 /// kovalink_mockup_1217: the 앱 tab's two screens, the summary (시안 01) and
-/// 더 많은 앱 설정 (the settings that left the summary).
+/// 앱 세부 설정 (the settings that left the summary).
 enum _AppView { home, more }
 
 class _SettingsScreenState extends State<SettingsScreen> {
@@ -291,15 +291,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   );
 
   String get _detailTitle => switch (_tab) {
-    SettingsTab.app => '더 많은 앱 설정',
+    SettingsTab.app => '앱 세부 설정',
     SettingsTab.session || SettingsTab.kovapilot => '콤마 설정 웹',
     SettingsTab.install => '설치 안내',
-  };
-
-  String get _detailSubtitle => switch (_tab) {
-    SettingsTab.app => '자동 연결 · 표시 항목 · 쇼룸 화질 · 차량 모델 · 데모 · 진단',
-    SettingsTab.session || SettingsTab.kovapilot => '콤마가 내주는 설정 웹을 앱 안에서 열어요.',
-    SettingsTab.install => 'kovapilot을 콤마에 설치하는 방법이에요.',
   };
 
   /// The found comma's settings address; null before one is found.
@@ -382,7 +376,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   if (!_atHome && !web)
                     _DetailHeader(
                       title: _detailTitle,
-                      subtitle: _detailSubtitle,
                       inset: side,
                       onBack: _back,
                     ),
@@ -438,8 +431,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   /// kovalink_mockup_1217 (janpoo 12/17 21:46·21:50, 승인 시안 01): the
   /// summary — 내 콤마, 콤마 설정 웹 열기, the three 화면과 로드뷰 settings
-  /// people change most, then 더 많은 앱 설정 with 설치 안내 · 진단 · 앱 정보.
-  /// Every other setting is on 더 많은 앱 설정 with the same key and value.
+  /// people change most, then 앱 세부 설정 with 설치 안내 · 진단 · 앱 정보.
+  /// Every other setting is on 앱 세부 설정 with the same key and value.
   List<Widget> _homeChildren(BuildContext context) {
     final settings = widget.settings;
     if (settings == null) {
@@ -462,7 +455,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
       ];
     }
     return [
-      const _PageHeading(title: '앱 설정', subtitle: '이 휴대폰의 화면과 연결을 관리해요.'),
+      const _PageHeading(title: '앱 설정'),
       _ConnectionCard(
         controller: widget.controller,
         settings: settings,
@@ -481,8 +474,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     ];
   }
 
-  /// 더 많은 앱 설정: what the 앱 tab had after 화면과 로드뷰, in the same
-  /// order, plus 콤마 자동으로 찾기 (from the 내 콤마 card) and 로드뷰 시점·밝기
+  /// 앱 세부 설정: what the 앱 tab had after 화면과 로드뷰, in the same
+  /// order, plus 콤마 자동 연결 (from the 내 콤마 card) and 로드뷰 시점·밝기
   /// (from 화면과 로드뷰). It ends with the version, as the 앱 tab did.
   List<Widget> _moreChildren(BuildContext context) {
     final settings = widget.settings;
@@ -521,13 +514,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 class _DetailHeader extends StatelessWidget {
   const _DetailHeader({
     required this.title,
-    required this.subtitle,
     required this.inset,
     required this.onBack,
   });
 
   final String title;
-  final String subtitle;
   final double inset;
   final VoidCallback onBack;
 
@@ -573,12 +564,6 @@ class _DetailHeader extends StatelessWidget {
                           fontWeight: FontWeight.w800,
                         ),
                       ),
-                    ),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: text.bodySmall?.copyWith(color: KovaTheme.muted),
                     ),
                   ],
                 ),
@@ -690,7 +675,7 @@ class _SettingsNavBar extends StatelessWidget {
   }
 }
 
-/// kovalink_mockup_1217: 시안 01 '더 많은 앱 설정' — the settings that left the
+/// kovalink_mockup_1217: 시안 01 '앱 세부 설정' — the settings that left the
 /// summary behind one row — and 설치 안내 · 진단 · 앱 정보 as links under it.
 class _MoreCard extends StatelessWidget {
   const _MoreCard({
@@ -730,12 +715,12 @@ class _MoreCard extends StatelessWidget {
               ListTile(
                 key: const ValueKey('settings-open-more'),
                 title: Text(
-                  '더 많은 앱 설정',
+                  '앱 세부 설정',
                   style: text.titleMedium?.copyWith(
                     fontWeight: FontWeight.w800,
                   ),
                 ),
-                subtitle: const Text('자동 연결 · 표시 항목 · 쇼룸 화질 · 차량 모델 · 데모'),
+                subtitle: const Text('연결·화면·차량 모델'),
                 trailing: const Icon(
                   Icons.chevron_right_rounded,
                   color: KovaTheme.accentText,
@@ -791,10 +776,9 @@ class _StorageError extends StatelessWidget {
 /// kovalink_unified_ui_1217: the page title and line under it, as kovaweb's
 /// .kw-page-heading (token headline).
 class _PageHeading extends StatelessWidget {
-  const _PageHeading({required this.title, required this.subtitle});
+  const _PageHeading({required this.title});
 
   final String title;
-  final String subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -814,14 +798,6 @@ class _PageHeading extends StatelessWidget {
                 letterSpacing: -.8,
                 height: 1.2,
               ),
-            ),
-          ),
-          const SizedBox(height: 6),
-          Text(
-            subtitle,
-            style: text.bodyMedium?.copyWith(
-              color: KovaTheme.muted,
-              height: 1.45,
             ),
           ),
         ],
@@ -853,27 +829,6 @@ class _SectionTitle extends StatelessWidget {
   );
 }
 
-/// The sentence under a section title. [strong] keeps safety wording in ink.
-class _SectionNote extends StatelessWidget {
-  const _SectionNote(this.text, {this.strong = false});
-
-  final String text;
-  final bool strong;
-
-  @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(4, 0, 4, 10),
-    child: Text(
-      text,
-      style: TextStyle(
-        color: strong ? KovaTheme.ink : KovaTheme.muted,
-        fontSize: 13,
-        height: 1.45,
-      ),
-    ),
-  );
-}
-
 /// kovalink_unified_ui_1217 review (checker 17:13): the 내 콤마 card's line.
 /// [saved] is what this phone stores, preferred first. CommaLink.registered
 /// is null both with nothing saved and while a live session is with another
@@ -887,7 +842,7 @@ String connectionCommaLine(
   GatewayPin? livePin,
 }) {
   if (saved.isEmpty) {
-    return live ? '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.' : '등록한 콤마가 아직 없어요.';
+    return live ? '현재 콤마는 등록되지 않았어요.' : '등록한 콤마가 아직 없어요.';
   }
   final more = saved.length > 1 ? ' 외 ${saved.length - 1}대' : '';
   final head = '등록한 콤마 · ${saved.first.endpoints.displayName}$more';
@@ -922,9 +877,9 @@ GatewaySession? liveSession(
 
 /// kovalink_unified_ui_1217: 연결 상태 first. It reads what the app
 /// already holds (the telemetry connection and the registered comma) and
-/// sends nothing. 장치 연결 관리 is the existing 장치 연결 page.
+/// sends nothing. 연결 관리 is the existing 장치 연결 page.
 /// kovalink_mockup_1217: as 시안 01, the card is 연결 상태 · 내 콤마 · 장치 연결
-/// 관리 only; 콤마 자동으로 찾기 (the same setting) is on 더 많은 앱 설정.
+/// 관리 only; 콤마 자동 연결 (the same setting) is on 앱 세부 설정.
 class _ConnectionCard extends StatelessWidget {
   const _ConnectionCard({
     required this.controller,
@@ -1005,7 +960,7 @@ class _ConnectionCard extends StatelessWidget {
                                 children: [
                                   Flexible(
                                     child: Text(
-                                      '장치 연결 관리',
+                                      '연결 관리',
                                       style: TextStyle(
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -1029,8 +984,8 @@ class _ConnectionCard extends StatelessWidget {
   }
 }
 
-/// kovalink_mockup_1217: 콤마 자동으로 찾기, moved from the 내 콤마 card to 더
-/// 많은 앱 설정 (시안 01 keeps 연결 상태 · 장치 연결 관리 in the card). The same
+/// kovalink_mockup_1217: 콤마 자동 연결, moved from the 내 콤마 card to 더
+/// 많은 앱 설정 (시안 01 keeps 연결 상태 · 연결 관리 in the card). The same
 /// key and value.
 class _ConnectionOptions extends StatelessWidget {
   const _ConnectionOptions({required this.settings});
@@ -1045,8 +1000,7 @@ class _ConnectionOptions extends StatelessWidget {
       Card(
         child: SwitchListTile(
           key: const ValueKey('setting-auto-connect'),
-          title: const Text('콤마 자동으로 찾기'),
-          subtitle: const Text('같은 와이파이나 핫스팟에 있는 콤마를 찾아서 연결해요.'),
+          title: const Text('콤마 자동 연결'),
           value: settings.value.autoConnect,
           onChanged: (on) =>
               settings.update((s) => s.copyWith(autoConnect: on)),
@@ -1287,7 +1241,7 @@ bool _fitsOneLine(
 }
 
 /// kovalink_mockup_1217 (시안 01): the three 화면과 로드뷰 settings on the
-/// summary. 로드뷰 시점 and 로드뷰 밝기 moved to 더 많은 앱 설정
+/// summary. 로드뷰 시점 and 로드뷰 밝기 moved to 앱 세부 설정
 /// ([_RoadViewScreenSection]); keys and values are the same as before.
 class _DisplaySummarySection extends StatelessWidget {
   const _DisplaySummarySection({required this.settings});
@@ -1306,8 +1260,7 @@ class _DisplaySummarySection extends StatelessWidget {
             children: [
               _Choice<SceneTheme>(
                 key: const ValueKey('setting-scene-theme'),
-                label: '밝기 테마',
-                description: '휴대폰 로드뷰에만 적용돼요.',
+                label: '로드뷰 테마',
                 value: value.sceneTheme == SceneTheme.night
                     ? SceneTheme.night
                     : SceneTheme.clear,
@@ -1332,7 +1285,6 @@ class _DisplaySummarySection extends StatelessWidget {
               SwitchListTile(
                 key: const ValueKey('setting-keep-settings-screen-on'),
                 title: const Text('화면 꺼짐 방지'),
-                subtitle: const Text('설정 화면을 보고 있을 때'),
                 value: value.keepSettingsScreenOn,
                 onChanged: (on) => settings.update(
                   (s) => s.copyWith(keepSettingsScreenOn: on),
@@ -1360,16 +1312,31 @@ class _RoadViewScreenSection extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         const _SectionTitle('로드뷰 화면'),
-        const _SectionNote(
-          '로드뷰는 PR4 네이티브 버드아이뷰입니다. Android 8 이상에서 확인된 현재 콤마의 기존 주행 데이터를 사용하며, 미수신 값은 알 수 없음으로 표시합니다. 카메라는 로드뷰의 카메라 버튼으로만 켭니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
-        ),
         Card(
           child: Column(
             children: [
-              const ListTile(
-                title: Text('로드뷰 시점'),
-                leading: Icon(Icons.map_outlined),
-                subtitle: Text('네이티브 버드아이뷰 · 기본 로드뷰 · 기존 콤마 주행 데이터'),
+              ListTile(
+                title: const Text('버드아이뷰'),
+                leading: const Icon(Icons.map_outlined),
+                trailing: IconButton(
+                  tooltip: '버드아이뷰 안내',
+                  icon: const Icon(Icons.info_outline, size: 20),
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (context) => AlertDialog(
+                      title: const Text('버드아이뷰 안내'),
+                      content: const Text(
+                        'Android 8 이상에서 현재 연결된 콤마의 주행 데이터를 표시합니다. 받지 못한 값은 알 수 없음으로 표시합니다. 카메라는 로드뷰의 카메라 버튼으로 켭니다.',
+                      ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.pop(context),
+                          child: const Text('닫기'),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),
@@ -1432,14 +1399,13 @@ class _ShowroomSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('정차 쇼룸'),
-        const _SectionNote('쇼룸 화질만 바뀝니다. 주행 로드뷰는 경량 렌더러를 사용합니다.'),
+        const _SectionTitle('차량 3D 보기'),
         Card(
           child: Column(
             children: [
               _Choice<RenderQuality>(
                 key: const ValueKey('setting-render-quality'),
-                label: '쇼룸 화질',
+                label: '3D 화질',
                 value: value.renderQuality,
                 options: const [
                   (RenderQuality.auto, '자동'),
@@ -1479,10 +1445,30 @@ class _LayerSection extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const _SectionTitle('로드뷰 표시 항목'),
-        const _SectionNote(
-          '차선·주변 객체·모델 예측 경로는 주행 로드뷰에만 적용됩니다. 차선 변경 조건은 좌우 차선의 색으로 표시하며 안전을 보장하지 않습니다. 경로는 모델의 예측이며 제어 명령이나 안전 통로를 뜻하지 않습니다. 카메라 합성 화면과 쇼룸에는 적용되지 않습니다.',
-          strong: true,
+        Row(
+          children: [
+            const Expanded(child: _SectionTitle('로드뷰 표시 항목')),
+            IconButton(
+              key: const ValueKey('layer-info'),
+              tooltip: '표시 안내',
+              icon: const Icon(Icons.info_outline, size: 20),
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (context) => AlertDialog(
+                  title: const Text('표시 안내'),
+                  content: const Text(
+                    '차선 색·예상 경로는 안전 여부나 실제 차량 조작을 뜻하지 않습니다. 아래 차선·물체·경로 설정은 카메라 겹쳐 보기·차량 3D 보기에는 적용되지 않습니다.',
+                  ),
+                  actions: [
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: const Text('닫기'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
         ),
         Card(
           child: Column(
@@ -1495,19 +1481,19 @@ class _LayerSection extends StatelessWidget {
               ),
               toggle(
                 'objects',
-                '주변 객체·거리 표시',
+                '주변 물체·거리',
                 value.showObjects,
                 (s, on) => s.copyWith(showObjects: on),
               ),
               toggle(
                 'path',
-                '모델 예측 경로',
+                '예상 주행 경로',
                 value.showPath,
                 (s, on) => s.copyWith(showPath: on),
               ),
               toggle(
                 'navigation',
-                '로드뷰 네비 카드 표시',
+                '길 안내',
                 value.showNavigation,
                 (s, on) => s.copyWith(showNavigation: on),
               ),
@@ -1546,10 +1532,8 @@ class _DemoSection extends StatelessWidget {
             children: [
               SwitchListTile(
                 key: const ValueKey('setting-demo'),
-                title: const Text('데모 모드'),
-                subtitle: live
-                    ? const Text('차에 연결된 동안에는 데모가 나오지 않아요.')
-                    : const Text('차 없이 예시 주행을 보여 줘요.'),
+                title: const Text('미리보기'),
+                subtitle: live ? const Text('콤마 연결 중에는 실제 화면을 보여요.') : null,
                 value: value.demoMode,
                 onChanged: (on) =>
                     settings.update((s) => s.copyWith(demoMode: on)),
@@ -1705,7 +1689,7 @@ class _VehicleModelSectionState extends State<_VehicleModelSection> {
                   ListTile(
                     key: const ValueKey('model-import'),
                     leading: const Icon(Icons.file_download_outlined),
-                    title: const Text('모델 파일 가져오기'),
+                    title: const Text('차량 모델 가져오기'),
                     subtitle: const Text('.kovamodel 파일'),
                     onTap: _import,
                   ),

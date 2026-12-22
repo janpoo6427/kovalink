@@ -186,8 +186,8 @@ void main() {
       (tester) async {
         await pumpConnect(tester);
         await openIpSheet(tester);
-        expect(find.byKey(const ValueKey('ip-help')), findsOneWidget);
-        expect(find.textContaining('네트워크 → 고급'), findsOneWidget);
+        expect(find.byKey(const ValueKey('ip-input')), findsOneWidget);
+        expect(find.text('포트를 지정하려면 IP:포트로 입력하세요.'), findsOneWidget);
         await submitIp(tester, '8.8.8.8');
         expect(find.text(CommaAddressText.notLocal), findsOneWidget);
         await submitIp(tester, '192.168.43.20:99999');

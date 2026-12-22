@@ -86,7 +86,7 @@ void main() {
       await tester.pump();
       expect(kova.status, KovaLinkStatus.stale);
       expect(find.byKey(const ValueKey('kova-error')), findsOneWidget);
-      expect(find.text('다시 연결될 때까지 바꿀 수 없어요.'), findsOneWidget);
+      expect(find.text('최신 설정을 확인할 수 없습니다.'), findsOneWidget);
       expect(tester.widget<IconButton>(refresh).onPressed, isNotNull);
       fake.down = false;
       fake.offroad = false;
@@ -220,7 +220,7 @@ void main() {
         findsOneWidget,
       );
       expect(find.byKey(const ValueKey('vehicle-features-card')), findsNothing);
-      expect(find.text('이 차량의 운행 기능'), findsNothing);
+      expect(find.text('차량 기능 상태'), findsNothing);
       expect(find.byKey(const ValueKey('vehicle-info-details')), findsNothing);
       await tester.tap(find.byKey(const ValueKey('vehicle-support-chip')));
       await tester.pumpAndSettle();

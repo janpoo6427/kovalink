@@ -97,11 +97,11 @@ abstract final class KovaGitText {
   static const localOnly = '콤마를 찾았지만 아직 휴대폰 연결을 허용하지 않아요.';
   static const localOnlyDetail =
       '지금 kovapilot은 콤마 안에서 여는 연결만 받아요. 휴대폰 연결이 열리면 이 화면을 쓸 수 있어요.';
-  static const busy = '콤마가 다른 확인을 하고 있어요. 잠시 뒤 다시 해 주세요.';
+  static const busy = '다른 작업이 진행 중이에요. 잠시 뒤 다시 해 주세요.';
   static const unavailable = '콤마에서 kovapilot 버전 정보를 읽지 못했어요. 잠시 뒤 다시 해 주세요.';
   static const invalidRequest = '콤마가 이 요청을 받지 않았어요. 브랜치나 커밋을 다시 골라 주세요.';
   static const mutationDisabled =
-      '콤마가 지금 변경을 허용하지 않아요. 완전히 정차하고, 등록한 휴대폰인지와 진행 중인 업데이트를 확인한 뒤 다시 미리 봐 주세요.';
+      '지금은 변경할 수 없어요. 완전히 정차한 뒤 휴대폰 등록과 업데이트 상태를 확인해 주세요.';
   static const vehicleNotStopped =
       '차량이 완전히 정차하지 않아 변경하지 않았어요. 안전하게 정차한 뒤 다시 미리 보고 적용해 주세요.';
   static const planChanged = '미리 본 뒤에 차량 상태나 콤마·브랜치가 바뀌었어요. 다시 미리 보고 적용해 주세요.';
@@ -109,8 +109,8 @@ abstract final class KovaGitText {
       '적용 직전 정차 상태나 업데이트·파일 조건이 달라져 변경하지 않았어요. 완전히 정차한 뒤 다시 미리 보고 적용해 주세요.';
   static const unsupported = '콤마의 kovapilot이 아직 이 기능을 지원하지 않아요.';
   static const restartBlocked =
-      '콤마가 다시 켜기를 허용하지 않아요. 안전하게 완전히 정차하고 등록한 휴대폰으로 연결했는지 확인한 뒤 다시 시도해 주세요.';
-  static const restartUnavailable = '콤마가 다시 켜기를 받지 못했어요. 잠시 뒤 다시 해 주세요.';
+      '지금은 재부팅할 수 없어요. 완전히 정차하고 등록한 휴대폰으로 연결했는지 확인해 주세요.';
+  static const restartUnavailable = '재부팅 요청을 처리하지 못했어요. 잠시 뒤 다시 시도해 주세요.';
   static const format = '콤마에서 받은 내용을 읽을 수 없어요.';
   static const http = '콤마에서 요청을 처리하지 못했어요. 잠시 뒤 다시 해 주세요.';
 }

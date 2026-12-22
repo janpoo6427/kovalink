@@ -22,7 +22,7 @@ void main() {
       expect(find.text('예시 차량'), findsOneWidget);
       expect(find.text('실제 로컬 모델 · 실행 중'), findsOneWidget);
       expect(find.text('미실행'), findsOneWidget);
-      expect(find.textContaining('마지막 연결 때 확인한 정보'), findsOneWidget);
+      expect(find.textContaining('마지막 연결 때 확인한 모델 정보'), findsOneWidget);
       expect(find.byType(Switch), findsNothing);
     },
   );

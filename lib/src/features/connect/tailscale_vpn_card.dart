@@ -123,7 +123,7 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
         setState(
           () => _error = _missed < 3
               ? null
-              : '콤마에 다시 닿으면 이어서 확인해요. 휴대폰이 콤마와 같은 Wi-Fi에 있는지 봐 주세요.',
+              : '콤마와 같은 Wi-Fi인지 확인해 주세요. 연결되면 다시 확인해요.',
         );
         return;
       }
@@ -209,16 +209,14 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
             const SizedBox(height: 8),
             Text(switch (status) {
               'connected' =>
-                '콤마의 VPN이 켜져 있어요. 다른 곳에서도 휴대폰 Tailscale을 켜면 VPN IP로 연결돼요.',
+                '콤마 VPN이 켜져 있어요. 휴대폰도 Tailscale을 켜고 VPN IP로 연결해 주세요.',
               'stopped' => '콤마의 VPN이 꺼져 있어요.',
               'authorizing' when login != null => '브라우저에서 콤마 등록을 승인해 주세요.',
               'authorizing' => 'Tailscale 로그인 주소를 받는 중이에요.',
-              'installing' =>
-                '콤마가 Tailscale을 받아 설치하고 있어요. 콤마가 인터넷에 연결돼 있어야 해요.',
+              'installing' => 'Tailscale을 설치하고 있어요. 콤마의 인터넷 연결을 유지해 주세요.',
               'installFailed' =>
-                '콤마가 Tailscale을 받지 못했어요. 콤마의 인터넷 연결을 확인해 주세요. 콤마가 알아서 다시 받아요.',
-              'notInstalled' =>
-                '콤마에 Tailscale이 없어요. kovapilot을 업데이트하면 콤마가 알아서 설치해요.',
+                'Tailscale을 받지 못했어요. 콤마의 인터넷 연결을 확인해 주세요. 자동으로 다시 받아요.',
+              'notInstalled' => 'Tailscale이 없어요. kovapilot을 업데이트하면 자동으로 설치돼요.',
               'approvalRequired' => 'Tailscale 관리자 콘솔에서 이 콤마를 승인해 주세요.',
               'needsLogin' => 'Tailscale 로그인이 필요해요.',
               'starting' => '콤마의 VPN이 켜지는 중이에요.',
@@ -233,7 +231,7 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
               Padding(
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  '콤마를 켜면 VPN도 알아서 켜져요. 콤마 화면에서 지금 쓰는 Wi-Fi를 잊거나 다른 Wi-Fi로 바꾸거나 테더링을 켜면, 또는 여기서 끄면, 다시 켤 때까지 꺼져 있어요. 다시 켜려면 같은 Wi-Fi에서 \'VPN 켜기\'를 눌러 주세요.',
+                  '콤마를 켜면 VPN도 켜져요. 콤마에서 Wi-Fi를 지우거나 바꾸거나 테더링을 켜면 VPN은 꺼진 채로 있어요. 여기서 VPN을 꺼도 같아요. 다시 켜려면 같은 Wi-Fi에서 \'VPN 켜기\'를 눌러 주세요.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),
@@ -255,7 +253,7 @@ class _TailscaleVpnCardState extends State<TailscaleVpnCard>
                 key: const ValueKey('vpn-on-kovaweb'),
                 padding: const EdgeInsets.only(top: 4),
                 child: Text(
-                  'VPN 켜기·끄기·다시 등록과 연구실 키는 콤마 설정 웹(kovaweb)에서 해요.',
+                  'VPN 설정과 실험실 키는 콤마 설정 웹(kovaweb)에서 관리해 주세요.',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
               ),

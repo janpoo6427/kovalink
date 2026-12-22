@@ -247,9 +247,9 @@ void main() {
     );
     await tester.pump();
     // kovalink_mockup_1217 (승인 시안 01): the switch is on 더 많은 앱 설정.
-    expect(find.text('콤마 자동으로 찾기'), findsNothing);
+    expect(find.text('콤마 자동 연결'), findsNothing);
     await openMoreSettings(tester);
-    expect(find.text('콤마 자동으로 찾기'), findsOneWidget);
+    expect(find.text('콤마 자동 연결'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('setting-auto-connect')));
     await tester.pump();
     expect(settings.value.autoConnect, isFalse);

@@ -55,7 +55,6 @@ class CommaRegisterPage extends StatefulWidget {
     name: routeName,
     builder: (context) => KovaPage(
       title: "콤마 등록",
-      subtitle: "연결 정보를 확인해요",
       backTooltip: '장치 연결로 돌아가기',
       child: CommaRegisterPage(
         link: link,
@@ -190,10 +189,7 @@ class _CommaRegisterPageState extends State<CommaRegisterPage> {
     final seen = widget.device?.pin;
     return ReadableListView(
       children: [
-        const Text(
-          '관리자에게 받은 연결 토큰과 콤마의 인증서 정보를 넣어 주세요. '
-          '처음 보는 콤마를 그냥 믿지 않아요.',
-        ),
+        const Text('관리자에게 받은 연결 토큰과 인증서 정보를 넣어 주세요.'),
         const SizedBox(height: 20),
         Card(
           key: const ValueKey('register-card'),
@@ -229,7 +225,7 @@ class _CommaRegisterPageState extends State<CommaRegisterPage> {
                   keyboardType: TextInputType.visiblePassword,
                   decoration: InputDecoration(
                     labelText: '연결 토큰',
-                    helperText: '64자리예요. 휴대폰의 보안 저장소에만 보관해요.',
+                    helperText: '64자리 · 이 휴대폰의 보안 저장소에만 보관해요.',
                     errorText: _tokenError,
                     suffixIcon: IconButton(
                       key: const ValueKey('register-token-show'),
@@ -359,8 +355,7 @@ class _CommaRegisterPageState extends State<CommaRegisterPage> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   const Text(
-                    '인증서 지문은 콤마 인증서에 든 공개 키의 SHA-256 값이에요. '
-                    'IP가 바뀌어도 지문이 같으면 같은 콤마로 알아보고, 지문이 맞을 때만 연결 토큰을 보내요.',
+                    '인증서 지문으로 같은 콤마인지 확인해요. 지문이 맞아야 연결 토큰을 보내요.',
                     style: TextStyle(fontSize: 12.5, height: 1.45),
                   ),
                   const SizedBox(height: 10),
@@ -372,7 +367,7 @@ class _CommaRegisterPageState extends State<CommaRegisterPage> {
                   _CommandBox(command: kovaPinCommand),
                   const SizedBox(height: 10),
                   const Text(
-                    'server.pem 파일을 고르면 앱이 같은 지문을 계산해요. 개인 키 파일(server.key)은 고르지 마세요.',
+                    '인증서 파일(server.pem)을 골라 주세요. 비밀키 파일(server.key)은 고르지 마세요.',
                     style: TextStyle(fontSize: 12.5, height: 1.45),
                   ),
                   if (seen != null) ...[

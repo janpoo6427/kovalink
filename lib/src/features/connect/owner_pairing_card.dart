@@ -181,11 +181,11 @@ class _OwnerPairingCardState extends State<OwnerPairingCard> {
         _pairingAllowed == false;
     const muted = Color(0xFF8E9DA9);
     final text = owner
-        ? '이 휴대폰이 콤마의 소유자로 등록돼 있어요. 버전 바꾸기, 콤마 다시 켜기, Tailscale을 쓸 수 있어요.'
+        ? '이 휴대폰에서 버전 변경·콤마 재시작·Tailscale을 쓸 수 있어요.'
         : link.ownerRejected
-        ? '소유자 등록이 바뀌었어요. 다른 휴대폰이 새로 등록했을 수 있어요. 이 휴대폰을 쓰려면 다시 등록해 주세요.'
+        ? '소유자 등록이 바뀌었어요. 이 휴대폰을 다시 등록해 주세요.'
         : available
-        ? '소유자로 등록하면 이 휴대폰에서 버전 바꾸기, 콤마 다시 켜기, Tailscale을 쓸 수 있어요. 완전히 정차하고 주행보조를 해제한 뒤 눌러 주세요. 콤마가 허용한 상태에서 화면의 인증번호로 등록해요.'
+        ? '소유자로 등록하면 버전 변경·콤마 재시작·Tailscale을 쓸 수 있어요. 완전히 정차하고 주행보조를 끈 뒤 눌러 주세요. 콤마가 허용한 상태에서 화면의 코드로 등록해요.'
         : '콤마의 kovapilot을 업데이트하면 앱에서 소유자로 등록할 수 있어요.';
     return Card(
       key: const ValueKey('owner-pairing-card'),
@@ -344,7 +344,7 @@ class _OwnerCodeDialogState extends State<OwnerCodeDialog> {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '콤마 화면 알림에 나온 6자리 숫자를 넣어 주세요. $minutes분 안에 넣어야 해요.',
+            '콤마 화면의 6자리 숫자를 $minutes분 안에 넣어 주세요.',
             style: const TextStyle(height: 1.4),
           ),
           const SizedBox(height: 12),

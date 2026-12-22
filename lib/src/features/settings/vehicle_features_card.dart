@@ -101,14 +101,12 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          '이 차량의 운행 기능',
+                          '차량 기능 상태',
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.w800,
                           ),
                         ),
-                        SizedBox(height: 4),
-                        Text('설정과 실제 동작을 한눈에', style: TextStyle(fontSize: 12)),
                       ],
                     ),
                   ),
@@ -117,10 +115,10 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
               const SizedBox(height: 12),
               Text(
                 fresh
-                    ? '최근 수신한 차량 정보 · 읽기 전용'
+                    ? '차량에서 받은 상태'
                     : g.mode == GatewayMode.demo
-                    ? '데모 화면 · 실제 차량 적용 상태는 확인할 수 없어요'
-                    : '차량 정보 수신 대기 · 이전 값을 현재 상태로 표시하지 않아요',
+                    ? '데모 · 실제 차량 상태 아님'
+                    : '차량 정보 기다리는 중',
                 style: TextStyle(
                   fontSize: 12,
                   color: Theme.of(context).colorScheme.onSurfaceVariant,
@@ -130,21 +128,16 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
               _FeatureTile(
                 icon: Icons.alt_route,
                 title: '차선 변경',
-                label: appliedLane == null
-                    ? '확인할 수 없음'
-                    : laneSetting!.describe(
-                        appliedLane,
-                        defaultLocale: doc?.defaultLocale,
-                      ),
+                label:
+                    '현재 적용 · ${appliedLane == null ? '확인 불가' : laneSetting!.describe(appliedLane, defaultLocale: doc?.defaultLocale)}',
                 highlighted: settingIsRunning(laneSetting, fresh: runtimeFresh),
                 detail:
-                    '실제 적용값 · ${appliedLane == null ? '확인 불가' : laneSetting!.describe(appliedLane, defaultLocale: doc?.defaultLocale)}\n'
-                    '저장값 · ${laneSetting == null ? '확인 불가' : laneSetting.describe(laneSetting.value, defaultLocale: doc?.defaultLocale)}\n'
-                    '${lane == null ? '차량의 설정·동작 정보를 받으면 표시합니다.' : '현재 동작 · ${laneChangeStateText(lane)}\n설정이 켜져 있어도 항상 차선을 변경하는 것은 아닙니다.'}',
+                    '저장된 설정 · ${laneSetting == null ? '확인 불가' : laneSetting.describe(laneSetting.value, defaultLocale: doc?.defaultLocale)}\n'
+                    '${lane == null ? '차량 정보 기다리는 중' : '현재 동작 · ${laneChangeStateText(lane)}\n켜짐 상태여도 차선 변경이 안 될 수 있습니다.'}',
               ),
               _FeatureTile(
                 icon: Icons.visibility_outlined,
-                title: '사각지대 감지 · BSM',
+                title: '사각지대 감지',
                 label: switch (lane?.blindSpotFresh) {
                   true => '신호 수신',
                   false => '신호 오래됨',
@@ -152,15 +145,14 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
                 },
                 highlighted: lane?.blindSpotFresh == true,
                 detail: lane?.blindSpotFresh == true
-                    ? '왼쪽 ${_blind(lane?.blindSpotLeft)} · 오른쪽 ${_blind(lane?.blindSpotRight)}\n좌우 경고 신호이며 물체 위치 정보는 아닙니다.'
-                    : '신호가 확인되지 않으면 미지원·경고 없음으로 판단하지 않습니다.',
+                    ? '왼쪽 ${_blind(lane?.blindSpotLeft)} · 오른쪽 ${_blind(lane?.blindSpotRight)}\n좌우 경고만 표시하며, 물체 위치는 알 수 없습니다.'
+                    : '신호가 없어 감지 상태를 알 수 없습니다.',
               ),
               const _FeatureTile(
                 icon: Icons.radar,
                 title: '레이더 트랙',
                 label: '확인할 수 없음',
-                detail:
-                    '현재 게이트웨이는 차량별 적용 여부와 레이더 물체 좌표를 보내지 않습니다.\n물체가 0개인 것과 기능이 꺼진 것은 다릅니다.',
+                detail: '레이더 정보를 받지 못해 작동 여부를 알 수 없습니다.',
               ),
               for (final state in states.values)
                 _FeatureTile(
@@ -170,16 +162,13 @@ class _VehicleFeaturesCardState extends State<VehicleFeaturesCard> {
                       ? runtimeFeatureLabel(state.state)
                       : '현재 상태 확인 불가',
                   highlighted: runtimeFresh && state.state == 'active',
-                  detail: runtimeFresh
-                      ? '차량이 보고한 현재 적용 상태'
-                      : '이전 수신값 · 최근 설정 응답과 주행 정보가 필요합니다.',
+                  detail: runtimeFresh ? '' : '이전 정보 · 현재 상태 확인 중',
                 ),
               if (states.isEmpty)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: Text(
-                    '추가 운행 기능은 차량이 적용 상태를 보고하면 여기에 모아 표시합니다. '
-                    '저장된 설정값만으로 사용 중이라고 판단하지 않습니다.',
+                    '추가 기능의 작동 정보가 없습니다.',
                     style: TextStyle(
                       fontSize: 12,
                       height: 1.5,
@@ -266,15 +255,17 @@ class _FeatureTile extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: 9),
-          Text(
-            detail,
-            style: TextStyle(
-              color: colors.onSurfaceVariant,
-              fontSize: 12,
-              height: 1.5,
+          if (detail.isNotEmpty) ...[
+            const SizedBox(height: 9),
+            Text(
+              detail,
+              style: TextStyle(
+                color: colors.onSurfaceVariant,
+                fontSize: 12,
+                height: 1.5,
+              ),
             ),
-          ),
+          ],
         ],
       ),
     );

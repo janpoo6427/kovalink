@@ -96,11 +96,7 @@ void main() {
     await tester.pumpWidget(card());
     await until(tester, () => shows('브라우저에서 콤마 등록을 승인해 주세요.'));
     expect(find.text('브라우저에서 로그인'), findsOneWidget);
-    expect(
-      shows('다시 켤 때까지 꺼져 있어요'),
-      isTrue,
-      reason: 'how the VPN turns on/off',
-    );
+    expect(shows('VPN은 꺼진 채로 있어요'), isTrue, reason: 'how the VPN turns on/off');
 
     // The phone is in the browser: the comma is not reached for a while.
     g.vpnDrop = true;
@@ -110,10 +106,14 @@ void main() {
     await tester.pump(const Duration(seconds: 3));
     await until(tester, () => g.vpnRequests > before + 1);
     expect(shows('Wi-Fi 연결을 확인해 주세요'), isFalse);
-    expect(shows('다시 닿으면'), isFalse, reason: 'one or two misses are quiet');
+    expect(
+      shows('연결되면 다시 확인해요'),
+      isFalse,
+      reason: 'one or two misses are quiet',
+    );
     await tester.pump(const Duration(seconds: 6));
-    await until(tester, () => shows('다시 닿으면'));
-    expect(shows('다시 닿으면 이어서 확인해요'), isTrue);
+    await until(tester, () => shows('연결되면 다시 확인해요'));
+    expect(shows('연결되면 다시 확인해요'), isTrue);
     expect(shows('Wi-Fi 연결을 확인해 주세요'), isFalse);
 
     // Reached again: logged in, the comma reports its VPN IP.
@@ -122,8 +122,8 @@ void main() {
     g.vpnExtra = {'host': _ip, 'port': 8083};
     await tester.pump(const Duration(seconds: 12));
     await until(tester, () => find.text('VPN 끄기').evaluate().isNotEmpty);
-    expect(shows('콤마의 VPN이 켜져 있어요'), isTrue);
-    expect(shows('다시 닿으면'), isFalse);
+    expect(shows('콤마 VPN이 켜져 있어요'), isTrue);
+    expect(shows('연결되면 다시 확인해요'), isFalse);
     expect(link.registered?.vpnHost, _ip);
     expect(link.registered?.vpnEndpoint, 'https://$_ip:8083');
     await tester.pump();

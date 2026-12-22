@@ -140,10 +140,9 @@ class RendererReport {
   String get headline => switch (state) {
     RendererState.checking =>
       reason == null ? '3D 화면을 켜고 있어요' : '3D 화면이 아직 안 나와요',
-    RendererState.gpu => '3D 화면이 잘 나오고 있어요',
+    RendererState.gpu => '3D 화면 표시 중',
     RendererState.fallback => '3D 화면이 안 나와서 2D 도로로 바꿨어요',
-    RendererState.software =>
-      _saver ? '절약 화질이라 2D 도로로 그리고 있어요' : '이 기기에서는 2D 도로로 그리고 있어요',
+    RendererState.software => _saver ? '절약 모드 · 2D 화면' : '2D 화면 표시 중',
   };
 
   /// Why, and what happens next, in plain words.
@@ -151,8 +150,8 @@ class RendererReport {
     final next = switch (state) {
       RendererState.checking =>
         reason == null
-            ? '확인될 때까지 2D 도로를 밑에 함께 보여 드려요.'
-            : '화질이 고품질이라 3D를 계속 켜 두고, 2D 도로를 밑에 함께 보여 드려요.',
+            ? '준비 중에는 2D 화면이 표시됩니다.'
+            : '고품질 모드에서는 2D 화면을 표시하며 3D 연결을 기다립니다.',
       RendererState.gpu => '',
       RendererState.fallback =>
         '화질을 다시 고르면 3D를 다시 시도해요. 계속 안 되면 ‘진단 복사’를 눌러 '

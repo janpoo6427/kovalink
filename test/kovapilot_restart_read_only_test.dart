@@ -18,7 +18,7 @@ import 'support/fake_kova_git_gateway.dart';
 
 const _endpoint = 'http://192.168.0.40:8082';
 const _shadow = 'feature/longitudinal-shadow';
-const _kovawebText = '판 바꾸기와 재시작은 콤마 설정 웹(kovaweb)에서 해요.';
+const _kovawebText = '버전 변경과 재부팅은 콤마 설정 웹(kovaweb)에서 해 주세요.';
 
 /// An older comma (in place, restart allowed) with a change to [_shadow]
 /// accepted and in [phase].
@@ -102,6 +102,23 @@ Future<void> _finish(WidgetTester tester, FakeKovaGitGateway gateway) async {
 }
 
 void main() {
+  testWidgets('read-only copy does not offer preview or application', (
+    tester,
+  ) async {
+    final gateway = FakeKovaGitGateway.sample()..applyEnabled = true;
+    final controller = _controller(gateway);
+    final readOnly = ValueNotifier(true);
+    addTearDown(readOnly.dispose);
+    await _pumpScreen(tester, controller, readOnly);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('kovaweb-card')), findsOneWidget);
+    expect(find.textContaining('브랜치를 선택해 변경'), findsNothing);
+    expect(find.textContaining('커밋을 선택해 변경'), findsNothing);
+    expect(find.textContaining('지금은 미리보기만'), findsNothing);
+    expect(_restartPosts(gateway), 0);
+    expect(gateway.applyCalls, 0);
+    await tester.pumpWidget(const SizedBox());
+  });
   testWidgets('the app screen on an older comma: queued then staged with '
       'restart allowed, and allowed again after D+brake - nothing is asked or '
       'sent', (tester) async {
@@ -182,7 +199,7 @@ void main() {
     await tester.pumpAndSettle();
     // The older (not read-only) screen asks.
     expect(find.byKey(const ValueKey('git-changed-dialog')), findsOneWidget);
-    expect(find.textContaining('지금 재부팅할까요?'), findsOneWidget);
+    expect(find.textContaining('새 버전을 실행하려면 재부팅이 필요해요'), findsOneWidget);
 
     readOnly.value = true;
     await tester.pump();
@@ -191,7 +208,13 @@ void main() {
     expect(find.byKey(const ValueKey('git-changed-dialog')), findsNothing);
     expect(gateway.restartCalls, 0);
     expect(_restartPosts(gateway), 0);
-    expect(find.text(_kovawebText), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(_kovawebText),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('git-restart-staged')), findsNothing);
     await _finish(tester, gateway);
     expect(gateway.restartCalls, 0);
@@ -216,7 +239,13 @@ void main() {
     expect(find.byKey(const ValueKey('git-restart-dialog')), findsNothing);
     expect(gateway.restartCalls, 0);
     expect(_restartPosts(gateway), 0);
-    expect(find.text(_kovawebText), findsOneWidget);
+    expect(
+      find.descendant(
+        of: find.byType(SnackBar),
+        matching: find.text(_kovawebText),
+      ),
+      findsOneWidget,
+    );
     expect(find.byKey(const ValueKey('git-restart-staged')), findsNothing);
     await _finish(tester, gateway);
     expect(gateway.restartCalls, 0);

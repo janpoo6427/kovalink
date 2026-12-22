@@ -302,18 +302,18 @@ void main() {
       );
       final short = shortCommit(gateway.commitOf(_shadow).sha);
       expect(find.byKey(const ValueKey('git-maintenance-staged')), findsOne);
-      expect(find.text('콤마를 다시 켜면 바뀌어요. 여기서 바로 다시 켤 수 있어요.'), findsOne);
+      expect(find.text('재부팅하면 적용돼요.'), findsOne);
       expect(button(tester, 'git-restart-staged').onPressed, isNotNull);
       await tester.tap(find.byKey(const ValueKey('git-restart-staged')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-restart-dialog')), findsOne);
-      expect(find.text('받아 둔 새 버전으로 바뀌어요. 다시 켜는 1~2분 동안 연결이 끊겨요.'), findsOne);
+      expect(find.text('다운로드한 새 버전으로 재부팅해요. 재부팅 중 1~2분간 연결이 끊겨요.'), findsOne);
       await tester.tap(find.byKey(const ValueKey('git-restart-confirm')));
       await frames(tester);
       expect(gateway.restartCalls, 1);
       expect(find.byKey(const ValueKey('git-restart-dialog')), findsNothing);
       expect(find.byKey(const ValueKey('git-restart-restarting')), findsOne);
-      expect(find.text('콤마를 다시 켜고 있어요.'), findsOne);
+      expect(find.text('콤마 재부팅 중'), findsOne);
       expect(find.byKey(const ValueKey('git-apply-notice')), findsNothing);
       // Both restart buttons are off while it restarts.
       expect(find.byKey(const ValueKey('git-restart-staged')), findsNothing);
@@ -326,9 +326,9 @@ void main() {
       await tester.pumpAndSettle();
       expect(controller.restartState, KovaGitRestart.back);
       expect(find.byKey(const ValueKey('git-restart-back')), findsOne);
-      expect(find.text('콤마가 다시 켜졌어요.'), findsOne);
+      expect(find.text('콤마 재부팅 완료'), findsOne);
       expect(find.byKey(const ValueKey('git-maintenance-installed')), findsOne);
-      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋으로 바뀌었어요.'), findsOne);
+      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋 적용 완료'), findsOne);
       expect(gateway.restartCalls, 1);
     });
 
@@ -342,7 +342,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(restart);
       await tester.pumpAndSettle();
-      expect(find.text('다시 켜는 1~2분 동안 연결이 끊겨요.'), findsOne);
+      expect(find.text('재부팅 중 1~2분간 연결이 끊겨요.'), findsOne);
       await tester.tap(find.text('취소'));
       await tester.pumpAndSettle();
       expect(gateway.restartCalls, 0);
@@ -357,7 +357,7 @@ void main() {
       await frames(tester);
       expect(gateway.restartCalls, 1);
       // The button says it right where it was pressed.
-      expect(find.text('콤마를 다시 켜고 있어요'), findsOne);
+      expect(find.text('재부팅 중'), findsOne);
       await toTop(tester);
       expect(find.byKey(const ValueKey('git-restart-restarting')), findsOne);
       for (var i = 0; i < 4; i++) {
@@ -365,7 +365,7 @@ void main() {
       }
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-restart-back')), findsOne);
-      expect(find.text('콤마 다시 켜기'), findsOne);
+      expect(find.text('콤마 재부팅'), findsOne);
     });
 
     testWidgets('a comma that does not come back says so', (tester) async {
@@ -386,7 +386,7 @@ void main() {
       await tester.pumpAndSettle();
       await toTop(tester);
       expect(controller.restartState, KovaGitRestart.lost);
-      expect(find.text('콤마가 아직 다시 연결되지 않았어요.'), findsOne);
+      expect(find.text('콤마 재연결 대기 중'), findsOne);
       expect(find.byKey(const ValueKey('git-restart-refresh')), findsOne);
       expect(gateway.restartCalls, 1);
     });
@@ -408,7 +408,7 @@ void main() {
           ..mutationBlock = 'authorization',
       );
       expect(button(tester, 'git-restart').onPressed, isNull);
-      expect(find.text('등록한 휴대폰으로 연결해야 다시 켤 수 있어요.'), findsOne);
+      expect(find.text('등록한 휴대폰에서만 재부팅할 수 있어요.'), findsOne);
     });
 
     testWidgets('a download in progress: the dialog says it starts again', (
@@ -447,7 +447,7 @@ void main() {
       expect(button(tester, 'git-restart').onPressed, isNotNull);
       await tester.tap(restart);
       await frames(tester);
-      expect(find.textContaining('처음부터 다시 받아요'), findsOne);
+      expect(find.textContaining('처음부터 다시 다운로드해요'), findsOne);
       await tester.tap(find.text('취소'));
       await frames(tester);
       expect(gateway.restartCalls, 0);
@@ -494,7 +494,7 @@ void main() {
     expect(kovaRestartBlockReason(status(enabled: true)), isNull);
     expect(
       kovaRestartBlockReason(status(block: 'authorization')),
-      '등록한 휴대폰으로 연결해야 다시 켤 수 있어요.',
+      '등록한 휴대폰에서만 재부팅할 수 있어요.',
     );
     // Only an explicit restartEnabled grants permission.
     expect(
@@ -506,16 +506,19 @@ void main() {
     // car off on an older kovapilot.
     expect(
       kovaMutationBlockText('parkedOrUpdaterBusy'),
-      'P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.',
-    );
-    expect(kovaMutationBlockText('offroadOrUpdaterBusy'), contains('변경을 거부'));
-    expect(
-      kovaMutationBlockText('offroadOrUpdaterBusy'),
-      contains('정차 변경을 지원하는'),
+      'P단에서 완전히 정차하고 조향·가감속 주행보조를 해제해 주세요. 진행 중인 업데이트가 없어야 변경할 수 있어요.',
     );
     expect(
       kovaMutationBlockText('offroadOrUpdaterBusy'),
-      contains('시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요'),
+      contains('시동을 끄고 업데이트가 끝난 뒤'),
+    );
+    expect(
+      kovaMutationBlockText('offroadOrUpdaterBusy'),
+      contains('정차 중 변경을 지원하는'),
+    );
+    expect(
+      kovaMutationBlockText('offroadOrUpdaterBusy'),
+      contains('시동을 끄고 업데이트가 끝난 뒤 다시 시도해 주세요'),
     );
   });
 }

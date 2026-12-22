@@ -224,32 +224,27 @@ abstract final class KovawebText {
   static const tryConnect = '접속 시도';
 
   /// One line under the title.
-  static const about =
-      '기기 설정·Git·재시작은 콤마 설정 웹에서 해요. 현재 연결한 콤마의 Wi-Fi 또는 VPN 주소로 열려요.';
+  static const about = '콤마 설정을 열려면 Wi-Fi나 VPN으로 연결해 주세요.';
 
   static String problem(KovawebProblem problem) => switch (problem) {
-    KovawebProblem.noComma =>
-      '연결할 콤마의 주소와 인증서를 아직 몰라요. 장치 연결에서 Wi-Fi 검색 또는 VPN IP 직접 연결을 완료해 주세요.',
-    KovawebProblem.autoConnectOff =>
-      '자동 연결이 꺼져 있어요. 장치 연결에서 콤마를 연결한 뒤 \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.noComma => '콤마가 연결되어 있지 않습니다.',
+    KovawebProblem.autoConnectOff => '콤마가 연결되어 있지 않습니다.',
     KovawebProblem.otherCertificate =>
-      '등록된 콤마 인증서와 달라요. 열지 않았어요. 다시 등록은 장치 연결에서 해요.',
+      '등록한 콤마와 인증서가 달라 연결을 막았어요. 콤마가 맞는지 확인한 뒤 다시 등록해 주세요.',
     KovawebProblem.certificateUnchecked => '콤마 인증서를 확인하지 못해 열지 않았어요.',
     KovawebProblem.unreachable =>
-      '콤마 설정 웹에 닿지 못했어요. 콤마에 연결한 Wi-Fi·VPN이 켜져 있는지, kovaweb이 있는 판인지 확인해 주세요.',
-    KovawebProblem.timeout =>
-      '콤마 설정 웹이 답하지 않아요. 콤마에 연결한 Wi-Fi·VPN이 켜져 있는지 확인해 주세요.',
-    KovawebProblem.refused => '콤마 설정 웹이 이 휴대폰의 연결을 받지 않았어요.',
+      '콤마 설정을 열 수 없어요. Wi-Fi·VPN 연결과 kovapilot 버전을 확인해 주세요.',
+    KovawebProblem.timeout => '콤마가 응답하지 않아요. Wi-Fi·VPN 연결을 확인해 주세요.',
+    KovawebProblem.refused => '콤마가 연결을 거절했어요.',
     KovawebProblem.cookiesNotCleared =>
-      '지운 등록의 웹 로그인 정보를 아직 지우지 못해 열지 않았어요. \'접속 시도\'로 다시 지워 봐요.',
-    KovawebProblem.registrationChanged =>
-      '준비하는 사이 이 콤마의 등록이 바뀌어 열지 않았어요. \'접속 시도\'를 눌러 주세요.',
-    KovawebProblem.profileNotSaved => '이 콤마 전용 웹 저장소를 휴대폰에 적지 못해 열지 않았어요.',
+      '이전 로그인 정보를 지우지 못했어요. \'접속 시도\'를 눌러 다시 정리해 주세요.',
+    KovawebProblem.registrationChanged => '콤마 등록 정보가 바뀌었어요. \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.profileNotSaved =>
+      '콤마 설정 화면을 준비하지 못했어요. 휴대폰에 필요한 정보를 저장할 수 없습니다.',
     KovawebProblem.profileUnsupported =>
-      '이 휴대폰의 Android System WebView에는 콤마마다 저장소를 나누는 기능이 없어 앱 안에서 열지 않았어요. WebView를 업데이트한 뒤 \'접속 시도\'를 눌러 주세요.',
-    KovawebProblem.profileFailed => '이 콤마 전용 웹 저장소에 연결하지 못해 열지 않았어요.',
-    KovawebProblem.platformBlocked =>
-      '이 앱 버전의 iPhone·iPad에서는 콤마 설정 웹을 앱 안에서 열지 않아요. 콤마마다 저장소를 나누는 기능이 아직 없어요.',
+      'Android System WebView 업데이트가 필요해요. 업데이트 후 \'접속 시도\'를 눌러 주세요.',
+    KovawebProblem.profileFailed => '콤마 설정 화면을 준비하지 못했어요. 다시 시도해 주세요.',
+    KovawebProblem.platformBlocked => 'iPhone·iPad에서는 아직 앱 안에서 콤마 설정을 열 수 없어요.',
     KovawebProblem.unsupported => '이 기기에서는 앱 안에서 콤마 설정 웹을 열 수 없어요.',
   };
 }

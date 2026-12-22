@@ -84,8 +84,8 @@ void main() {
         'update_forbidden',
         'setting can only be changed offroad',
       );
-      expect(reason, contains('저장을 거부'));
-      expect(reason, contains('정차 저장을 지원하는 kovapilot 버전'));
+      expect(reason, contains('시동을 꺼야 저장할 수 있어요'));
+      expect(reason, contains('시동을 켠 채 저장하려면 kovapilot을 업데이트'));
       expect(reason, isNot(contains('시동을 끈 뒤 다시')));
       expect(
         kovaRejectionReason('update_forbidden', 'parked or offroad required'),

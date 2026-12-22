@@ -182,17 +182,17 @@ void main() {
       tester
           .widget<Text>(find.byKey(const ValueKey('settings-detail-title')))
           .data,
-      '더 많은 앱 설정',
+      '앱 세부 설정',
     );
     _inOrder(tester, [
       find.byKey(const ValueKey('settings-detail-header')),
       find.byKey(const ValueKey('setting-auto-connect')),
-      find.text('로드뷰 시점'),
+      find.text('로드뷰 화면'),
       find.byKey(const ValueKey('setting-brightness')),
       find.text('로드뷰 표시 항목'),
       find.byKey(const ValueKey('setting-lanes')),
       find.byKey(const ValueKey('setting-hud')),
-      find.text('정차 쇼룸'),
+      find.text('차량 3D 보기'),
       find.byKey(const ValueKey('setting-render-quality')),
       find.byKey(const ValueKey('setting-demo')),
       find.byKey(const ValueKey('setting-demo-route')),
@@ -534,7 +534,7 @@ void main() {
       expect(connectionCommaLine(const []), '등록한 콤마가 아직 없어요.');
       expect(
         connectionCommaLine(const [], live: true, livePin: stranger),
-        '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.',
+        '현재 콤마는 등록되지 않았어요.',
       );
     });
 
@@ -663,7 +663,7 @@ void main() {
       expect(_lineText(tester), '등록한 콤마가 아직 없어요.');
       await telemetry(GatewayMode.live, c.endpoints.telemetry);
       expect(label(), '연결됨');
-      expect(_lineText(tester), '등록한 콤마가 아직 없어요. 지금 연결은 등록 안 된 콤마예요.');
+      expect(_lineText(tester), '현재 콤마는 등록되지 않았어요.');
       gateway.disconnect();
       await tester.pump();
       expect(label(), '연결 안 됨');

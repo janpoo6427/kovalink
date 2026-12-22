@@ -38,7 +38,7 @@ const _changes = <String, Object>{
   'e2e.mode': 'lively',
 };
 
-const _bannerText = '앱에서는 보기만 해요. 기기 설정은 콤마 설정 웹(kovaweb)에서 바꿔요.';
+const _bannerText = '설정 변경은 콤마 설정 웹(kovaweb)에서 해 주세요.';
 const _lineText = '보기만 할 수 있어요. kovaweb에서 바꿔요.';
 
 KovaParamsController _controller(

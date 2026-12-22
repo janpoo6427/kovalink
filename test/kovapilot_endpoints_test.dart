@@ -268,7 +268,7 @@ void main() {
       );
       expect(auto.phase, AutoConnectPhase.off);
       expect(find.textContaining('직접 넣어'), findsNothing);
-      expect(find.textContaining('켜면 같은 와이파이나 핫스팟에서 콤마를 찾아'), findsOneWidget);
+      expect(find.text('콤마 찾기'), findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
       auto.dispose();
     });

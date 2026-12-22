@@ -148,7 +148,7 @@ void main() {
         );
         expect(t.gateway.maintenance, isNull);
         t.denyApply = null;
-        await tester.tap(find.text('다시 물어보기'));
+        await tester.tap(find.text('다시 확인'));
         await tester.pumpAndSettle();
         expect(
           tester

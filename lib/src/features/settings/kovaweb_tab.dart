@@ -1138,7 +1138,7 @@ class _KovawebTabState extends State<KovawebTab> {
           bottom: widget.padding.bottom + bottom,
         ),
         children: [
-          _About(target: target),
+          if (target != null) _About(target: target),
           if (busy)
             const Padding(
               key: ValueKey('kovaweb-preparing'),
@@ -1302,7 +1302,10 @@ class _Bar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w800, height: 1.2),
+                            ?.copyWith(
+                              fontWeight: FontWeight.w800,
+                              height: 1.2,
+                            ),
                       ),
                     ),
                   ),
@@ -1361,9 +1364,7 @@ class _About extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.fromLTRB(4, 10, 4, 8),
       child: Text(
-        target == null
-            ? KovawebText.about
-            : '${KovawebText.about} · ${target.host}:${target.origin.port}',
+        target == null ? '' : '${target.host}:${target.origin.port}',
         key: const ValueKey('kovaweb-about'),
         style: const TextStyle(
           color: KovaTheme.muted,
@@ -1395,7 +1396,7 @@ class _Problem extends StatelessWidget {
             Text(
               KovawebText.problem(problem),
               key: ValueKey('kovaweb-problem-${problem.name}'),
-              style: const TextStyle(height: 1.4),
+              style: const TextStyle(fontSize: 12, height: 1.4),
             ),
             const SizedBox(height: 12),
             FilledButton.icon(

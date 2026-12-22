@@ -56,7 +56,7 @@ void main() {
     expect(find.byKey(const ValueKey('model-selection-entry')), findsOneWidget);
     final entry = find.byKey(const ValueKey('kovapilot-version-entry'));
     expect(entry.hitTestable(), findsOneWidget);
-    expect(find.text('kovapilot 버전 및 Git'), findsOneWidget);
+    expect(find.text('kovapilot 버전'), findsOneWidget);
     await tester.tap(entry);
     await tester.pumpAndSettle();
     expect(find.byType(KovapilotVersionScreen), findsOneWidget);

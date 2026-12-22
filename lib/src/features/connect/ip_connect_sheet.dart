@@ -92,7 +92,6 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
 
   @override
   Widget build(BuildContext context) {
-    const muted = Color(0xFF8E9DA9);
     return Padding(
       padding: EdgeInsets.fromLTRB(
         20,
@@ -110,12 +109,6 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
               'IP로 연결',
               style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800),
             ),
-            const SizedBox(height: 8),
-            const Text(
-              CommaAddressText.whereToFind,
-              key: ValueKey('ip-help'),
-              style: TextStyle(color: muted, fontSize: 13, height: 1.45),
-            ),
             const SizedBox(height: 16),
             TextField(
               key: const ValueKey('ip-input'),
@@ -129,7 +122,7 @@ class _IpConnectSheetState extends State<IpConnectSheet> {
               decoration: InputDecoration(
                 labelText: '콤마 IP',
                 hintText: '예: 192.168.43.20',
-                helperText: '포트가 다르면 192.168.43.20:8082처럼 적어 주세요.',
+                helperText: '포트를 지정하려면 IP:포트로 입력하세요.',
                 errorText: _error,
               ),
             ),

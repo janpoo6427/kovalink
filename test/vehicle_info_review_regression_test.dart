@@ -189,7 +189,7 @@ void main() {
             ),
           );
           expect(find.text('차량 지원 기능(1)'), findsOneWidget);
-          expect(find.text('콤마 연결 후 확인 · 아직 미확인'), findsNothing);
+          expect(find.text('콤마 연결 후 확인'), findsNothing);
           expect(
             find.text(
               connected
@@ -209,20 +209,15 @@ void main() {
               )
               .first;
           expect(
-            find.text(
-              failed ? '이번 앱 실행에서 확인한 정보 · 저장 실패' : '저장된 콤마 연결 정보 · 다음 연결 시 갱신',
-            ),
+            find.text(failed ? '정보를 저장하지 못했어요.' : '마지막 연결 때 확인한 정보'),
             findsOneWidget,
           );
           await tester.scrollUntilVisible(
-            find.textContaining('일부 또는 전체 지원 여부를 확인하지 못했습니다'),
+            find.textContaining('아직 확인하지 못한 기능이 있습니다'),
             120,
             scrollable: scrollable,
           );
-          expect(
-            find.textContaining('일부 또는 전체 지원 여부를 확인하지 못했습니다'),
-            findsOneWidget,
-          );
+          expect(find.textContaining('아직 확인하지 못한 기능이 있습니다'), findsOneWidget);
           await tester.scrollUntilVisible(
             find.text('확인된 기능'),
             120,
@@ -237,7 +232,7 @@ void main() {
           expect(find.text('미확인 기능'), findsOneWidget);
           if (!connected) {
             final offlineText = failed
-                ? '콤마 미연결 · 앱을 종료하면 이 정보가 유지되지 않을 수 있습니다.'
+                ? '콤마 미연결 · 앱을 닫으면 이 정보가 사라질 수 있어요.'
                 : '콤마 미연결 · 저장된 정보입니다.';
             await tester.scrollUntilVisible(
               find.text(offlineText),

@@ -378,7 +378,7 @@ void main() {
       tester,
     ) async {
       final (gateway, controller) = await open(tester);
-      expect(find.textContaining('미리 본 뒤 적용할 수 있어요'), findsOneWidget);
+      expect(find.textContaining('선택한 버전은 다운로드 후 재부팅할 때 적용돼요'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('git-branch-$_shadow')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-apply-ready')), findsOneWidget);
@@ -387,27 +387,27 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('git-apply')));
       await frames(tester);
       expect(find.byKey(const ValueKey('git-preview-dialog')), findsNothing);
-      expect(find.text('콤마가 새 버전을 받기 시작했어요.'), findsOneWidget);
+      expect(find.text('새 버전 다운로드를 시작했어요.'), findsOneWidget);
       expect(gateway.applies.single['branch'], _shadow);
       final short = shortCommit(gateway.commitOf(_shadow).sha);
-      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋을 받고 있어요.'), findsOneWidget);
+      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋 다운로드 중'), findsOneWidget);
       expect(find.byKey(const ValueKey('git-maintenance-queued')), findsOne);
       expect(find.byKey(const ValueKey('git-apply-notice')), findsNothing);
-      expect(find.text('바꾸는 동안은 확인하지 않아요'), findsOneWidget);
+      expect(find.text('변경 중에는 확인 안 함'), findsOneWidget);
 
       gateway.stage();
       await tester.pump(const Duration(seconds: 3));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-maintenance-staged')), findsOne);
-      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋을 받아 뒀어요.'), findsOneWidget);
-      expect(find.textContaining('콤마를 다시 켜면 바뀌어요.'), findsOneWidget);
+      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋 다운로드 완료'), findsOneWidget);
+      expect(find.textContaining('재부팅하면 적용돼요.'), findsOneWidget);
 
       gateway.install();
       await controller.refresh();
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-maintenance-installed')), findsOne);
-      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋으로 바뀌었어요.'), findsOneWidget);
-      expect(find.textContaining('미리 본 뒤 적용할 수 있어요'), findsOneWidget);
+      expect(find.text('‘$_shadow’ 브랜치의 $short 커밋 적용 완료'), findsOneWidget);
+      expect(find.textContaining('선택한 버전은 다운로드 후 재부팅할 때 적용돼요'), findsOneWidget);
     });
 
     testWidgets('적용 stays off with the comma reason', (tester) async {
@@ -417,7 +417,8 @@ void main() {
           ..applyEnabled = false
           ..mutationBlock = 'offroadOrUpdaterBusy',
       );
-      const reason = '이 콤마 버전은 시동 꺼짐 조건 또는 진행 중인 업데이트 때문에 변경을 거부했어요. 시동을 끄고, 진행 중인 업데이트가 끝난 뒤 다시 눌러 주세요. 시동을 켠 채 변경하려면 정차 변경을 지원하는 kovapilot 버전이 필요해요.';
+      const reason =
+          '시동을 끄고 업데이트가 끝난 뒤 다시 시도해 주세요. 시동을 켠 채 변경하려면 정차 중 변경을 지원하는 kovapilot 버전이 필요해요.';
       expect(find.text('지금은 미리보기만 할 수 있어요. $reason'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('git-branch-$_shadow')));
       await tester.pumpAndSettle();
@@ -438,7 +439,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('git-branch-master')));
       await tester.pumpAndSettle();
       expect(applyButton(tester).onPressed, isNull);
-      expect(find.text('이미 이 커밋이라 바꿀 게 없어요.'), findsOneWidget);
+      expect(find.text('이미 적용된 커밋이에요.'), findsOneWidget);
       await tester.tap(find.text('닫기'));
       await tester.pumpAndSettle();
 
@@ -446,7 +447,7 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('git-branch-$_shadow')));
       await tester.pumpAndSettle();
       expect(applyButton(tester).onPressed, isNull);
-      expect(find.text('콤마에 수정된 파일이 있어서 바꿀 수 없어요.'), findsOneWidget);
+      expect(find.text('콤마에 수정된 파일이 있어 변경할 수 없어요.'), findsOneWidget);
       expect(gateway.applyCalls, 0);
     });
 
@@ -469,7 +470,7 @@ void main() {
         findsOneWidget,
       );
       expect(gateway.maintenance, isNull);
-      await tester.tap(find.text('다시 물어보기'));
+      await tester.tap(find.text('다시 확인'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-apply-failure')), findsNothing);
       expect(applyButton(tester).onPressed, isNotNull);
@@ -501,8 +502,8 @@ void main() {
 
   test('words', () {
     expect(kovaMutationBlockText(null), KovaGitText.mutationDisabled);
-    expect(kovaMutationBlockText('authorization'), '등록한 휴대폰으로 연결해야 바꿀 수 있어요.');
-    expect(kovaApplyFailureText('nope'), '콤마에서 바꾸기가 멈췄어요. 다시 해 주세요.');
+    expect(kovaMutationBlockText('authorization'), '등록한 휴대폰에서만 변경할 수 있어요.');
+    expect(kovaApplyFailureText('nope'), '버전 변경이 중단됐어요. 다시 시도해 주세요.');
     expect(
       kovaApplyTargetText(
         const KovaGitMaintenance(

@@ -112,7 +112,9 @@ void manualDisplayTests({bool capture = false}) {
           );
           expect(activeRoadSurface(t).scene, same(source));
           expect(
-            find.byTooltip(showroom ? '로드뷰로 전환 · 화면만 변경' : '쇼룸뷰로 전환 · 화면만 변경'),
+            find.byTooltip(
+              showroom ? '로드뷰로 전환 · 화면만 변경' : '차량 3D 보기로 전환 · 화면만 변경',
+            ),
             findsOneWidget,
           );
           expect(
@@ -141,7 +143,7 @@ void manualDisplayTests({bool capture = false}) {
         await t.tap(toggle);
         await t.pumpAndSettle();
         expect(activeRoadSurface(t).director.showroom, 0);
-        expect(find.byTooltip('쇼룸뷰로 전환 · 화면만 변경'), findsOneWidget);
+        expect(find.byTooltip('차량 3D 보기로 전환 · 화면만 변경'), findsOneWidget);
         // Existing camera mode remains selected through a manual showroom detour.
         await t.tap(find.byKey(const ValueKey('road-view-mode-button')));
         await t.pumpAndSettle();
@@ -168,7 +170,7 @@ void manualDisplayTests({bool capture = false}) {
         expect(activeRoadSurface(t).director.showroom, 0);
         expect(activeRoadSurface(t).scene, same(RoadScene.idle));
         expect(gateway.scene, same(source));
-        expect(find.byTooltip('쇼룸뷰로 전환 · 화면만 변경'), findsOneWidget);
+        expect(find.byTooltip('차량 3D 보기로 전환 · 화면만 변경'), findsOneWidget);
         expect(t.takeException(), isNull);
         await t.pumpWidget(const SizedBox());
         gateway.dispose();

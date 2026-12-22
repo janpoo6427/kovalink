@@ -1,9 +1,11 @@
+import 'package:kovalink/src/widgets/comma_connection_note.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
 import 'package:kovalink/src/network/gateway_session.dart';
 import 'client.dart';
 import 'controller.dart';
 import 'models.dart';
+import '../widgets/format_bytes.dart';
 
 class ModelSelectionEntry extends StatelessWidget {
   const ModelSelectionEntry({
@@ -19,7 +21,6 @@ class ModelSelectionEntry extends StatelessWidget {
       key: const ValueKey('model-selection-entry'),
       leading: const Icon(Icons.memory),
       title: const Text('주행 모델'),
-      subtitle: const Text('현재 모델 · 배포 목록 · 다운로드와 다음 시동 적용'),
       trailing: const Icon(Icons.chevron_right),
       onTap: () => KovaRoutes.open(
         context,
@@ -97,7 +98,7 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
           actions: [
             TextButton(
               onPressed: () => Navigator.pop(context, false),
-              child: const Text('돌아가기'),
+              child: const Text('취소'),
             ),
             FilledButton(
               onPressed: () => Navigator.pop(context, true),
@@ -113,25 +114,25 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
     try {
       // Ordinary selection, failed-trial, and paid-network consent are separate.
       if (!await confirm(
-        schedule ? "다음 시동에 ${m.name} 사용" : "${m.name} 받기만",
+        schedule ? "${m.name} 적용 예약" : "${m.name} 다운로드",
         schedule
-            ? "이번 주행 모델은 바뀌지 않습니다. 완전히 정차하고 주행보조를 해제하면 받을 수 있고 출발하면 멈춥니다. 새 모델 첫 주행 검사 중에는 받기를 기다립니다. 파일 검증 후 시동을 끄면 다음 시동에 적용하고 첫 주행 검사가 끝나야 적용 완료됩니다. 실패 시 이전 모델로 복귀할 수 있습니다."
-            : "받기만 하며 적용 예약은 하지 않습니다. 현재 모델을 유지합니다.",
+            ? "이번 주행의 모델은 유지돼요. 완전히 정차하고 주행보조를 해제해야 다운로드할 수 있으며, 출발하면 일시정지해요. 새 모델의 첫 주행 검사 중에는 다운로드가 대기해요. 파일 확인 후 시동을 껐다 켜면 적용되며, 첫 주행 검사를 통과해야 완료돼요. 실패하면 이전 모델로 돌아갈 수 있어요."
+            : "다운로드만 하고 적용은 예약하지 않아요. 현재 모델은 유지돼요.",
       )) {
         return;
       }
       if (!mounted) return;
       final failedTrial = m.needsTrialConfirmation;
       if (failedTrial &&
-          !await confirm("실패 이력이 있는 모델 다시 선택", failedTrialWarning)) {
+          !await confirm("실패한 모델을 다시 선택할까요?", failedTrialWarning)) {
         return;
       }
       if (!mounted) return;
       final metered = m.meteredConsentAllowed;
       if (metered &&
           !await confirm(
-            "데이터 요금 망 사용 동의",
-            "모델 다운로드에 데이터 요금이 발생할 수 있습니다. 이 요청에 한해 요금 망 사용을 허락하시겠습니까?",
+            "데이터를 사용해 다운로드할까요?",
+            "데이터 요금이 발생할 수 있어요. 이번 다운로드에만 허용해요.",
           )) {
         return;
       }
@@ -152,10 +153,10 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
     if (await confirm(
       label,
       action == 'cancel'
-          ? '다운로드를 중단하고 조각 파일을 지웁니다. 기존 적용 예약은 유지합니다.'
+          ? '다운로드를 중단하고 받던 파일을 삭제해요. 기존 적용 예약은 유지돼요.'
           : action == 'unschedule'
-          ? '다음 시동 예약만 취소합니다. 받은 파일은 남깁니다.'
-          : '실패한 작업을 다시 요청합니다. 가능한 경우 이어 받습니다.',
+          ? '다음 시동의 적용 예약만 취소해요. 다운로드한 파일은 유지돼요.'
+          : '가능하면 이어서 다운로드해요.',
     )) {
       if (mounted) await c?.action(action);
     }
@@ -170,36 +171,37 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          const Text(
-            '운전자가 변경하기 전까지 적용된 모델을 유지합니다. 다운로드·예약·실제 적용은 서로 다른 상태입니다.',
-          ),
-          if (c == null) const Text('먼저 등록한 콤마에 연결해 주세요.'),
+          const Text('예약 모델은 파일 검사 후 다음 시동에 적용됩니다.'),
+          if (c == null)
+            if (widget.endpoint == null)
+              const CommaConnectionNote()
+            else
+              const Text('연결 인증을 확인할 수 없습니다.', style: TextStyle(fontSize: 12)),
           if (c != null)
             TextButton.icon(
               onPressed: c!.busy ? null : c!.refresh,
               icon: const Icon(Icons.refresh),
-              label: const Text('상태 새로 읽기'),
+              label: const Text('새로고침'),
             ),
           if (c?.error != null)
             Text(c!.error!, key: const ValueKey('model-error')),
           if (c?.pending != null) ...[
-            const Text('앞 요청의 응답을 확인하지 못했습니다. 새 변경은 보내지 않습니다.'),
+            const Text('이전 요청 확인 중 · 추가 변경 불가'),
             TextButton(
               onPressed: c!.busy ? null : c!.resend,
-              child: const Text('같은 요청 결과 다시 확인'),
+              child: const Text('요청 결과 확인'),
             ),
           ],
           if (s != null) ...[
-            if (!c!.fresh)
-              const Text('연결 상태 미확인 · 아래는 마지막 조회 정보입니다. 조작할 수 없습니다.'),
+            if (!c!.fresh) const Text('연결 미확인 · 마지막 조회 정보 · 변경 불가'),
             section(
-              '현재 실행 모델',
+              '실행 중인 모델',
               s.current['evidence'] == 'verified' &&
                       s.current['state'] == 'running'
                   ? '${s.current['displayName'] ?? '이름 미확인'} (${s.current['target'] ?? '대상 미확인'})'
                   : s.current['state'] == 'none'
-                  ? '미실행 · 시동이 꺼져 있어도 선택된 모델을 초기화하지 않습니다.'
-                  : '실행 모델 확인 대기',
+                  ? '실행 중 아님 · 시동을 꺼도 선택한 모델은 유지돼요.'
+                  : '실행 중인 모델 확인 대기',
             ),
             if (s.current['fallback'] != null)
               section(
@@ -212,7 +214,7 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                 '이전 모델',
                 '${previous['displayName'] ?? previous['modelId'] ?? '미확인'}',
               ),
-            section('적용 판정', s.applicationVerdictText),
+            section('적용 상태', s.applicationVerdictText),
             if (s.apply['trial'] case final Map trial)
               Text(
                 '검사 ${trial['passedSeconds']} / ${trial['requiredSeconds']}초 · ${trial['ignitions']}회 시동',
@@ -221,16 +223,17 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
               section('실패 원인', failureDiagnosticText(failure)),
               section('실패 후 동작', failureText(failure, s.apply['verdict'])),
             ],
-            Text('로드 시각: ${modelTime(s.apply['loadedAt'])}'),
+            if (s.apply['loadedAt'] != null)
+              Text('불러온 시각: ${modelTime(s.apply['loadedAt'])}'),
             if (s.job case final job?) ...[
               section('다운로드', phaseText(job['phase'])),
               if (job['pause'] case final Map pause)
                 Text(
-                  '${reasonText(pause['reason'])} · ${pause['autoResume'] == true ? '조건 해소 시 자동 재개' : '자동 재개 안 함'}',
+                  '${reasonText(pause['reason'])} · ${pause['autoResume'] == true ? '조건이 맞으면 자동 재개' : '자동 재개 안 함'}',
                 ),
               LinearProgressIndicator(value: progress(job)),
               Text(
-                '${job['receivedBytes']} / ${job['totalBytes'] ?? '전체 크기 미확인'} bytes',
+                '${formatBytes(job['receivedBytes'])} / ${formatBytes(job['totalBytes'], unknown: '전체 크기 미확인')}',
               ),
               if (job['error'] case final Map error)
                 Text(reasonText(error['code'])),
@@ -239,8 +242,8 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
               spacing: 8,
               children: [
                 for (final pair in [
-                  ('cancel', '받기 중단'),
-                  ('retry', s.job?['resumable'] == true ? '이어 받기' : '재시도'),
+                  ('cancel', '다운로드 중단'),
+                  ('retry', s.job?['resumable'] == true ? '이어서 다운로드' : '재시도'),
                   ('unschedule', '적용 예약 취소'),
                 ])
                   TextButton(
@@ -253,17 +256,27 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
             ),
             for (final action in ['cancel', 'retry', 'unschedule'])
               if (!s.permits(action) &&
-                  ModelAction(s.actions[action]).reason != null)
+                  ModelAction(s.actions[action]).reason != null &&
+                  !const {
+                    'nothing_scheduled',
+                    'nothing_to_retry',
+                    'no_active_download',
+                  }.contains(ModelAction(s.actions[action]).reason))
                 Text(
-                  '$action: ${reasonText(ModelAction(s.actions[action]).reason)}',
+                  '${switch (action) {
+                    'cancel' => '다운로드 중단',
+                    'retry' => '재시도',
+                    'unschedule' => '적용 예약 취소',
+                    _ => action,
+                  }}: ${reasonText(ModelAction(s.actions[action]).reason)}',
                   style: Theme.of(context).textTheme.bodySmall,
                 ),
             section(
               '저장 공간',
-              '사용 가능 ${s.data['storage']['freeBytes']} bytes / 필요 ${s.data['storage']['requiredBytes']} bytes / 보존 ${s.data['storage']['reserveBytes']} bytes',
+              '여유 ${formatBytes(s.data['storage']['freeBytes'])} · 필요 ${formatBytes(s.data['storage']['requiredBytes'])} · 유지할 여유 ${formatBytes(s.data['storage']['reserveBytes'])}',
             ),
             const Divider(),
-            const Text('배포 모델 목록'),
+            const Text('모델 목록'),
             for (final m in s.models)
               Card(
                 child: Padding(
@@ -276,7 +289,12 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
                       Text(
-                        '${m.data['target']} · ${m.data['version'] ?? ''} · ${m.data['sizeBytes'] ?? '크기 미확인'} bytes',
+                        [
+                          if (m.data['target'] != null) '${m.data['target']}',
+                          if ('${m.data['version'] ?? ''}'.trim().isNotEmpty)
+                            '${m.data['version']}',
+                          formatBytes(m.data['sizeBytes']),
+                        ].join(' · '),
                       ),
                       if (m.needsTrialConfirmation)
                         const Text(failedTrialWarning),
@@ -289,7 +307,11 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                       if (m.data["isCurrent"] == true) const Text('현재 선택'),
                       if (m.data['isNext'] == true) const Text('다음 시동 예약'),
                       for (final reason in m.blockedReasons)
-                        Text(reasonText(reason)),
+                        if (!(reason == 'already_current' &&
+                                m.data['isCurrent'] == true) &&
+                            !(reason == 'already_next' &&
+                                m.data['isNext'] == true))
+                          Text(reasonText(reason)),
                       if (!m.allowed && m.blockedReasons.isEmpty)
                         Text(reasonText(null)),
                       Wrap(
@@ -302,7 +324,7 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                                 ? () => choose(m, true)
                                 : null,
                             child: Text(
-                              m.stored ? '다음 시동 적용 예약' : '받고 다음 시동 적용',
+                              m.stored ? '다음 시동에 적용' : '다운로드 후 적용 예약',
                             ),
                           ),
                           TextButton(
@@ -316,8 +338,8 @@ class _ModelSelectionScreenState extends State<ModelSelectionScreen>
                                         (s.job?['error'] as Map?)?['code'],
                                       ) &&
                                       s.job?['modelId'] == m.id
-                                  ? '처음부터 받기'
-                                  : '받기만',
+                                  ? '처음부터 다운로드'
+                                  : '다운로드만',
                             ),
                           ),
                         ],
@@ -358,13 +380,13 @@ double? progress(Map job) {
 
 String phaseText(Object? phase) => switch (phase) {
   'queued' => '대기',
-  'downloading' => '받는 중',
-  'paused' => '일시정지 · 실패 아님',
-  'verifying' => '확인값 검사 중',
-  'downloaded' => '받기 완료 · 예약 안 됨',
-  'pending_apply' => '받기 완료 · 적용 대기',
-  'failed' => '받기 실패',
-  'cancelled' => '받기 취소됨',
+  'downloading' => '다운로드 중',
+  'paused' => '일시정지',
+  'verifying' => '파일 검사 중',
+  'downloaded' => '다운로드 완료 · 예약 안 됨',
+  'pending_apply' => '다운로드 완료 · 적용 대기',
+  'failed' => '다운로드 실패',
+  'cancelled' => '다운로드 취소',
   _ => '상태 미확인',
 };
 
@@ -375,9 +397,9 @@ String failureText(Map failure, Object? verdict) {
     final value => '미확인${value is String ? ' ($value)' : ''}',
   };
   final nextIgnition = verdict == 'revert_failed'
-      ? '복귀 실패 · 예약 상태를 확인하세요'
+      ? '이전 모델 복구 실패 · 예약 상태를 확인해 주세요'
       : switch (failure['nextIgnition']) {
-          'previous_model' => '이전 모델 복귀 예정',
+          'previous_model' => '이전 모델로 복구 예정',
           final value => '미확인${value is String ? ' ($value)' : ''}',
         };
   return '이번 시동: $thisIgnition / 다음 시동: $nextIgnition';
@@ -427,9 +449,9 @@ String trialHistoryText(ModelTrialHistory history) {
       lines.add("${pair.$2}: ${valid ? "$value${pair.$3}" : "미확인"}");
     }
     lines.add(switch (failure["thisIgnition"]) {
-      "same_model_continues" => "당시 시동: 현재 모델 유지",
-      "small_model" => "당시 시동: 작은 모델 전환",
-      _ => "당시 시동 동작 미확인",
+      "same_model_continues" => "당시 동작: 현재 모델 유지",
+      "small_model" => "당시 동작: 작은 모델 전환",
+      _ => "당시 동작 미확인",
     });
   }
   return lines.join("\n");

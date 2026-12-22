@@ -212,55 +212,56 @@ class AutoConnectPanel extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                _Label('현재 네트워크'),
-                if (c.networks.isEmpty)
-                  Text(
-                    c.phase == AutoConnectPhase.off
-                        ? '자동 연결을 켜면 네트워크를 확인해요.'
-                        : '연결된 와이파이·핫스팟이 없어요.',
-                    style: const TextStyle(color: muted, fontSize: 12),
-                  )
-                else
-                  for (final n in c.networks)
-                    Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 3),
-                      child: Row(
-                        children: [
-                          Icon(_networkIcon(n.kind), size: 16, color: muted),
-                          const SizedBox(width: 8),
-                          SizedBox(
-                            width: 92,
-                            child: Text(
-                              n.kind.label,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                          Expanded(
-                            child: Text(
-                              n.address,
-                              style: const TextStyle(
-                                fontSize: 13,
-                                fontFeatures: [FontFeature.tabularFigures()],
+                if (c.networks.isNotEmpty ||
+                    c.phase != AutoConnectPhase.off) ...[
+                  const SizedBox(height: 12),
+                  _Label('현재 네트워크'),
+                  if (c.networks.isEmpty)
+                    Text(
+                      '연결된 와이파이·핫스팟이 없어요.',
+                      style: const TextStyle(color: muted, fontSize: 12),
+                    )
+                  else
+                    for (final n in c.networks)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 3),
+                        child: Row(
+                          children: [
+                            Icon(_networkIcon(n.kind), size: 16, color: muted),
+                            const SizedBox(width: 8),
+                            SizedBox(
+                              width: 92,
+                              child: Text(
+                                n.kind.label,
+                                style: const TextStyle(fontSize: 13),
                               ),
                             ),
-                          ),
-                          Text(
-                            n.scannable
-                                ? '찾아봐요'
-                                : n.kind == NetworkKind.vpn
-                                ? '저장 주소로 연결'
-                                : '안 찾아요',
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: n.scannable
-                                  ? const Color(0xFF58F2C2)
-                                  : muted,
+                            Expanded(
+                              child: Text(
+                                n.address,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontFeatures: [FontFeature.tabularFigures()],
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                            Text(
+                              n.scannable
+                                  ? '찾아봐요'
+                                  : n.kind == NetworkKind.vpn
+                                  ? '저장 주소로 연결'
+                                  : '안 찾아요',
+                              style: TextStyle(
+                                fontSize: 11,
+                                color: n.scannable
+                                    ? const Color(0xFF58F2C2)
+                                    : muted,
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
-                    ),
+                ],
                 const SizedBox(height: 14),
                 _Label('콤마 찾기'),
                 if (c.phase == AutoConnectPhase.searching) ...[
@@ -272,10 +273,12 @@ class AutoConnectPanel extends StatelessWidget {
                   ),
                   const SizedBox(height: 6),
                 ],
-                Text(
-                  _progressLine(c, roadViewOnly: roadViewOnly),
-                  style: const TextStyle(color: muted, fontSize: 12),
-                ),
+                if (c.phase != AutoConnectPhase.off &&
+                    c.phase != AutoConnectPhase.paused)
+                  Text(
+                    _progressLine(c, roadViewOnly: roadViewOnly),
+                    style: const TextStyle(color: muted, fontSize: 12),
+                  ),
                 if (problem != null &&
                     c.phase != AutoConnectPhase.searching) ...[
                   const SizedBox(height: 10),
@@ -401,12 +404,12 @@ class AutoConnectPanel extends StatelessWidget {
   }) {
     final subnets = c.scanningSubnets.join(', ');
     return switch (c.phase) {
-      AutoConnectPhase.off => '꺼져 있어요. 켜면 같은 와이파이나 핫스팟에서 콤마를 찾아 연결해요.',
-      AutoConnectPhase.paused => '앱이 화면에 없을 때는 찾지 않아요.',
+      AutoConnectPhase.off => '자동 연결을 켜면 같은 와이파이·핫스팟에서 콤마를 찾아요.',
+      AutoConnectPhase.paused => '앱을 보고 있을 때만 찾아요.',
       AutoConnectPhase.searching =>
         '${c.attempt}번째 찾는 중 · ${subnets.isEmpty ? '네트워크 확인 중' : subnets} · ${c.planned}곳 중 ${c.probed}곳 확인',
       AutoConnectPhase.waiting when c.localOnly.isNotEmpty =>
-        '${c.localOnly.join(', ')}: $kovaLocalOnlyMessage. 지금 kovapilot은 콤마 안에서 여는 연결만 받아요. ${c.nextRetry?.inSeconds ?? 0}초 뒤 다시 확인해요.',
+        '${c.localOnly.join(', ')}: $kovaLocalOnlyMessage. ${c.nextRetry?.inSeconds ?? 0}초 뒤 다시 확인해요.',
       AutoConnectPhase.waiting =>
         '${c.attempt}번 찾았지만 없었어요. ${c.nextRetry?.inSeconds ?? 0}초 뒤 다시 찾아요.',
       AutoConnectPhase.choosing =>
@@ -415,10 +418,10 @@ class AutoConnectPanel extends StatelessWidget {
             : roadViewOnly
             ? KovaLinkText.message(KovaLinkProblem.networkReadUpdateRequired)
             : '콤마를 찾았어요. 눌러서 등록하면 연결할 수 있어요.',
-      AutoConnectPhase.needsAttention => '콤마가 답했지만 연결을 이어 가지 못했어요.',
+      AutoConnectPhase.needsAttention => '콤마를 찾았지만 연결하지 못했어요.',
       AutoConnectPhase.connected => switch (c.device) {
         final device? when c.telemetryHeld =>
-          '${device.displayName}에 연결돼 있어요. 데모를 보는 동안에는 주행 정보를 잇지 않아요.',
+          '${device.displayName}에 연결됨 · 데모 중에는 실제 주행 정보를 받지 않아요.',
         final device? => '${device.displayName}에 연결돼 있어요.',
         null => '콤마에 연결돼 있어요.',
       },

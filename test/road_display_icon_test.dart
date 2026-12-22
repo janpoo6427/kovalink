@@ -17,7 +17,7 @@ const toggleKey = ValueKey('road-showroom-toggle');
 
 void expectDestination(WidgetTester t, {required bool showroom}) {
   final toggle = find.byKey(toggleKey);
-  final destination = showroom ? '로드뷰' : '쇼룸뷰';
+  final destination = showroom ? '로드뷰' : '차량 3D 보기';
   expect(
     find.descendant(of: toggle, matching: find.byType(Text)),
     findsNothing,
@@ -72,7 +72,7 @@ void main() {
       );
       for (final showroom in [false, true, false]) {
         expectDestination(t, showroom: showroom);
-        final destination = showroom ? '로드뷰' : '쇼룸뷰';
+        final destination = showroom ? '로드뷰' : '차량 3D 보기';
         expect(find.bySemanticsLabel('$destination로 전환'), findsOneWidget);
         await t.longPress(find.byKey(toggleKey));
         await t.pump(const Duration(milliseconds: 200));

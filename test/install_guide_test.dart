@@ -43,6 +43,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(copied, 'https://tinyurl.com/kovapilot');
     expect(find.text(InstallGuidePanel.installAddress), findsOneWidget);
+    // Shorter instructions still retain installation and data-loss warnings.
+    expect(find.textContaining('주행 중 설치는 금지'), findsOneWidget);
+    expect(find.textContaining('설치 중 전원을 끄지'), findsOneWidget);
+    expect(find.textContaining('최소 12 GiB'), findsOneWidget);
+    await tester.ensureVisible(find.text('교체·재설치'));
+    expect(find.textContaining('설정·주행 기록을 백업'), findsOneWidget);
+    expect(find.textContaining('앱의 브랜치 변경을 쓰지'), findsOneWidget);
     expect(gateway.mode, GatewayMode.disconnected);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());

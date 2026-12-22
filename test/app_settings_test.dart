@@ -343,9 +343,9 @@ void main() {
           await tester.pumpAndSettle();
         }
         await openMore(tester);
-        expect(find.text("쇼룸 화질"), findsOneWidget);
-        expect(find.text('정차 쇼룸'), findsOneWidget);
-        expect(find.text('로드뷰 시점'), findsOneWidget);
+        expect(find.text("3D 화질"), findsOneWidget);
+        expect(find.text('차량 3D 보기'), findsOneWidget);
+        expect(find.text('로드뷰 화면'), findsOneWidget);
         for (final (key, choice) in [
           ('setting-render-quality', '절약'),
           ('setting-demo-route', '고속도로'),
@@ -362,7 +362,7 @@ void main() {
         await tester.pump();
         final value = settings.value;
         expect(find.byKey(const ValueKey('setting-viewpoint')), findsNothing);
-        expect(find.text('네이티브 버드아이뷰 · 기본 로드뷰 · 기존 콤마 주행 데이터'), findsOneWidget);
+        expect(find.text('버드아이뷰'), findsOneWidget);
         expect(value.gatewayBev, isTrue);
         expect(value.viewpoint, SceneViewpoint.chase);
         expect(value.sceneTheme, SceneTheme.night);

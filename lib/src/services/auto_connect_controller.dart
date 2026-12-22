@@ -496,7 +496,7 @@ class AutoConnectController extends ChangeNotifier {
     if (plan.isEmpty && !browse) {
       _add(
         nets.any((n) => n.kind == NetworkKind.vpn)
-            ? 'VPN에서는 콤마의 VPN 주소로 연결해요. IP로 연결에서 휴대폰이 아닌 콤마 주소를 넣어 주세요. 같은 LAN 또는 VPN 안의 로드뷰 조회는 등록 코드나 토큰 입력이 필요 없어요.'
+            ? 'IP로 연결에서 콤마의 VPN 주소를 넣어 주세요. 휴대폰 주소가 아닙니다.'
             : scannable.isEmpty
             ? '연결된 와이파이·핫스팟이 없어요. 모바일 데이터로는 찾지 않아요.'
             : '검색할 주소가 없어요.',

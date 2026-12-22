@@ -27,7 +27,11 @@ void main() {
       expect(pinned.pinned, isTrue);
       expect(pinned.pinnedCommit, 'a' * 40);
       expect(pinned.pinnedBranch, 'master-jh');
-      for (final pin in [null, 'x', {'commit': 'short'}]) {
+      for (final pin in [
+        null,
+        'x',
+        {'commit': 'short'},
+      ]) {
         final none = KovaGitStatus.fromJson({
           'head': 'a' * 40,
           'dirty': false,
@@ -56,7 +60,9 @@ void main() {
         'inPlace': true,
         ...extra,
       };
-      final pins = KovaGitPlan.fromJson(plan({'pins': true, 'pinHonored': false}));
+      final pins = KovaGitPlan.fromJson(
+        plan({'pins': true, 'pinHonored': false}),
+      );
       expect(pins.pins, isTrue);
       expect(pins.pinHonored, isFalse);
       final old = KovaGitPlan.fromJson(plan({}));
@@ -132,12 +138,12 @@ void main() {
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-plan-pins')), findsOneWidget);
-      expect(find.text('이 커밋으로 고정돼 자동 업데이트가 멈춰요.'), findsOneWidget);
+      expect(find.text('이 커밋으로 고정되며 자동 업데이트가 중지돼요.'), findsOneWidget);
       expect(find.byKey(const ValueKey('git-plan-pin-unknown')), findsNothing);
       await applyAndChange(tester, gateway);
       expect(find.byKey(const ValueKey('git-pinned')), findsOneWidget);
       expect(find.text('고정됨:'), findsOneWidget);
-      expect(find.text('· 자동 업데이트 멈춤'), findsOneWidget);
+      expect(find.text('· 자동 업데이트 중지'), findsOneWidget);
 
       // The head of the branch again: the pin is gone.
       await tester.tap(find.byKey(const ValueKey('git-branch-master')));
@@ -152,7 +158,9 @@ void main() {
       await tester.pump(const Duration(seconds: 5));
     });
 
-    testWidgets('a commit that does not keep the pin is warned', (tester) async {
+    testWidgets('a commit that does not keep the pin is warned', (
+      tester,
+    ) async {
       await open(tester, setup: (g) => g.pinHonored = false);
       final older = fakeSha('master-27');
       final row = find.byKey(ValueKey('git-commit-$older'));
@@ -160,7 +168,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('git-plan-pin-unknown')), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('git-plan-pin-unknown')),
+        findsOneWidget,
+      );
     });
   });
 }

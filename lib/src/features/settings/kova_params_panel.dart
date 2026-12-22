@@ -197,11 +197,18 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
           ),
           _KovaSafetyNotices(controller: controller),
           if (document == null)
-            const Card(
-              key: ValueKey("kova-empty"),
+            Card(
+              key: const ValueKey("kova-empty"),
               child: ListTile(
-                leading: Icon(Icons.tune_outlined),
-                title: Text("연결하면 설정이 여기에 나와요."),
+                leading: const Icon(Icons.tune_outlined),
+                title: Text(
+                  controller.error != null
+                      ? '설정을 불러오지 못했습니다.'
+                      : controller.status == KovaLinkStatus.disconnected
+                      ? '콤마가 연결되어 있지 않습니다.'
+                      : '설정을 불러오는 중입니다.',
+                  style: const TextStyle(fontSize: 12),
+                ),
               ),
             )
           else ...[
@@ -273,7 +280,7 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
               const Padding(
                 padding: EdgeInsets.fromLTRB(8, 4, 8, 12),
                 child: Text(
-                  "별표로 직접 고른 항목만 이 휴대폰에 기억해요. 차량 설정값은 바뀌지 않아요. 묶음 항목은 함께 표시해요.",
+                  "별표를 누르면 자주 쓰는 설정에 추가됩니다.",
                   style: TextStyle(color: _muted, fontSize: 13, height: 1.5),
                 ),
               ),
@@ -319,7 +326,7 @@ class _KovaParamsPanelState extends State<KovaParamsPanel> {
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 32),
                 child: Text(
                   _memory.favoritesOnly
-                      ? "표시할 자주 쓰는 설정이 없어요. 전체 설정에서 별표를 눌러 추가해 보세요. 지금 숨겨졌거나 사용할 수 없는 항목의 별표는 유지돼요."
+                      ? "표시할 항목이 없어요. 전체 설정에서 별표를 눌러 추가하세요."
                       : "일치하는 설정이 없어요.\n다른 이름이나 설명으로 검색해 보세요.",
                   style: TextStyle(color: _muted, height: 1.6),
                 ),
@@ -697,7 +704,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
   // a shortened safety summary or clip half a Korean sentence.
   String _shortCopy(String text) {
     if (text.length <= 64) return text;
-    return '설명과 적용 조건은 상세에서 확인해 주세요.';
+    return '눌러서 자세히 보기';
   }
 
   Future<void> _openDetail() async {
@@ -1275,7 +1282,7 @@ class _KovaSettingTileState extends State<KovaSettingTile> {
     onSubmitted: (_) => _submitInput(),
     decoration: InputDecoration(
       labelText: '값 직접 입력',
-      helperText: '체크 버튼을 누르면 저장을 요청해요.',
+      helperText: '체크 버튼을 눌러 저장',
       helperMaxLines: 3,
       isDense: true,
       suffixText: unit,
@@ -1319,16 +1326,16 @@ class _Details extends StatelessWidget {
             ? '저장: 시동이 켜져 있어도 완전히 정차(P 또는 D+브레이크)하고 주행보조를 해제하면 저장할 수 있어요.'
             : '저장: 시동이 켜져 있어도 P단 정차 중 저장할 수 있어요. 정차 저장을 지원하는 콤마 버전이 필요해요.',
       '적용: ${switch (s.applyPolicy) {
-        KovaApplyPolicy.immediate => '즉시 적용 방식이에요. 현재 적용 여부는 위 상태를 확인해 주세요.',
-        KovaApplyPolicy.offroad => s.saveAnytime ? '언제든 값을 저장할 수 있어요.' : '다음 시동부터 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
-        KovaApplyPolicy.parked => s.saveAnytime ? '값은 언제든 저장할 수 있고, P에 두고 완전히 정차하면 반영돼요.' : 'P단 정차 중 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
-        KovaApplyPolicy.restart => s.saveAnytime ? '언제든 저장할 수 있고, 다음 시동부터 적용돼요.' : '다음 시동부터 반영돼요. 현재 적용 여부는 위 상태를 확인해 주세요.',
+        KovaApplyPolicy.immediate => '바로 적용. 적용 여부는 위 상태를 확인하세요.',
+        KovaApplyPolicy.offroad => s.saveAnytime ? '언제든 값을 저장할 수 있어요.' : '다음 시동부터 적용. 적용 여부는 위 상태를 확인하세요.',
+        KovaApplyPolicy.parked => s.saveAnytime ? '언제든 저장 가능. P단에서 완전히 정차하면 적용됩니다.' : 'P단 정차 중 적용. 적용 여부는 위 상태를 확인하세요.',
+        KovaApplyPolicy.restart => s.saveAnytime ? '언제든 저장할 수 있고, 다음 시동부터 적용돼요.' : '다음 시동부터 적용. 적용 여부는 위 상태를 확인하세요.',
         KovaApplyPolicy.unknown => '언제 적용되는지 알 수 없어 앱에서는 바꿀 수 없어요.',
       }}',
       if (s.applyState == 'pendingRestart' && s.appliedValue != null)
         '현재 적용값: ${s.describe(s.appliedValue, defaultLocale: locale)}',
       if (s.status == KovaAvailability.pendingConsumer)
-        '상태: 아직 차에서 동작하지 않는 기능이에요. 값은 저장되지만 차 동작은 바뀌지 않아요.',
+        '준비 중인 기능입니다. 값만 저장되고 차량 동작은 바뀌지 않습니다.',
       if (s.requiredCapabilities.isNotEmpty)
         '필요 기능: ${s.requiredCapabilities.join(', ')}',
       '항목 키: ${s.key}',

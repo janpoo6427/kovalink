@@ -208,7 +208,7 @@ void main() {
           find.byKey(const ValueKey('settings-detail-header')),
           findsNothing,
         );
-        expect(find.text('콤마가 내주는 설정 웹을 앱 안에서 열어요.'), findsNothing);
+        expect(find.text('콤마의 설정을 바꿉니다.'), findsNothing);
         expect(find.byKey(const ValueKey('settings-nav')), findsOneWidget);
         expect(find.byKey(const ValueKey('kovaweb-about')), findsNothing);
         expect(find.text(KovawebText.title), findsNothing);

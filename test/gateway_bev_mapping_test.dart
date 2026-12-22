@@ -110,7 +110,7 @@ void main() {
     await t.tap(find.byKey(const ValueKey('settings-open-more')));
     await t.pumpAndSettle();
     expect(find.widgetWithText(SwitchListTile, '로드뷰 시점'), findsNothing);
-    expect(find.text('네이티브 버드아이뷰 · 기본 로드뷰 · 기존 콤마 주행 데이터'), findsOneWidget);
+    expect(find.text('버드아이뷰'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     settings.dispose();
     gateway.dispose();

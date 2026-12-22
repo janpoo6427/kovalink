@@ -126,7 +126,7 @@ void main() {
       }
       expect(
         KovawebText.problem(KovawebProblem.otherCertificate),
-        startsWith('등록된 콤마 인증서와 달라요'),
+        startsWith('등록한 콤마와 인증서가 달라 연결을 막았어요'),
       );
     });
   });

@@ -1,3 +1,4 @@
+import 'package:kovalink/src/widgets/comma_connection_note.dart';
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
@@ -120,11 +121,12 @@ class ConnectScreen extends StatelessWidget {
                         color: Color(0xFF58F2C2),
                       ),
                       const SizedBox(width: 10),
-                      const Text(
-                        '주행 정보',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                      const Expanded(
+                        child: Text(
+                          '주행 정보',
+                          style: TextStyle(fontWeight: FontWeight.w700),
+                        ),
                       ),
-                      const Spacer(),
                       StatusPill(mode: controller.mode),
                     ],
                   ),
@@ -141,22 +143,11 @@ class ConnectScreen extends StatelessWidget {
                   const SizedBox(height: 14),
                   Row(
                     children: [
-                      Expanded(
-                        child: Text(
-                          controller.mode == GatewayMode.demo
-                              ? '지금은 예시 주행을 보여 주고 있어요.'
-                              : '차 없이 예시 주행을 볼 수 있어요.',
-                          style: const TextStyle(
-                            color: Color(0xFF8E9DA9),
-                            fontSize: 12,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 10),
+                      const Spacer(),
                       OutlinedButton(
                         key: const ValueKey('connect-demo'),
                         onPressed: controller.startDemo,
-                        child: const Text('데모 보기'),
+                        child: const Text('미리보기'),
                       ),
                     ],
                   ),
@@ -170,19 +161,11 @@ class ConnectScreen extends StatelessWidget {
             _CameraConnectionCard(controller: controller, link: link),
           const SizedBox(height: 14),
           const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 4),
-            child: Text(
-              '주행 정보는 같은 와이파이·핫스팟 또는 VPN에서 연결해요.',
-              style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
-            ),
-          ),
-          const SizedBox(height: 6),
-          const Padding(
             key: ValueKey('connect-roadview-only'),
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '여기서는 로드뷰에 쓸 주행 정보만 연결해요. '
-              '기기 설정·Git·재시작은 설정 > kovapilot 탭의 콤마 설정 웹(kovaweb)에서 해요.',
+              '콤마 설정: '
+              '설정 > 콤마 설정 웹 열기',
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),
@@ -242,7 +225,7 @@ class RegisteredCommaCard extends StatelessWidget {
             const SizedBox(height: 10),
             if (comma == null)
               const Text(
-                '아직 등록한 콤마가 없어요. 로드뷰는 IP로 연결하고, 기존 토큰 방식의 등록은 아래에서 별도로 진행해요.',
+                '로드뷰는 IP로 연결해 주세요. 연결 토큰으로 등록하려면 아래 버튼을 누르세요.',
                 style: TextStyle(color: muted, fontSize: 12, height: 1.4),
               )
             else ...[
@@ -259,11 +242,6 @@ class RegisteredCommaCard extends StatelessWidget {
                   fontSize: 12,
                   fontFeatures: [FontFeature.tabularFigures()],
                 ),
-              ),
-              const SizedBox(height: 2),
-              const Text(
-                'IP가 바뀌어도 같은 지문의 콤마를 찾아 다시 연결해요.',
-                style: TextStyle(color: muted, fontSize: 12),
               ),
             ],
             const SizedBox(height: 12),
@@ -347,7 +325,8 @@ class _DiagnosticCameraState extends State<_CameraConnectionCard>
   String? _endpoint;
   Object? _session;
   void _stop() {
-    if (_endpoint == null) return;
+    if (_endpoint == null && !widget.controller.roadStream.cleanupBlocked)
+      return;
     _endpoint = null;
     _session = null;
     unawaited(widget.controller.roadStream.disconnect());
@@ -441,7 +420,10 @@ class _DiagnosticCameraState extends State<_CameraConnectionCard>
                 ),
               ],
             ),
-            if (stream.errorMessage case final message?) ...[
+            if (endpoint == null) ...[
+              const SizedBox(height: 8),
+              const CommaConnectionNote(),
+            ] else if (stream.errorMessage case final message?) ...[
               const SizedBox(height: 10),
               Text(
                 message,
@@ -449,12 +431,6 @@ class _DiagnosticCameraState extends State<_CameraConnectionCard>
                   color: Theme.of(context).colorScheme.error,
                   fontSize: 12,
                 ),
-              ),
-            ] else if (endpoint == null) ...[
-              const SizedBox(height: 10),
-              const Text(
-                '콤마를 와이파이 또는 등록된 VPN으로 연결해 주세요. 주행 정보 없이도 켤 수 있어요.',
-                style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
               ),
             ],
             const SizedBox(height: 14),
@@ -492,7 +468,16 @@ class _DiagnosticCameraState extends State<_CameraConnectionCard>
                   ),
                 ),
                 const SizedBox(width: 10),
-                OutlinedButton(onPressed: _stop, child: const Text('끄기')),
+                OutlinedButton(
+                  key: const ValueKey('camera-off'),
+                  onPressed:
+                      stream.status == RoadStreamStatus.connecting ||
+                          stream.status == RoadStreamStatus.streaming ||
+                          stream.cleanupBlocked
+                      ? _stop
+                      : null,
+                  child: const Text('끄기'),
+                ),
               ],
             ),
           ],

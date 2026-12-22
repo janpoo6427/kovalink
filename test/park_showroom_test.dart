@@ -391,7 +391,7 @@ void main() {
       expect(find.byKey(const ValueKey('test-showroom-gpu')), findsOneWidget);
       expect(frame!.director.showroom, 1);
       expect(frame!.scene, same(RoadScene.idle));
-      expect(find.text('주행 데이터 수신 중단 · 오프라인 쇼룸'), findsOneWidget);
+      expect(find.text('주행 정보 끊김 · 저장된 차량 표시'), findsOneWidget);
       gateway.telemetryStale = false;
       gateway.scene = scene('drive', speed: 10);
       gateway.lastTelemetryAt = DateTime.now();

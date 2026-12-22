@@ -30,7 +30,7 @@ void main() {
       final raw = reservation(phase: 'paused');
       raw['apply']['state'] = state;
       final snapshot = ModelSnapshot(raw);
-      expect(snapshot.reservationText, contains('새 모델 검사 중 다운로드 대기'));
+      expect(snapshot.reservationText, contains('새 모델 검사 중'));
       expect(
         snapshot.reservationText,
         isNot(contains('정차하고 주행보조를 해제하면 자동 재개')),
@@ -40,8 +40,8 @@ void main() {
   }
   test('download on stop and deferred swap are separate', () {
     final snapshot = ModelSnapshot(reservation(phase: 'downloading'));
-    expect(snapshot.reservationText, contains('받는 중(출발하면 멈춤)'));
-    expect(snapshot.reservationText, contains('시동 끄면 다음 시동부터'));
+    expect(snapshot.reservationText, contains('다운로드 중 · 출발하면 일시정지'));
+    expect(snapshot.reservationText, contains('시동을 껐다 켜면 적용'));
     expect(snapshot.applicationVerdictText, isNot('적용됨'));
   });
 
@@ -50,7 +50,7 @@ void main() {
       final s = ModelSnapshot(reservation(phase: phase));
       expect(s.next, isNull);
       expect(s.reservationText, contains("Candidate · 예약됨"));
-      expect(s.reservationText, contains("다음 시동"));
+      expect(s.reservationText, contains("시동을 껐다 켜면 적용"));
       expect(s.applicationVerdictText, "예약됨 · 아직 적용 완료 아님");
       if (phase == "paused") {
         expect(s.reservationText, contains("완전히 정차하고 주행보조를 해제하면 자동 재개"));
@@ -110,7 +110,7 @@ void main() {
       raw["next"] = {"modelId": "candidate", "kind": "switch"};
       final s = ModelSnapshot(raw);
       expect(s.reservationText, contains("예약됨"));
-      expect(phaseText(s.job!["phase"]), "받기 취소됨");
+      expect(phaseText(s.job!["phase"]), "다운로드 취소");
     },
   );
 

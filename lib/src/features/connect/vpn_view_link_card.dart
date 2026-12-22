@@ -1,3 +1,4 @@
+import 'package:kovalink/src/widgets/comma_connection_note.dart';
 // kova_kovaweb_1216_fix2 [인증 고침 A1] (D10 A, janpoo 12/16 18:46): 'VPN으로
 // 보기 연결'. kovaweb (네트워크 > 앱 연결) makes a one-time code; typed here on
 // the comma's Wi-Fi, the comma gives this phone a read-only token, so the app
@@ -119,9 +120,10 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
           children: [
             Text('VPN으로 보기 연결', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
-            const Text(
-              'kovaweb의 네트워크 > 앱 연결에서 만든 6자리 코드를 넣으면 이 휴대폰이 VPN으로도 콤마를 볼 수 있어요. '
-              '보기만 하고 바꾸지는 못해요. VPN을 켠 뒤 IP로 연결에 콤마의 VPN 주소를 넣으면, 연결에 성공한 주소를 다음에도 사용해요. 현재 네트워크에 나온 휴대폰 주소와는 달라요.',
+            Text(
+              '${linked ? '' : 'kovaweb > 네트워크 > 앱 연결에서 6자리 코드를 받아 넣어 주세요. '}'
+              'VPN으로 콤마를 볼 수 있지만 설정은 바꿀 수 없어요. '
+              '연결할 때는 휴대폰 주소가 아닌 콤마의 VPN 주소를 넣어 주세요.',
             ),
             const SizedBox(height: 8),
             if (linked)
@@ -129,7 +131,7 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
                 children: [
                   const Expanded(
                     child: Text(
-                      '연결됨 · 이 휴대폰에 보기 토큰이 있어요.',
+                      '연결됨 · 보기 전용',
                       key: ValueKey('vpn-view-link-linked'),
                     ),
                   ),
@@ -140,18 +142,23 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
                   ),
                 ],
               )
-            else if (!_onWifi)
-              Text(
-                '콤마와 같은 Wi-Fi에 연결하면 코드를 넣을 수 있어요.',
-                style: Theme.of(context).textTheme.bodySmall,
-              )
-            else
+            else ...[
+              if (!_onWifi)
+                if (widget.link.session == null ||
+                    widget.link.session!.isClosed)
+                  const CommaConnectionNote()
+                else
+                  Text(
+                    '같은 Wi-Fi 연결이 필요합니다.',
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
               Row(
                 children: [
                   Expanded(
                     child: TextField(
                       key: const ValueKey('vpn-view-link-code'),
                       controller: _code,
+                      enabled: _onWifi && !_busy,
                       keyboardType: TextInputType.number,
                       maxLength: 6,
                       decoration: const InputDecoration(
@@ -163,11 +170,12 @@ class _VpnViewLinkCardState extends State<VpnViewLinkCard> {
                   const SizedBox(width: 10),
                   FilledButton(
                     key: const ValueKey('vpn-view-link-get'),
-                    onPressed: _busy ? null : _get,
-                    child: const Text('받기'),
+                    onPressed: _busy || !_onWifi ? null : _get,
+                    child: const Text('코드 확인'),
                   ),
                 ],
               ),
+            ],
             if (_message case final message?)
               Padding(
                 padding: const EdgeInsets.only(top: 6),

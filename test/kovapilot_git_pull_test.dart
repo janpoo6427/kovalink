@@ -13,7 +13,7 @@ import 'support/fake_kova_git_gateway.dart';
 
 const _endpoint = 'http://192.168.0.40:8082';
 const _shadow = 'feature/longitudinal-shadow';
-const _park = 'P단에 두고 정지한 뒤 조향·종방향을 풀고, 콤마가 다른 업데이트를 하지 않을 때 바꿀 수 있어요.';
+const _park = 'P단에서 완전히 정차하고 조향·가감속 주행보조를 해제해 주세요. 진행 중인 업데이트가 없어야 변경할 수 있어요.';
 
 KovaGitPlan _plan({
   String branch = 'master',
@@ -95,7 +95,7 @@ void main() {
           _driving(pullEnabled: false, block: 'authorization'),
           _plan(mutationEnabled: false),
         ),
-        '등록한 휴대폰으로 연결해야 바꿀 수 있어요.',
+        '등록한 휴대폰에서만 변경할 수 있어요.',
       );
       expect(
         kovaApplyBlockReason(
@@ -178,7 +178,7 @@ void main() {
       expect(applyButton(tester).onPressed, isNull);
       expect(gateway.applyCalls, 0);
       gateway.applyEnabled = true;
-      await tester.tap(find.text('다시 물어보기'));
+      await tester.tap(find.text('다시 확인'));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('git-apply-ready')), findsOneWidget);
       expect(applyButton(tester).onPressed, isNotNull);
@@ -186,7 +186,7 @@ void main() {
       for (var i = 0; i < 10; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
-      expect(find.text('콤마가 새 버전을 받기 시작했어요.'), findsOneWidget);
+      expect(find.text('새 버전 다운로드를 시작했어요.'), findsOneWidget);
       expect(gateway.applies.single['branch'], 'master');
       expect(gateway.maintenance!['commit'], gateway.commitOf('master').sha);
 

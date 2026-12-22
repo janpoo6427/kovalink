@@ -33,7 +33,7 @@ class VehicleInfoDetails extends StatelessWidget {
       _entry(context, '빅모델', bigModelText),
       if (bigProvenanceText case final text?) _provenance('빅모델 출처', text),
       Text(
-        '모델 상태는 마지막 연결 때 확인한 정보입니다. 선택된 파일이나 다음 실행 설정을 실행 중인 모델명으로 표시하지 않습니다.',
+        '마지막 연결 때 확인한 모델 정보입니다.',
         style: Theme.of(context).textTheme.bodySmall,
       ),
       const Divider(height: 24),

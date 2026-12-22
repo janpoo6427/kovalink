@@ -64,6 +64,8 @@ void main() {
       ),
     );
     expect(find.text('kovaweb 열기'), findsOneWidget);
+    expect(find.text('콤마가 연결되어 있지 않습니다.'), findsNothing);
+    expect(find.textContaining('열 수 있어요'), findsNothing);
     await tester.tap(find.byKey(const ValueKey('kovaweb-open')));
     await tester.pump();
     expect(opened.map((u) => u.toString()), ['https://192.168.43.20:8085/']);
@@ -77,7 +79,7 @@ void main() {
       find.byKey(const ValueKey('kovaweb-open')),
     );
     expect(button.onPressed, isNull);
-    expect(find.text('콤마와 같은 Wi-Fi에 연결하면 열 수 있어요.'), findsOneWidget);
+    expect(find.text('콤마가 연결되어 있지 않습니다.'), findsOneWidget);
   });
 
   group('VPN card reads only', () {

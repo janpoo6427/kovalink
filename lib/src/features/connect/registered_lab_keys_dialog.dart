@@ -74,7 +74,7 @@ class _RegisteredLabKeysDialogState extends State<RegisteredLabKeysDialog> {
       if (mounted && _client.current) {
         setState(
           () => _message =
-              '응답을 확인하지 못했어요. 삭제가 저장됐을 수도 있어요. 자동 재시도하지 않아요. 목록을 새로 확인해 주세요.',
+              '응답을 확인하지 못했지만 삭제됐을 수 있어요. 자동으로 재시도하지 않으니 목록을 새로 확인해 주세요.',
         );
       }
     } finally {
@@ -109,16 +109,14 @@ class _RegisteredLabKeysDialogState extends State<RegisteredLabKeysDialog> {
             ),
             const SizedBox(height: 12),
             Text(
-              '삭제할 줄 수: ${key.occurrences}\n바이트가 같은 줄 ${key.occurrences}개만 삭제해요. 같은 지문이어도 옵션·주석이 다른 항목은 유지돼요.',
+              '삭제할 줄 수: ${key.occurrences}\n내용이 완전히 같은 줄만 지워요. 같은 지문이어도 옵션·주석이 다르면 남겨 둬요.',
             ),
             const SizedBox(height: 12),
             if (last) const Text('마지막 읽을 수 있는 키를 삭제하면 새 SSH 접속이 막힐 수 있어요.'),
-            const Text(
-              '기존 연결이 유지돼도 새 접속이 가능하다는 뜻은 아니에요. 이 작업은 SSH를 끄지 않아요. 켜진 SSH는 계속 켜져 있어요.',
-            ),
+            const Text('기존 연결이 유지돼도 새 접속은 안 될 수 있어요. 키를 지워도 SSH는 꺼지지 않아요.'),
             if (snapshot.unreadableLines > 0)
               Text(
-                '해석하지 못한 줄 ${snapshot.unreadableLines}개는 남겨 둬요. 모든 접속 권한이 사라진다고 보장할 수 없어요.',
+                '읽지 못한 줄 ${snapshot.unreadableLines}개는 남겨 둬요. 모든 접속 권한이 사라진다고 보장할 수 없어요.',
               ),
           ],
         ),
@@ -164,9 +162,7 @@ class _RegisteredLabKeysDialogState extends State<RegisteredLabKeysDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text(
-              '등록된 항목을 선택해 삭제해요. P·시동 꺼짐 상태에서만 변경할 수 있어요. SSH 자체는 끄지 않아요.',
-            ),
+            const Text('기어를 P에 놓고 시동을 꺼야 키를 지울 수 있어요. SSH는 꺼지지 않아요.'),
             if (_busy) const LinearProgressIndicator(),
             if (_message != null)
               Padding(
@@ -176,8 +172,8 @@ class _RegisteredLabKeysDialogState extends State<RegisteredLabKeysDialog> {
             if (snapshot != null) ...[
               Text(snapshot.sshEnabled ? 'SSH 켜짐' : 'SSH 꺼짐'),
               if (!snapshot.canChange)
-                const Text('지금은 삭제할 수 없어요. P·시동 꺼짐 상태에서 목록을 새로 확인해 주세요.'),
-              Text('해석하지 못한 줄: ${snapshot.unreadableLines}'),
+                const Text('지금은 삭제할 수 없어요. 기어를 P에 놓고 시동을 끈 뒤 목록을 새로 확인해 주세요.'),
+              Text('읽지 못한 줄: ${snapshot.unreadableLines}'),
               if (snapshot.unreadableLines > 0)
                 const Text('이 줄들은 삭제하지 않아요. 모든 접속 권한이 사라진다고 보장할 수 없어요.'),
               if (snapshot.keys.isEmpty) const Text('읽을 수 있는 등록 키가 없어요.'),

@@ -52,9 +52,7 @@ class _CustomPublicKeyDialogState extends State<CustomPublicKeyDialog> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (preview == null) ...[
-              const Text(
-                'SSH 공개키(.pub) 한 개를 붙여 넣으세요. 비밀키는 입력하지 마세요. 기존 키는 보존됩니다.',
-              ),
+              const Text('SSH 공개키(.pub) 한 개를 붙여 넣어 주세요. 비밀키는 넣지 마세요.'),
               const SizedBox(height: 12),
               TextField(
                 key: const ValueKey('lab-custom-input'),
@@ -81,7 +79,7 @@ class _CustomPublicKeyDialogState extends State<CustomPublicKeyDialog> {
               ),
               const SizedBox(height: 12),
               const Text(
-                '이 공개키를 추가하고 SSH를 켭니다. 짝이 되는 비밀키를 가진 쪽은 comma 계정으로 접속하고 sudo를 사용할 수 있어요. 신뢰하는 키인지 지문을 확인해 주세요. 기존 GitHub 키와 실험실 키는 보존됩니다.',
+                '키를 추가하면 SSH가 켜져요. 짝이 되는 비밀키를 가진 사람은 comma 계정으로 접속해 관리자 권한(sudo)을 쓸 수 있어요. 믿을 수 있는 키인지 지문을 확인해 주세요. 기존 GitHub 키와 실험실 키는 그대로 둬요.',
               ),
             ],
             if (_error case final error?) ...[

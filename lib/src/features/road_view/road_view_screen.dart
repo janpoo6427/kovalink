@@ -1221,7 +1221,7 @@ class RoadDisplayButton extends StatelessWidget {
   final RoadDisplayController controller;
   @override
   Widget build(BuildContext context) {
-    final destination = controller.showroom ? '로드뷰' : '쇼룸뷰';
+    final destination = controller.showroom ? '로드뷰' : '차량 3D 보기';
     return Tooltip(
       message: '$destination로 전환 · 화면만 변경',
       excludeFromSemantics: true,

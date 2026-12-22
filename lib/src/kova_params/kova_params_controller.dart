@@ -212,17 +212,17 @@ class KovaParamsController extends ChangeNotifier {
 
   static String writeLockReason(KovaWriteLock lock) => switch (lock) {
     KovaWriteLock.none => '',
-    KovaWriteLock.notConnected => '연결하면 바꿀 수 있어요.',
-    KovaWriteLock.stale => '다시 연결될 때까지 바꿀 수 없어요.',
+    KovaWriteLock.notConnected => '설정 연결을 확인할 수 없습니다.',
+    KovaWriteLock.stale => '최신 설정을 확인할 수 없습니다.',
     KovaWriteLock.needsPairing => '이 연결에는 설정을 바꿀 권한이 없어요.',
-    KovaWriteLock.appReadOnly => '앱에서는 보기만 해요. 기기 설정은 콤마 설정 웹(kovaweb)에서 바꿔요.',
+    KovaWriteLock.appReadOnly => '설정 변경은 콤마 설정 웹(kovaweb)에서 해 주세요.',
   };
 
   /// Per-setting line; the connection card shows [writeLockReason].
   static String _shortLockReason(KovaWriteLock lock) => switch (lock) {
     KovaWriteLock.none => '',
-    KovaWriteLock.notConnected => '연결하면 바꿀 수 있어요.',
-    KovaWriteLock.stale => '다시 연결될 때까지 바꿀 수 없어요.',
+    KovaWriteLock.notConnected => '설정 연결을 확인할 수 없습니다.',
+    KovaWriteLock.stale => '최신 설정을 확인할 수 없습니다.',
     KovaWriteLock.needsPairing => '보기만 할 수 있어요.',
     KovaWriteLock.appReadOnly => '보기만 할 수 있어요. kovaweb에서 바꿔요.',
   };

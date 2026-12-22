@@ -19,6 +19,10 @@ class FakeStream extends WebRtcRoadStream {
     notifyListeners();
   }
 
+  bool blocked = false;
+  @override
+  bool get cleanupBlocked => blocked;
+
   bool closed = false;
   @override
   void dispose() {
@@ -156,6 +160,42 @@ void main() {
       gateway.dispose();
     },
   );
+
+  testWidgets('diagnostic cleanup failure remains retryable', (tester) async {
+    final stream = FakeStream();
+    final gateway = GatewayController(roadStream: stream)
+      ..mode = GatewayMode.live
+      ..connectedEndpoint = 'ws://127.0.0.1:8082/v1/telemetry';
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(body: ConnectScreen(controller: gateway)),
+      ),
+    );
+    if (cameraPreviewEnabled &&
+        const bool.fromEnvironment('KOVALINK_CAMERA_DIAGNOSTICS')) {
+      final on = find.byKey(const ValueKey('camera-on'));
+      await tester.ensureVisible(on);
+      await tester.tap(on);
+      await tester.pump();
+      stream.blocked = true;
+      stream.publish(RoadStreamStatus.error);
+      await tester.pump();
+      final off = find.byKey(const ValueKey('camera-off'));
+      expect(tester.widget<OutlinedButton>(off).onPressed, isNotNull);
+      await tester.tap(off);
+      await tester.pump();
+      expect(stream.stops, 1);
+      stream.publish(RoadStreamStatus.error);
+      await tester.pump();
+      expect(tester.widget<OutlinedButton>(off).onPressed, isNotNull);
+      await tester.tap(off);
+      await tester.pump();
+      expect(stream.stops, 2);
+      stream.blocked = false;
+    }
+    await tester.pumpWidget(const SizedBox());
+    gateway.dispose();
+  });
 
   testWidgets(
     'camera toggle starts front stream and returns directly to road, not overlay',

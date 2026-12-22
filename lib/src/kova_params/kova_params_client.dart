@@ -244,7 +244,7 @@ String kovaRejectionReason(String code, String message) {
     'update_forbidden' when lower.contains('parked') =>
       'P에 두고 완전히 정차한 뒤 다시 해 주세요.',
     'update_forbidden' when lower.contains('offroad') =>
-      '연결된 콤마가 시동 OFF 조건으로 저장을 거부했어요. 시동을 끄지 않고 정차 중 저장하려면 정차 저장을 지원하는 kovapilot 버전이 필요해요.',
+      '이 버전에서는 시동을 꺼야 저장할 수 있어요. 시동을 켠 채 저장하려면 kovapilot을 업데이트해 주세요.',
     'update_forbidden' when lower.contains('read-only') =>
       '읽기 전용 항목이라 바꿀 수 없어요.',
     'update_forbidden' => '차에서 이 변경을 막았어요.',

@@ -50,8 +50,7 @@ class ModelTrialHistory {
   late final List<Map<String, dynamic>> failures;
 }
 
-const failedTrialWarning =
-    "이 기기에서 첫 주행 검사에 실패했던 모델입니다. 다시 고르면 검사를 처음부터 다시 받고, 또 실패하면 이전 모델로 돌아갑니다.";
+const failedTrialWarning = "이 콤마에서 주행 검사 실패 · 재선택 시 재검사 · 실패 시 이전 모델 복귀";
 
 class ModelChoice {
   ModelChoice(Object? raw) : data = object(raw) {
@@ -196,15 +195,15 @@ class ModelSnapshot {
         'paused'
             when job!['pause'] is Map && job!['pause']['reason'] == 'onroad' =>
           ['loading', 'trial', 'reverting'].contains(apply['state'])
-              ? '새 모델 검사 중 다운로드 대기 · 검사 후 서버가 허용하면 자동 재개'
+              ? '새 모델 검사 중 · 검사가 끝나고 다운로드가 허용되면 재개'
               : '다운로드 일시정지 · 완전히 정차하고 주행보조를 해제하면 자동 재개',
-        'paused' => '다운로드 일시정지 · 검증 후 다음 시동 적용',
-        'downloading' => '받는 중(출발하면 멈춤) · 검증 후 시동 끄면 다음 시동부터',
-        'verifying' => '파일 검증 중 · 다음 시동 적용 대기',
-        _ => '다운로드 대기 · 정차 중 받기 가능 · 시동 끄면 다음 시동부터',
+        'paused' => '다운로드 일시정지',
+        'downloading' => '다운로드 중 · 출발하면 일시정지',
+        'verifying' => '파일 검사 중',
+        _ => '다운로드 대기 · 정차 후 시작',
       };
       lines.add(
-        '${_modelName(job!['modelId'])} · 예약됨 · $phase · 적용은 시동 끈 뒤 다음 시동부터',
+        '${_modelName(job!['modelId'])} · 예약됨 · $phase · 파일 검사 후, 시동을 껐다 켜면 적용',
       );
     }
     // At the next ignition after the offroad swap, next is cleared while
@@ -259,8 +258,7 @@ String? modelErrorCode(Object? value) =>
 String reasonText(Object? code) => switch (code) {
   'already_current' => '현재 선택된 모델',
   'already_next' => '이미 적용 예약됨',
-  'egpu_not_seen' =>
-    '현재 버전에서 eGPU 모델 실행 확인이 필요합니다. 작은 모델 주행으로는 확인되지 않으며, 확인 후에도 다른 선택 제한은 유지됩니다.',
+  'egpu_not_seen' => '현재 버전의 eGPU 실행 확인 필요 · 작은 모델 제외 · 다른 제한 가능',
   'target_not_supported' => '이번 판에서 교체 미지원',
   'runtime_mismatch' || 'runtime_unverified' => '실행 환경 호환성 미확인',
   'warp_mismatch' => '영상 변환 호환성 불일치',
@@ -281,7 +279,7 @@ String reasonText(Object? code) => switch (code) {
   'no_active_download' => '진행 중인 다운로드가 없음',
   'not_retryable' => '이 작업은 재시도할 수 없습니다. 최신 상태를 확인하세요.',
   'job_not_cancellable' => '중단할 수 없는 다운로드 작업',
-  'unknown_model' => '목록에 없는 모델입니다. 목록을 새로 읽어 주세요.',
+  'unknown_model' => '목록에 없는 모델 · 새로고침 필요',
   'unknown_job' => '찾을 수 없는 다운로드 작업입니다. 상태를 새로 읽어 주세요.',
   'frame_drop' => '첫 주행 검사에서 프레임 손실 또는 느린 실행 감지',
   'load_failed' => '모델을 불러오지 못함',
