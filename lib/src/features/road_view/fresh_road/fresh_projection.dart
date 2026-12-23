@@ -1,12 +1,13 @@
 import 'dart:math' as math;
 import 'dart:ui';
+import '../scene3d/scene_camera.dart' show V3, TopDownCamera;
 
 import '../../../models/road_scene.dart';
 
 /// Independent display camera. Coordinates remain meters, left-positive.
 /// This is not the physical video camera and never rewrites telemetry.
 class FreshProjection {
-  FreshProjection(this.size, {Rect? viewport})
+  FreshProjection(this.size, {Rect? viewport, this.topDown})
     : viewport = viewport ?? Offset.zero & size,
       focal = math.min(
         (viewport?.width ?? size.width) * .92,
@@ -14,6 +15,7 @@ class FreshProjection {
       );
 
   final Rect viewport;
+  final TopDownCamera? topDown;
   // Reference chase framing: one camera for every metric object. On a narrow
   // screen preserve the ego's lower-center anchor without changing geometry.
   Offset get center => Offset(
@@ -37,12 +39,18 @@ class FreshProjection {
   static bool valid(ScenePoint p) =>
       p.forwardMeters.isFinite && p.leftMeters.isFinite && p.upMeters.isFinite;
 
-  double depth(ScenePoint p) =>
-      (p.forwardMeters + cameraBack) * _cos +
-      (cameraHeight - p.upMeters) * _sin;
+  double depth(ScenePoint p) => topDown != null
+      ? 1000 - p.upMeters
+      : (p.forwardMeters + cameraBack) * _cos +
+            (cameraHeight - p.upMeters) * _sin;
 
   Offset? project(ScenePoint p) {
     if (!valid(p)) return null;
+    if (topDown case final camera?) {
+      return camera
+          .project(V3(p.forwardMeters, p.leftMeters, p.upMeters))
+          ?.offset;
+    }
     final d = depth(p);
     if (!d.isFinite || d < near - 1e-9) return null;
     final vertical =

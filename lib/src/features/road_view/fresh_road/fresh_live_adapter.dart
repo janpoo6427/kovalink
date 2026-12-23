@@ -18,9 +18,11 @@ abstract final class FreshLiveAdapter {
   static Rect? egoBounds(
     Size size, {
     Rect? viewport,
+    TopDownCamera? topDown,
     VehicleModelLoadResult? egoModel,
-  }) =>
-      FreshEgoModel(egoModel).bounds(FreshProjection(size, viewport: viewport));
+  }) => FreshEgoModel(
+    egoModel,
+  ).bounds(FreshProjection(size, viewport: viewport, topDown: topDown));
 }
 
 /// Existing marker camera interface, matched to FreshProjection exactly.
@@ -48,12 +50,14 @@ class FreshWarningPainter extends CustomPainter {
     required this.scene,
     required this.frame,
     this.fontFamily,
+    this.topDown,
     this.viewport,
     this.egoModel,
   });
   final VehicleModelLoadResult? egoModel;
   final RoadScene scene;
   final DirectorFrame frame;
+  final TopDownCamera? topDown;
   final String? fontFamily;
   final Rect? viewport;
 
@@ -68,19 +72,21 @@ class FreshWarningPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     if (!scene.telemetryFresh || size.isEmpty) return;
-    final camera = FreshMarkerCamera(size, viewport: viewport);
+    final camera = topDown ?? FreshMarkerCamera(size, viewport: viewport);
     final raw = warningScene;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    SceneMarkers.paintBlindSpots(
-      canvas,
-      camera,
-      raw,
-      frame.blindSpots,
-      egoLength: FreshEgoModel(egoModel).length,
-      egoWidth: FreshEgoModel(egoModel).width,
-      timeSeconds: scene.monotonicTimeNanos / 1e9,
-    );
+    if (topDown == null) {
+      SceneMarkers.paintBlindSpots(
+        canvas,
+        camera,
+        raw,
+        frame.blindSpots,
+        egoLength: FreshEgoModel(egoModel).length,
+        egoWidth: FreshEgoModel(egoModel).width,
+        timeSeconds: scene.monotonicTimeNanos / 1e9,
+      );
+    }
     SceneMarkers.paintLeadBubble(
       canvas,
       camera,
@@ -98,5 +104,6 @@ class FreshWarningPainter extends CustomPainter {
       !identical(frame, old.frame) ||
       fontFamily != old.fontFamily ||
       viewport != old.viewport ||
+      topDown != old.topDown ||
       !identical(egoModel, old.egoModel);
 }

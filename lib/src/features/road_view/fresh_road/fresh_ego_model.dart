@@ -104,6 +104,7 @@ class FreshEgoModel {
       profile,
       p.size,
       p.viewport,
+      p.topDown != null,
       night,
       scene.brakeActive,
       left,
@@ -114,18 +115,20 @@ class FreshEgoModel {
       final recorder = PictureRecorder();
       VehicleMeshPainter.paint(
         canvas: Canvas(recorder),
-        camera: PerspectiveCamera(
-          eye: const V3(
-            -FreshProjection.cameraBack,
-            0,
-            FreshProjection.cameraHeight,
-          ),
-          pitchRadians: .28,
-          focalPixels: p.focal,
-          center: p.center,
-          nearDepth: FreshProjection.near,
-          viewportSize: p.size,
-        ),
+        camera:
+            p.topDown ??
+            PerspectiveCamera(
+              eye: const V3(
+                -FreshProjection.cameraBack,
+                0,
+                FreshProjection.cameraHeight,
+              ),
+              pitchRadians: .28,
+              focalPixels: p.focal,
+              center: p.center,
+              nearDepth: FreshProjection.near,
+              viewportSize: p.size,
+            ),
         palette: ScenePalette.resolve(
           night ? SceneTheme.night : SceneTheme.clear,
           RoadType.highway,

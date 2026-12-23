@@ -55,6 +55,15 @@ class GatewayController extends ChangeNotifier {
   WebSocket? _socket;
   StreamSubscription<dynamic>? _socketSubscription;
 
+  /// Only the verified comma session can supply the live bird's-eye display.
+  /// Demo, unauthenticated development sockets and expired data are not inputs.
+  bool get hasLiveCommaScene =>
+      mode == GatewayMode.live &&
+      gatewayAuthenticated &&
+      !telemetryStale &&
+      lastTelemetryAt != null &&
+      scene.telemetryFresh;
+
   bool get canEditSettings => mode == GatewayMode.live && gatewayAuthenticated;
 
   /// Notifies when the connection changes (mode, error, address, sign-in,

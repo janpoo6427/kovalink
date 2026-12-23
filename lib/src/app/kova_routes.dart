@@ -28,6 +28,7 @@ abstract final class KovaRoutes {
   static const settingsInstall = '/settings/install';
   static const settingsSession = '/settings/session';
   static const settingsKovapilot = '/settings/kovapilot';
+  static const vehicleSignals = '/settings/app/vehicle-signals';
   static const diagnostics = '/settings/app/diagnostics';
   static const kovapilotInfo = '/settings/kovapilot/info';
   static const kovapilotVersion = '/settings/kovapilot/version';
