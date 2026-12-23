@@ -33,6 +33,7 @@ class AppSettings {
   const AppSettings({
     this.lastSettingsTab = SettingsTab.app,
     this.speedUnit = SpeedUnit.kph,
+    this.gatewayBev = false,
     this.viewpoint = SceneViewpoint.chase,
     this.sceneTheme = SceneTheme.clear,
     this.appTheme = AppThemeMode.light,
@@ -75,6 +76,7 @@ class AppSettings {
   /// Last opened settings tab; old/invalid files default to the app tab.
   final SettingsTab lastSettingsTab;
   final SpeedUnit speedUnit;
+  final bool gatewayBev;
   final SceneViewpoint viewpoint;
   final SceneTheme sceneTheme;
   final AppThemeMode appTheme;
@@ -165,6 +167,7 @@ class AppSettings {
   AppSettings copyWith({
     SettingsTab? lastSettingsTab,
     SpeedUnit? speedUnit,
+    bool? gatewayBev,
     SceneViewpoint? viewpoint,
     SceneTheme? sceneTheme,
     AppThemeMode? appTheme,
@@ -195,6 +198,7 @@ class AppSettings {
     ),
     lastSettingsTab: lastSettingsTab ?? this.lastSettingsTab,
     speedUnit: speedUnit ?? this.speedUnit,
+    gatewayBev: gatewayBev ?? this.gatewayBev,
     viewpoint: viewpoint ?? this.viewpoint,
     sceneTheme: sceneTheme ?? this.sceneTheme,
     appTheme: appTheme ?? this.appTheme,
@@ -234,6 +238,7 @@ class AppSettings {
     'lastSettingsTab': lastSettingsTab.name,
     'favoriteSettingKeys': favoriteSettingKeys.toList()..sort(),
     'speedUnit': speedUnit.name,
+    'gatewayBev': gatewayBev,
     'viewpoint': viewpoint.name,
     'sceneTheme': sceneTheme.name,
     'appTheme': appTheme.name,
@@ -305,6 +310,7 @@ class AppSettings {
         pick(SettingsTab.values, 'lastSettingsTab', defaults.lastSettingsTab),
       ),
       speedUnit: pick(SpeedUnit.values, 'speedUnit', defaults.speedUnit),
+      gatewayBev: flag('gatewayBev', false),
       viewpoint: pick(SceneViewpoint.values, 'viewpoint', defaults.viewpoint),
       sceneTheme: pick(SceneTheme.values, 'sceneTheme', defaults.sceneTheme),
       appTheme: pick(AppThemeMode.values, 'appTheme', defaults.appTheme),

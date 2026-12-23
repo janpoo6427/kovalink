@@ -40,6 +40,7 @@ class RoadViewScreen extends StatefulWidget {
     this.vehicleModel,
     this.kovaParams,
     this.vehicleSupport,
+    this.gatewayBev = false,
     this.viewpoint = SceneViewpoint.chase,
     this.theme = SceneTheme.clear,
     this.layers = const SceneLayers(),
@@ -68,6 +69,7 @@ class RoadViewScreen extends StatefulWidget {
 
   /// Loaded model pack. Null keeps the bundled default pack.
   final ValueListenable<VehicleModelLoadResult>? vehicleModel;
+  final bool gatewayBev;
   final SceneViewpoint viewpoint;
   final SceneTheme theme;
   final SceneLayers layers;
@@ -208,6 +210,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     return FreshLiveAdapter.egoBounds(
       size,
       viewport: _freshViewport(widget.controller.scene, size),
+      topDown: _birdsEye ? TopDownCamera(size) : null,
       egoModel: _vehicleModel,
     );
   }
@@ -390,10 +393,13 @@ class _RoadViewScreenState extends State<RoadViewScreen>
         return LayoutBuilder(
           builder: (context, constraints) {
             final compact = constraints.maxWidth < 680;
+            final birdsEye = _birdsEye;
             final roadFrame = _director.update(
               scene,
               constraints.biggest,
-              viewpoint: SceneViewpoint.chase,
+              viewpoint: birdsEye
+                  ? SceneViewpoint.topDown
+                  : SceneViewpoint.chase,
               vehicle: _vehicleModel.profile,
             );
             // The navigation dock owns real space, not an overlay over the ego.
@@ -494,6 +500,9 @@ class _RoadViewScreenState extends State<RoadViewScreen>
                       freshStyle: _freshRoute,
                       night: widget.theme == SceneTheme.night,
                       freshViewport: _freshViewport(scene, constraints.biggest),
+                      topDown: birdsEye
+                          ? roadFrame.camera as TopDownCamera
+                          : null,
                       projectedEgo:
                           mode == RoadViewMode.scene &&
                               (_freshRoute ||
@@ -689,12 +698,82 @@ class _RoadViewScreenState extends State<RoadViewScreen>
     ),
   );
 
+  bool get _birdsEye =>
+      widget.gatewayBev &&
+      _freshRoute &&
+      !_parkTarget &&
+      _studioOpacity == 0 &&
+      widget.controller.hasLiveCommaScene;
+
   Widget _buildRoadSurface(
     RoadScene scene,
     DirectorFrame frame,
     NoticeArea notice,
     Size size,
   ) {
+    if (_birdsEye) {
+      final bsd = scene.autoLaneChange;
+      final fresh = bsd?.blindSpotFresh == true;
+      final notices = [
+        if (scene.signals.door == true) '문 열림',
+        if (fresh && bsd?.blindSpotLeft == true) '왼쪽 사각지대',
+        if (fresh && bsd?.blindSpotRight == true) '오른쪽 사각지대',
+        if (!fresh || bsd?.blindSpotLeft == null || bsd?.blindSpotRight == null)
+          '사각지대 미수신',
+      ];
+      return RepaintBoundary(
+        key: const ValueKey('gateway-bev'),
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            CustomPaint(
+              painter: FreshRoadPainter(
+                scene: scene,
+                night: SceneLook.resolve(widget.theme, scene.roadType).night,
+                layers: widget.layers,
+                egoModel: _vehicleModel,
+                bevCamera: frame.camera as TopDownCamera,
+                blindSpots: widget.layers.objects ? frame.blindSpots : const [],
+              ),
+              foregroundPainter: widget.layers.objects
+                  ? FreshWarningPainter(
+                      scene: scene,
+                      frame: frame,
+                      topDown: frame.camera as TopDownCamera,
+                      fontFamily: DefaultTextStyle.of(context).style.fontFamily,
+                    )
+                  : null,
+            ),
+            if (notices.isNotEmpty)
+              Align(
+                alignment: const Alignment(0, .28),
+                child: IgnorePointer(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: const Color(0xcc20242a),
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 3,
+                      ),
+                      child: Text(
+                        notices.join(' · '),
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
     if (!_freshRoute) {
       if (_parkTarget || frame.showroom > 0) {
         return _buildShowroomSurface(

@@ -265,6 +265,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
               controller: widget.controller,
               kovaParams: widget.kovaParams,
               vehicleModel: widget.vehicleModel,
+              gatewayBev: value.gatewayBev,
               viewpoint: value.viewpoint,
               theme: value.sceneTheme,
               layers: value.layers,

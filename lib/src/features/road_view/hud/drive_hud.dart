@@ -1,3 +1,4 @@
+import '../scene3d/scene_camera.dart' show TopDownCamera;
 import 'lane_guidance_strip.dart';
 import 'section_average_line.dart';
 import '../fresh_road/fresh_projection.dart';
@@ -107,6 +108,7 @@ class DriveHud extends StatelessWidget {
     this.freshStyle = false,
     this.night = false,
     this.freshViewport,
+    this.topDown,
     super.key,
   });
 
@@ -116,6 +118,7 @@ class DriveHud extends StatelessWidget {
   final bool freshStyle;
   final bool night;
   final Rect? freshViewport;
+  final TopDownCamera? topDown;
 
   final bool lowHeightRail;
   final RoadScene scene;
@@ -223,7 +226,11 @@ class DriveHud extends StatelessWidget {
       final lead = scene.leadObject;
       final leadTop = lead == null
           ? null
-          : FreshProjection(size, viewport: freshViewport).project(
+          : FreshProjection(
+              size,
+              viewport: freshViewport,
+              topDown: topDown,
+            ).project(
               ScenePoint(
                 forwardMeters: lead.distanceMeters + lead.length * .4,
                 leftMeters: lead.leftMeters,

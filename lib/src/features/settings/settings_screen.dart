@@ -45,6 +45,7 @@ class SettingsScreen extends StatefulWidget {
     this.library,
     this.modelPicker = pickModelFileWithSystemPicker,
     this.kovaParams,
+    this.onOpenVehicleSignals,
     this.initialTab,
     this.onTabSelected,
     this.onOpenConnect,
@@ -87,6 +88,7 @@ class SettingsScreen extends StatefulWidget {
 
   /// Bottom bar 로드뷰: back to the drive screen. Null pops this page when
   /// there is one under it.
+  final VoidCallback? onOpenVehicleSignals;
   final VoidCallback? onOpenRoadView;
 
   /// kovalink_webtab_1217: the kovapilot tab is the picked comma's kovaweb
@@ -487,6 +489,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (settings == null) return _homeChildren(context);
     return [
       _ConnectionOptions(settings: settings),
+      if (widget.onOpenVehicleSignals != null)
+        ListTile(
+          title: const Text('차량 신호'),
+          subtitle: const Text('콤마에서 받은 현재 상태'),
+          trailing: const Icon(Icons.chevron_right),
+          onTap: widget.onOpenVehicleSignals,
+        ),
       _RoadViewScreenSection(settings: settings),
       _LayerSection(settings: settings),
       _ShowroomSection(settings: settings),
@@ -1352,14 +1361,23 @@ class _RoadViewScreenSection extends StatelessWidget {
       children: [
         const _SectionTitle('로드뷰 화면'),
         const _SectionNote(
-          '로드뷰는 새 후방 시점을 사용합니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
+          '로드뷰 시점 스위치를 켜면 콤마에서 받은 도로를 버드아이뷰로 봅니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
         ),
         Card(
           child: Column(
             children: [
-              const ListTile(
-                title: Text('로드뷰 시점'),
-                subtitle: Text('새 로드뷰 · 후방 시점'),
+              SwitchListTile(
+                title: const Text('로드뷰 시점'),
+                secondary: const Tooltip(
+                  message: '버드아이뷰',
+                  child: Icon(Icons.map_outlined),
+                ),
+                subtitle: Text(
+                  value.gatewayBev ? '버드아이뷰 · 콤마 차량 데이터' : '새 로드뷰 · 후방 시점',
+                ),
+                value: value.gatewayBev,
+                onChanged: (enabled) =>
+                    settings.update((s) => s.copyWith(gatewayBev: enabled)),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),

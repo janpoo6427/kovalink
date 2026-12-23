@@ -644,6 +644,33 @@ class SectionAverage {
   }
 }
 
+/// Values reported by the gateway; absence never means off.
+class VehicleSignals {
+  const VehicleSignals({
+    this.left,
+    this.right,
+    this.brake,
+    this.door,
+    this.steering,
+  });
+  final bool? left, right, brake, door;
+  final double? steering;
+  factory VehicleSignals.fromJson(Map<String, dynamic> json) {
+    bool? bit(String name) => switch (json[name]) {
+      final bool v => v,
+      _ => null,
+    };
+    final angle = json['steeringAngleDegrees'];
+    return VehicleSignals(
+      left: bit('leftBlinker'),
+      right: bit('rightBlinker'),
+      brake: bit('brakeActive'),
+      door: bit('doorOpen'),
+      steering: angle is num && angle.isFinite ? angle.toDouble() : null,
+    );
+  }
+}
+
 class RoadScene {
   const RoadScene({
     required this.monotonicTimeNanos,
@@ -654,6 +681,7 @@ class RoadScene {
     this.preparing = false,
     this.engagementKnown = true,
     this.telemetryFresh = true,
+    this.signals = const VehicleSignals(),
     this.plannedPathReported = true,
     this.navigationReported = true,
     this.objectsReported = true,
@@ -745,6 +773,7 @@ class RoadScene {
   /// Availability is separate from a confirmed false/empty observation.
   final bool engagementKnown;
   final bool telemetryFresh;
+  final VehicleSignals signals;
   final bool plannedPathReported;
   final bool navigationReported;
   final bool objectsReported;
@@ -813,6 +842,7 @@ class RoadScene {
     engaged: engaged,
     engagementKnown: engagementKnown,
     telemetryFresh: telemetryFresh,
+    signals: signals,
     plannedPathReported: plannedPathReported,
     navigationReported: navigationReported,
     objectsReported: objectsReported,
@@ -964,6 +994,7 @@ class RoadScene {
           .toDouble(),
       engaged: json['engaged'] as bool? ?? false,
       engagementKnown: json['engaged'] is bool,
+      signals: VehicleSignals.fromJson(json),
       plannedPathReported: json.containsKey('plannedPath'),
       navigationReported: json.containsKey('navigation'),
       objectsReported: json.containsKey('objects'),

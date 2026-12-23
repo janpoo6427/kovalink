@@ -2,6 +2,7 @@ import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/features/settings/vehicle_signals.dart';
 import 'package:kovalink/src/features/connect/connect_screen.dart';
 import 'package:kovalink/src/features/kovapilot_git/kovapilot_version_screen.dart';
 import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
@@ -83,6 +84,7 @@ class KovaLinkPages {
         null => null,
       },
       KovaRoutes.connect => connectPage(),
+      KovaRoutes.vehicleSignals => vehicleSignalsPage(),
       KovaRoutes.diagnostics => RendererDiagnosticsPage.route(),
       KovaRoutes.kovapilotVersion => KovapilotVersionScreen.route(
         endpoint: kovaParams?.endpoint ?? settings?.value.settingsEndpoint,
@@ -110,6 +112,15 @@ class KovaLinkPages {
     ),
   );
 
+  Route<void> vehicleSignalsPage() => KovaPageRoute(
+    name: KovaRoutes.vehicleSignals,
+    builder: (_) => KovaPage(
+      title: '차량 신호',
+      backTooltip: KovaRoutes.backToSettings,
+      child: VehicleSignalsView(controller: controller),
+    ),
+  );
+
   Route<void> settingsPage(SettingsTab tab, {bool instant = false}) =>
       KovaPageRoute(
         name: settingsRoute(tab),
@@ -132,6 +143,8 @@ class KovaLinkPages {
               link: link,
               autoConnect: autoConnect,
               kovawebCookies: kovawebCookies,
+              onOpenVehicleSignals: () =>
+                  KovaRoutes.open(context, vehicleSignalsPage()),
               onOpenConnect: () =>
                   KovaRoutes.open(context, connectPage(fromSettings: true)),
               onOpenRoadView: () =>
