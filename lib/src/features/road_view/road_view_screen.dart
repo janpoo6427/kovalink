@@ -1,4 +1,6 @@
 import 'fresh_road/fresh_live_adapter.dart';
+import 'package:kovalink/src/services/bev_feed.dart';
+import 'bev_drive_view.dart';
 import 'fresh_road/fresh_road_painter.dart';
 import 'package:kovalink/src/services/vehicle_support_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
@@ -41,6 +43,8 @@ class RoadViewScreen extends StatefulWidget {
     this.kovaParams,
     this.vehicleSupport,
     this.gatewayBev = true,
+    this.bevFeed,
+    this.enableLegacyRoadForTesting = false,
     this.viewpoint = SceneViewpoint.chase,
     this.theme = SceneTheme.clear,
     this.layers = const SceneLayers(),
@@ -73,6 +77,11 @@ class RoadViewScreen extends StatefulWidget {
   /// Defaults to live BEV; false is reserved for legacy renderer test captures.
   /// Production preferences cannot disable BEV.
   final bool gatewayBev;
+  final BevFeed? bevFeed;
+
+  /// Explicit legacy mapper/capture testing only; never passed by app routes.
+  @visibleForTesting
+  final bool enableLegacyRoadForTesting;
   final SceneViewpoint viewpoint;
   final SceneTheme theme;
   final SceneLayers layers;
@@ -153,6 +162,12 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       if (!_freshRoute || _studioOpacity == 0) _gpuVerified = false;
       if (target && _showroom.value == 0) _parkOrbit = 0;
       _parkTarget = target;
+      // Native and showroom are separate renderers: no transient Flutter
+      // road underneath or duplicated HUD during a native/park transition.
+      if (!widget.enableLegacyRoadForTesting && widget.gatewayBev) {
+        _showroom.value = target ? 1 : 0;
+        return;
+      }
       // Continue from the current camera, even during a quick P-D-P change.
       _showroom.animateTo(
         target ? 1 : 0,
@@ -392,12 +407,31 @@ class _RoadViewScreenState extends State<RoadViewScreen>
       listenable: Listenable.merge([
         widget.controller,
         widget.controller.roadStream,
+        _display,
+        ?widget.bevFeed,
         _showroom,
         ?widget.kovaParams,
         ?widget.vehicleSupport,
         ?widget.vehicleModel,
       ]),
       builder: (context, _) {
+        if (!widget.enableLegacyRoadForTesting &&
+            widget.gatewayBev &&
+            mode == RoadViewMode.scene &&
+            !_display.showroom) {
+          return Stack(
+            fit: StackFit.expand,
+            children: [
+              NativeBevScene(feed: widget.bevFeed),
+              if (widget.displayController == null)
+                Positioned(
+                  right: 18,
+                  bottom: 22,
+                  child: RoadDisplayButton(controller: _display),
+                ),
+            ],
+          );
+        }
         // Preserve idle showroom geometry; never expose its placeholder
         // zero speed / disengagement as live truth in the road or camera HUD.
         final scene = _offlineShowroom
@@ -712,6 +746,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
   );
 
   bool get _birdsEye =>
+      widget.enableLegacyRoadForTesting &&
       widget.gatewayBev &&
       _freshRoute &&
       !_parkTarget &&

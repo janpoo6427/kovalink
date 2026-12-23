@@ -27,7 +27,16 @@ if (hasUploadSigning) {
     }
 }
 
+// Pinned PR4 module only: no external module/phone-vision substitution.
+val bevModule = rootProject.file("bev_view")
+require(bevModule.resolve("java").isDirectory)
+
 android {
+    sourceSets.getByName("main") {
+        java.srcDir(bevModule.resolve("java"))
+        assets.srcDir(bevModule.resolve("assets"))
+        jniLibs.srcDir(bevModule.resolve("jniLibs"))
+    }
     signingConfigs {
         if (hasUploadSigning) {
             create("upload") {
@@ -62,6 +71,7 @@ android {
         release {
             // Preserve existing sideload builds; Play mode above fails closed.
             signingConfig = signingConfigs.getByName(if (hasUploadSigning) "upload" else "debug")
+            proguardFile(bevModule.resolve("proguard.pro"))
         }
     }
 
@@ -86,6 +96,7 @@ flutter {
 }
 
 dependencies {
+    implementation(fileTree(bevModule.resolve("libs")) { include("*.jar") })
     // kovalink_webtab_fix4: WebView profiles for kovaweb (KovawebProfilePlugin.kt).
     // Exactly the androidx.webkit webview_flutter_android 4.14.1 builds with
     // (its android/build.gradle.kts) - no other version.

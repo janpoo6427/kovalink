@@ -120,6 +120,7 @@ void main() {
         await t.pumpWidget(
           MaterialApp(
             home: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: g,
               displayController: display,
               renderQuality: gpu ? RenderQuality.auto : RenderQuality.saver,
@@ -184,6 +185,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: g,
             displayController: display,
             gpuViewHost: host,
@@ -222,6 +224,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: g,
             displayController: display,
             gpuViewHost: host,
@@ -263,6 +266,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: g,
             renderQuality: RenderQuality.saver,
           ),
@@ -304,6 +308,7 @@ void main() {
           home: MediaQuery(
             data: const MediaQueryData(disableAnimations: true),
             child: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: g,
               displayController: display,
               renderQuality: RenderQuality.saver,
@@ -357,7 +362,11 @@ void main() {
             debugShowCheckedModeBanner: false,
             home: RepaintBoundary(
               key: boundary,
-              child: KovaLinkHome(controller: g, settings: settings),
+              child: KovaLinkHome(
+                enableLegacyRoadForTesting: true,
+                controller: g,
+                settings: settings,
+              ),
             ),
           ),
         );

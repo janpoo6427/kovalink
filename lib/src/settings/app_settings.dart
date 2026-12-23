@@ -78,7 +78,8 @@ class AppSettings {
   final SettingsTab lastSettingsTab;
   final SpeedUnit speedUnit;
 
-  /// BEV is the default road view. Legacy false values no longer opt out.
+  /// PR4 native BEV is the default road view. Legacy false values no longer opt out.
+  /// Availability never substitutes the old Flutter top-down painter.
   bool get gatewayBev => true;
   final SceneViewpoint viewpoint;
   final SceneTheme sceneTheme;

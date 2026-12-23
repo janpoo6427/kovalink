@@ -64,7 +64,7 @@ void main() {
       )
       .mode;
   final camera = find.byKey(const ValueKey('road-view-mode-button'));
-  final bev = find.byKey(const ValueKey('gateway-bev'));
+  final bev = find.byKey(const ValueKey('native-bev'));
   Future<void> staleFresh(WidgetTester t, AutoFeed feed) async {
     feed.telemetryStale = true;
     feed.notifyListeners();
@@ -80,7 +80,7 @@ void main() {
         final x = await mount(t, savedBev: saved);
         expect(x.stream.starts, 0);
         expect(bev, findsOneWidget);
-        expect(find.text('문 열림 · 오른쪽 사각지대'), findsOneWidget);
+        expect(find.textContaining('네이티브 BEV 사용 불가'), findsWidgets);
         await t.tap(camera);
         await t.pump();
         expect(x.stream.starts, 1);

@@ -1361,7 +1361,7 @@ class _RoadViewScreenSection extends StatelessWidget {
       children: [
         const _SectionTitle('로드뷰 화면'),
         const _SectionNote(
-          '로드뷰는 콤마에서 받은 도로를 버드아이뷰로 표시합니다. 카메라는 로드뷰의 카메라 버튼으로만 켭니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
+          '로드뷰는 PR4 네이티브 버드아이뷰입니다. Android 8 이상에서 확인된 현재 콤마의 기존 주행 데이터를 사용하며, 미수신 값은 알 수 없음으로 표시합니다. 카메라는 로드뷰의 카메라 버튼으로만 켭니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
         ),
         Card(
           child: Column(
@@ -1369,7 +1369,7 @@ class _RoadViewScreenSection extends StatelessWidget {
               const ListTile(
                 title: Text('로드뷰 시점'),
                 leading: Icon(Icons.map_outlined),
-                subtitle: Text('버드아이뷰 · 기본 로드뷰 · 콤마 차량 데이터'),
+                subtitle: Text('네이티브 버드아이뷰 · 기본 로드뷰 · 기존 콤마 주행 데이터'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),

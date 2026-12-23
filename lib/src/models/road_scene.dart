@@ -680,6 +680,7 @@ class RoadScene {
     required this.engaged,
     this.preparing = false,
     this.engagementKnown = true,
+    this.setSpeedKnown = true,
     this.telemetryFresh = true,
     this.signals = const VehicleSignals(),
     this.plannedPathReported = true,
@@ -772,6 +773,7 @@ class RoadScene {
 
   /// Availability is separate from a confirmed false/empty observation.
   final bool engagementKnown;
+  final bool setSpeedKnown;
   final bool telemetryFresh;
   final VehicleSignals signals;
   final bool plannedPathReported;
@@ -841,6 +843,7 @@ class RoadScene {
     steeringAngleDegrees: steeringAngleDegrees,
     engaged: engaged,
     engagementKnown: engagementKnown,
+    setSpeedKnown: setSpeedKnown,
     telemetryFresh: telemetryFresh,
     signals: signals,
     plannedPathReported: plannedPathReported,
@@ -994,6 +997,8 @@ class RoadScene {
           .toDouble(),
       engaged: json['engaged'] as bool? ?? false,
       engagementKnown: json['engaged'] is bool,
+      setSpeedKnown:
+          json['setSpeedMps'] is num && (json['setSpeedMps'] as num).isFinite,
       signals: VehicleSignals.fromJson(json),
       plannedPathReported: json.containsKey('plannedPath'),
       navigationReported: json.containsKey('navigation'),

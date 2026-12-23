@@ -32,7 +32,7 @@ void main() {
   ]) {
     for (final scale in [1.0, 2.0]) {
       for (final night in [false, true]) {
-        testWidgets('production home default $size scale=$scale night=$night', (
+        testWidgets('explicit legacy mapper home $size scale=$scale night=$night', (
           t,
         ) async {
           await loadReviewFonts();
@@ -115,6 +115,7 @@ void main() {
               home: RepaintBoundary(
                 key: key,
                 child: KovaLinkHome(
+                  enableLegacyRoadForTesting: true,
                   controller: g,
                   settings: settings,
                   vehicleModel: model,
@@ -213,6 +214,7 @@ void main() {
             home: MediaQuery(
               data: const MediaQueryData(disableAnimations: true),
               child: RoadViewScreen(
+                enableLegacyRoadForTesting: true,
                 controller: g,
                 vehicleModel: model,
                 theme: theme,

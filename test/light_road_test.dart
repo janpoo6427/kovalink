@@ -54,6 +54,7 @@ void main() {
         await t.pumpWidget(
           MaterialApp(
             home: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: controller,
               renderQuality: quality,
               nativeVehicleOverlay: true,
@@ -97,6 +98,7 @@ void main() {
       var calls = 0;
       Widget screen() => MaterialApp(
         home: RoadViewScreen(
+          enableLegacyRoadForTesting: true,
           controller: controller,
           gpuSurfaceBuilder: (_, request) {
             calls++;

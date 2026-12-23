@@ -41,6 +41,7 @@ void main() {
             child: child!,
           ),
           home: KovaLinkHome(
+            enableLegacyRoadForTesting: true,
             simulateDisplayModes: true,
             controller: controller,
             settings: settings,

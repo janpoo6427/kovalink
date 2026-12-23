@@ -206,6 +206,7 @@ void main() {
             snapshot.lastTelemetryAt = DateTime.now();
             await mount(
               KovaLinkHome(
+                enableLegacyRoadForTesting: true,
                 controller: snapshot,
                 settings: settings,
                 vehicleModel: model,

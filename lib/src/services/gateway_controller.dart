@@ -60,6 +60,10 @@ class GatewayController extends ChangeNotifier {
   DateTime? lastTelemetryAt;
   String? connectedEndpoint;
   bool gatewayAuthenticated = false;
+  GatewaySession? _connectedSession;
+
+  /// Exact session that opened the telemetry socket (not just its address).
+  GatewaySession? get connectedSession => _connectedSession;
 
   /// Demo route currently (or last) played.
   DemoRoute demoRoute = DemoRoute.city;
@@ -174,7 +178,12 @@ class GatewayController extends ChangeNotifier {
         endpoint.trim(),
         session,
       ).timeout(const Duration(seconds: 5));
-      _attach(socket, endpoint.trim(), authenticated: _authenticated(session));
+      _attach(
+        socket,
+        endpoint.trim(),
+        authenticated: _authenticated(session),
+        session: session,
+      );
       return null;
     } on Object {
       _handleDisconnect('차에 연결할 수 없어요. 주소와 네트워크를 확인해 주세요.');
@@ -215,7 +224,12 @@ class GatewayController extends ChangeNotifier {
       }
       _closeTransport(stopCamera: false);
       errorMessage = null;
-      _attach(socket, endpoint.trim(), authenticated: _authenticated(session));
+      _attach(
+        socket,
+        endpoint.trim(),
+        authenticated: _authenticated(session),
+        session: session,
+      );
       return true;
     } on Object {
       return false;
@@ -257,8 +271,10 @@ class GatewayController extends ChangeNotifier {
     WebSocket socket,
     String endpoint, {
     bool authenticated = false,
+    GatewaySession? session,
   }) {
     _socket = socket;
+    _connectedSession = session;
     _smoother.reset();
     connectedEndpoint = endpoint;
     gatewayAuthenticated = authenticated;
@@ -399,6 +415,7 @@ class GatewayController extends ChangeNotifier {
     _socketSubscription = null;
     if (closeSocket) _socket?.close();
     _socket = null;
+    _connectedSession = null;
   }
 
   @override

@@ -120,6 +120,7 @@ void main() {
                 child: child!,
               ),
               home: KovaLinkHome(
+                enableLegacyRoadForTesting: true,
                 simulateDisplayModes: true,
                 controller: gateway,
                 autoConnect: auto,

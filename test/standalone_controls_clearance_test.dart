@@ -42,6 +42,7 @@ void main() {
                     disableAnimations: true,
                   ),
                   child: RoadViewScreen(
+                    enableLegacyRoadForTesting: true,
                     controller: g,
                     enableFreshRoadDevelopment: fresh,
                     layers: const SceneLayers(scenery: false),

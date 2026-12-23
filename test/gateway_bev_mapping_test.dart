@@ -110,13 +110,13 @@ void main() {
     await t.tap(find.byKey(const ValueKey('settings-open-more')));
     await t.pumpAndSettle();
     expect(find.widgetWithText(SwitchListTile, '로드뷰 시점'), findsNothing);
-    expect(find.text('버드아이뷰 · 기본 로드뷰 · 콤마 차량 데이터'), findsOneWidget);
+    expect(find.text('네이티브 버드아이뷰 · 기본 로드뷰 · 기존 콤마 주행 데이터'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
     settings.dispose();
     gateway.dispose();
   });
   testWidgets(
-    'default BEV retains navigation section cluster lead and warnings',
+    'explicit legacy mapper retains navigation section cluster lead and warnings',
     (t) async {
       t.view.physicalSize = const Size(1000, 1200);
       t.view.devicePixelRatio = 1;
@@ -152,7 +152,12 @@ void main() {
         });
       await t.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: RoadViewScreen(controller: c)),
+          home: Scaffold(
+            body: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
+              controller: c,
+            ),
+          ),
         ),
       );
       expect(find.byKey(const ValueKey('gateway-bev')), findsOneWidget);
@@ -224,12 +229,17 @@ void main() {
     c.dispose();
   });
   testWidgets(
-    'live D draws measured scene with orthographic BEV and no native plugin',
+    'explicit legacy mapper draws measured orthographic BEV (not native)',
     (t) async {
       final c = Feed()..frame(wire());
       await t.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: RoadViewScreen(controller: c)),
+          home: Scaffold(
+            body: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
+              controller: c,
+            ),
+          ),
         ),
       );
       final hit = find.descendant(
@@ -260,6 +270,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: c,
               gatewayBev: true,
               key: const ValueKey('unverified'),

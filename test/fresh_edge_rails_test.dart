@@ -99,6 +99,7 @@ void main() {
                 home: RepaintBoundary(
                   key: key,
                   child: KovaLinkHome(
+                    enableLegacyRoadForTesting: true,
                     controller: g,
                     settings: settings,
                     autoConnect: auto,
@@ -193,6 +194,8 @@ void main() {
             );
           }
           g.scene = RoadScene.fromJson(payload(false));
+          // This is a newly delivered fixture frame, not an expired snapshot.
+          g.lastTelemetryAt = DateTime.now();
           await pump();
           expect(rect('blinker-left'), left);
           expect(rect('blinker-right'), right);

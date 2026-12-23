@@ -14,6 +14,7 @@ import android.util.Log
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import kr.geniu.id4bev.KovaBevPlugin
 import io.flutter.plugin.common.MethodChannel
 
 /// 설정 → 진단 (lib/src/features/road_view/renderer_diagnostics.dart):
@@ -27,6 +28,7 @@ class MainActivity : FlutterActivity() {
         // kovalink_webtab_fix4: each comma's kovaweb in its own WebView profile
         // (after super: webview_flutter_android is registered by then).
         flutterEngine.plugins.add(KovawebProfilePlugin())
+        flutterEngine.plugins.add(KovaBevPlugin())
         MethodChannel(
             flutterEngine.dartExecutor.binaryMessenger,
             "io.kova.kovalink/screen_awake"

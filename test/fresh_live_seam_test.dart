@@ -64,6 +64,7 @@ void main() {
                 size: Size(800, 600),
               ),
               child: RoadViewScreen(
+                enableLegacyRoadForTesting: true,
                 controller: g,
                 enableFreshRoadDevelopment: enabled,
                 viewpoint: view,
@@ -142,6 +143,7 @@ void main() {
               size: Size(800, 600),
             ),
             child: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: g,
               enableFreshRoadDevelopment: true,
               modeController: mode,

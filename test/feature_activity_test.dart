@@ -114,6 +114,7 @@ void main() {
     await t.pumpWidget(
       MaterialApp(
         home: RoadViewScreen(
+          enableLegacyRoadForTesting: true,
           controller: gateway,
           vehicleSupport: cache,
           gpuSurfaceBuilder: (_, r) => const SizedBox(),

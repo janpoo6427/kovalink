@@ -52,6 +52,7 @@ void manualDisplayTests({bool capture = false}) {
             home: RepaintBoundary(
               key: boundary,
               child: KovaLinkHome(
+                enableLegacyRoadForTesting: true,
                 simulateDisplayModes: true,
                 controller: gateway,
                 settings: settings,
@@ -189,6 +190,7 @@ void manualDisplayTests({bool capture = false}) {
           home: MediaQuery(
             data: const MediaQueryData(disableAnimations: true),
             child: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: gateway,
               displayController: display,
               renderQuality: RenderQuality.saver,
@@ -247,6 +249,7 @@ void manualDisplayTests({bool capture = false}) {
             home: MediaQuery(
               data: const MediaQueryData(disableAnimations: true),
               child: RoadViewScreen(
+                enableLegacyRoadForTesting: true,
                 controller: gateway,
                 displayController: display,
                 renderQuality: RenderQuality.saver,

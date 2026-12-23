@@ -72,6 +72,7 @@ Future<KovaParamsController> _pumpHome(
       MaterialApp(
         theme: KovaLinkApp.theme(Brightness.dark),
         home: KovaLinkHome(
+          enableLegacyRoadForTesting: true,
           simulateDisplayModes: true,
           controller: controller,
           settings: settings,

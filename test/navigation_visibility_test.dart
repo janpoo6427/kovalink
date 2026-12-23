@@ -99,7 +99,11 @@ void main() {
       addTearDown(settings.dispose);
       await t.pumpWidget(
         MaterialApp(
-          home: KovaLinkHome(controller: g, settings: settings),
+          home: KovaLinkHome(
+            enableLegacyRoadForTesting: true,
+            controller: g,
+            settings: settings,
+          ),
         ),
       );
       await t.pump();

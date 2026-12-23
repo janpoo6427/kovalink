@@ -99,6 +99,7 @@ void main() {
         home: MediaQuery(
           data: const MediaQueryData(disableAnimations: true),
           child: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
@@ -131,6 +132,7 @@ void main() {
     await tester.pumpWidget(
       MaterialApp(
         home: RoadViewScreen(
+          enableLegacyRoadForTesting: true,
           controller: gateway,
           gpuSurfaceBuilder: (_, request) {
             frame = request;
@@ -191,6 +193,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: gateway,
             enableFreshRoadDevelopment: false,
             gpuSurfaceBuilder: (_, request) {
@@ -317,6 +320,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
@@ -368,6 +372,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: gateway,
             gpuSurfaceBuilder: (_, request) {
               frame = request;
@@ -415,6 +420,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: gateway,
             viewpoint: view,
             gpuSurfaceBuilder: (_, request) {

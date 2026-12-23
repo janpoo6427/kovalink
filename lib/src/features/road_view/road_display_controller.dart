@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:flutter/foundation.dart';
 import 'package:kovalink/src/features/road_view/park_showroom_policy.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
@@ -6,11 +7,13 @@ import 'package:kovalink/src/services/gateway_controller.dart';
 /// Presentation only: never writes vehicle state or invents telemetry.
 /// Manual selection lasts for this screen session; null follows automatic policy.
 class RoadDisplayController extends ChangeNotifier {
-  RoadDisplayController(this.gateway) {
+  RoadDisplayController(this.gateway, {this.bev}) {
+    bev?.addListener(_sync);
     gateway.addListener(_sync);
     _sync();
   }
   final GatewayController gateway;
+  final BevFeed? bev;
   Timer? _freshnessTimer;
   DateTime? _expiredTelemetry;
   bool? _manualShowroom;
@@ -42,6 +45,7 @@ class RoadDisplayController extends ChangeNotifier {
           now: DateTime.now(),
           lastTelemetryAt: gateway.lastTelemetryAt,
         );
+    if (bev?.phase == BevPhase.live) _automaticShowroom = bev!.parked;
     _freshnessTimer?.cancel();
     _freshnessTimer = null;
     if (gateway.mode == GatewayMode.live &&
@@ -65,6 +69,7 @@ class RoadDisplayController extends ChangeNotifier {
   @override
   void dispose() {
     gateway.removeListener(_sync);
+    bev?.removeListener(_sync);
     _freshnessTimer?.cancel();
     super.dispose();
   }

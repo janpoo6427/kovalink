@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:kovalink/src/services/web_rtc_road_stream.dart';
 import 'package:kovalink/src/features/road_view/road_display_controller.dart';
 import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
@@ -43,11 +44,16 @@ class KovaLinkHome extends StatefulWidget {
     this.kovawebCookies,
     this.cameraEnabled = cameraPreviewEnabled,
     this.simulateDisplayModes = false,
+    this.enableLegacyRoadForTesting = false,
+    this.bevFeed,
     super.key,
   });
 
   final GatewayController controller;
   final bool cameraEnabled;
+  final BevFeed? bevFeed;
+  @visibleForTesting
+  final bool enableLegacyRoadForTesting;
 
   /// For visual layout fixtures only. Cycles placeholder surfaces without
   /// fetching a stream; never enabled by application routes.
@@ -86,6 +92,28 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
   Object? _cameraSession;
   String? _cameraEndpoint;
   bool _foreground = true;
+  late final BevFeed _bev;
+  late final bool _ownsBev;
+  bool _syncingBev = false;
+  void _syncBev() {
+    if (_syncingBev) return;
+    _syncingBev = true;
+    _bev.sync(
+      gateway: widget.controller,
+      link: widget.link,
+      active:
+          _foreground &&
+          _visibility?.value.enabled != false &&
+          _roadMode.value == RoadViewMode.scene &&
+          !widget.enableLegacyRoadForTesting,
+    );
+    _syncingBev = false;
+  }
+
+  void _bevChanged() {
+    _syncBev();
+    if (mounted) setState(() {});
+  }
 
   // Native video is opt-in for this screen session. No road entry, telemetry
   // recovery, settings update or foreground transition may start it.
@@ -113,6 +141,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
   }
 
   void _connectionChanged() {
+    _syncBev();
     if (_cameraEndpoint == null) return;
     if (_cameraEndpoint !=
             widget.controller.cameraEndpointFor(link: widget.link) ||
@@ -124,6 +153,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
 
   void _visibilityChanged() {
     if (_visibility?.value.enabled == false) _stopCamera();
+    _syncBev();
   }
 
   @override
@@ -133,6 +163,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
     if (!identical(next, _visibility)) {
       _visibility?.removeListener(_visibilityChanged);
       _visibility = next..addListener(_visibilityChanged);
+      _syncBev();
     }
   }
 
@@ -140,6 +171,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
     if (!_foreground) _stopCamera();
+    _syncBev();
   }
 
   void _showroomChanged() {
@@ -195,7 +227,13 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
   @override
   void initState() {
     super.initState();
-    _display = RoadDisplayController(widget.controller)
+    _ownsBev = widget.bevFeed == null;
+    _bev = widget.bevFeed ?? BevFeed();
+    _bev.addListener(_bevChanged);
+    _roadMode.addListener(_syncBev);
+    widget.controller.addListener(_syncBev);
+    if (_ownsBev) unawaited(_bev.load());
+    _display = RoadDisplayController(widget.controller, bev: _bev)
       ..addListener(_showroomChanged);
     widget.controller.status.addListener(_connectionChanged);
     widget.link?.addListener(_connectionChanged);
@@ -219,6 +257,8 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
       _stopCamera();
     }
     if (oldWidget.controller != widget.controller) {
+      oldWidget.controller.removeListener(_syncBev);
+      widget.controller.addListener(_syncBev);
       oldWidget.controller.roadStream.removeListener(_streamChanged);
       widget.controller.roadStream.addListener(_streamChanged);
       _cameraEndpoint = null;
@@ -229,7 +269,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
       _roadMode.value = RoadViewMode.scene;
       final selection = _display.manualShowroom;
       _display.dispose();
-      _display = RoadDisplayController(widget.controller)
+      _display = RoadDisplayController(widget.controller, bev: _bev)
         ..selectShowroom(selection)
         ..addListener(_showroomChanged);
     }
@@ -237,6 +277,10 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
 
   @override
   void dispose() {
+    widget.controller.removeListener(_syncBev);
+    _roadMode.removeListener(_syncBev);
+    _bev.removeListener(_bevChanged);
+    if (_ownsBev) _bev.dispose();
     widget.controller.roadStream.removeListener(_streamChanged);
     WidgetsBinding.instance.removeObserver(this);
     _visibility?.removeListener(_visibilityChanged);
@@ -405,12 +449,26 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
 
   Widget _roadView({bool lowHeightRail = false}) {
     final road = _scene(lowHeightRail: lowHeightRail);
-    if (!widget.cameraEnabled) return road;
     final stream = widget.controller.roadStream;
     return Stack(
       fit: StackFit.expand,
       children: [
         road,
+        ValueListenableBuilder<RoadViewMode>(
+          valueListenable: _roadMode,
+          builder: (context, mode, _) =>
+              mode == RoadViewMode.scene && !widget.enableLegacyRoadForTesting
+              ? Align(
+                  alignment: Alignment.topCenter,
+                  child: IgnorePointer(
+                    child: Chip(
+                      key: const ValueKey('native-bev-status'),
+                      label: Text(_bev.message),
+                    ),
+                  ),
+                )
+              : const SizedBox.shrink(),
+        ),
         AnimatedBuilder(
           animation: stream,
           builder: (context, _) {
@@ -435,6 +493,8 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
     final settings = widget.settings;
     if (settings == null) {
       return RoadViewScreen(
+        bevFeed: _bev,
+        enableLegacyRoadForTesting: widget.enableLegacyRoadForTesting,
         bottomControlsReserved: true,
         modeController: _roadMode,
         displayController: _display,
@@ -456,6 +516,8 @@ class _KovaLinkHomeState extends State<KovaLinkHome>
           fit: StackFit.expand,
           children: [
             RoadViewScreen(
+              bevFeed: _bev,
+              enableLegacyRoadForTesting: widget.enableLegacyRoadForTesting,
               bottomControlsReserved: true,
               modeController: _roadMode,
               displayController: _display,

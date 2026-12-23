@@ -66,6 +66,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: g,
             gpuSurfaceBuilder: (_, request) {
               frame = request;

@@ -155,12 +155,14 @@ void main() {
         navigatorKey: nav,
         home: legacy
             ? RoadViewScreen(
+                enableLegacyRoadForTesting: true,
                 controller: controller,
                 enableFreshRoadDevelopment: false,
                 gpuViewHost: host,
                 gpuRetry: (_, _) => false,
               )
             : RoadViewScreen(
+                enableLegacyRoadForTesting: true,
                 controller: controller,
                 gpuViewHost: host,
                 gpuRetry: (_, _) => false,

@@ -223,7 +223,11 @@ void footerModeTests({bool capture = false}) {
       Future<void> mount(ValueNotifier<RoadViewMode>? mode) async {
         await t.pumpWidget(
           MaterialApp(
-            home: RoadViewScreen(controller: gateway, modeController: mode),
+            home: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
+              controller: gateway,
+              modeController: mode,
+            ),
           ),
         );
         await t.pumpAndSettle();

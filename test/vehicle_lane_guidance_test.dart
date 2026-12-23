@@ -141,6 +141,7 @@ void main() {
               disableAnimations: true,
             ),
             child: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: controller,
               bottomControlsReserved: true,
               gpuSurfaceBuilder: (_, request) =>

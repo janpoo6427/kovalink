@@ -43,7 +43,11 @@ void main() {
           home: RepaintBoundary(
             key: key,
             child: actual
-                ? KovaLinkHome(controller: g, settings: settings)
+                ? KovaLinkHome(
+                    enableLegacyRoadForTesting: true,
+                    controller: g,
+                    settings: settings,
+                  )
                 : Scaffold(
                     body: FreshRoadFrame(
                       scene: scene,
@@ -147,7 +151,11 @@ void main() {
           ),
           home: RepaintBoundary(
             key: key,
-            child: KovaLinkHome(controller: g, settings: settings),
+            child: KovaLinkHome(
+              enableLegacyRoadForTesting: true,
+              controller: g,
+              settings: settings,
+            ),
           ),
         ),
       );

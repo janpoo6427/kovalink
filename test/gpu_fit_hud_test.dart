@@ -158,6 +158,7 @@ void main() {
       await t.pumpWidget(
         MaterialApp(
           home: RoadViewScreen(
+            enableLegacyRoadForTesting: true,
             controller: controller,
             vehicleModel: models,
             gpuViewHost: host,

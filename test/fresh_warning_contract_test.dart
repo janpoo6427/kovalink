@@ -199,6 +199,7 @@ void main() {
           home: MediaQuery(
             data: const MediaQueryData(size: size, disableAnimations: true),
             child: RoadViewScreen(
+              enableLegacyRoadForTesting: true,
               controller: g,
               enableFreshRoadDevelopment: true,
               layers: const SceneLayers(scenery: false),
