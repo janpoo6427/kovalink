@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
 import 'package:kovalink/src/features/connect/comma_register_page.dart';
@@ -78,6 +80,7 @@ class ConnectScreen extends StatelessWidget {
         controller.roadStream,
         ?settings,
         ?link,
+        ?link?.settings,
         ?autoConnect,
       ]),
       builder: (context, _) => ReadableListView(
@@ -162,16 +165,14 @@ class ConnectScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 14),
-          _CameraConnectionCard(
-            controller: controller,
-            signalingEndpoint: settings?.value.signalingEndpoint,
-            link: link,
-          ),
+          if (cameraPreviewEnabled &&
+              const bool.fromEnvironment('KOVALINK_CAMERA_DIAGNOSTICS'))
+            _CameraConnectionCard(controller: controller, link: link),
           const SizedBox(height: 14),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '주행 정보와 카메라는 같은 와이파이·핫스팟 또는 VPN에서 연결해요.',
+              '주행 정보는 같은 와이파이·핫스팟 또는 VPN에서 연결해요.',
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
           ),
@@ -180,7 +181,7 @@ class ConnectScreen extends StatelessWidget {
             key: ValueKey('connect-roadview-only'),
             padding: EdgeInsets.symmetric(horizontal: 4),
             child: Text(
-              '여기서는 로드뷰에 쓸 주행 정보와 카메라만 연결해요. '
+              '여기서는 로드뷰에 쓸 주행 정보만 연결해요. '
               '기기 설정·Git·재시작은 설정 > kovapilot 탭의 콤마 설정 웹(kovaweb)에서 해요.',
               style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
             ),
@@ -314,29 +315,107 @@ class RegisteredCommaCard extends StatelessWidget {
   }
 }
 
-class _CameraConnectionCard extends StatelessWidget {
-  const _CameraConnectionCard({
-    required this.controller,
-    required this.signalingEndpoint,
-    this.link,
-  });
+class _CameraConnectionCard extends StatefulWidget {
+  const _CameraConnectionCard({required this.controller, this.link});
 
   final GatewayController controller;
 
-  /// The found comma's camera address; null before a comma is found.
-  final String? signalingEndpoint;
   final CommaLink? link;
 
   @override
+  State<_CameraConnectionCard> createState() => _DiagnosticCameraState();
+}
+
+class _DiagnosticCameraState extends State<_CameraConnectionCard>
+    with WidgetsBindingObserver {
+  ValueListenable<TickerModeData>? _visibility;
+
+  void _visibilityChanged() {
+    if (_visibility?.value.enabled == false) _stop();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final next = TickerMode.getValuesNotifier(context);
+    if (!identical(next, _visibility)) {
+      _visibility?.removeListener(_visibilityChanged);
+      _visibility = next..addListener(_visibilityChanged);
+    }
+  }
+
+  String? _endpoint;
+  Object? _session;
+  void _stop() {
+    if (_endpoint == null) return;
+    _endpoint = null;
+    _session = null;
+    unawaited(widget.controller.roadStream.disconnect());
+  }
+
+  void _changed() {
+    if (_endpoint != null &&
+        (_endpoint != widget.controller.cameraEndpointFor(link: widget.link) ||
+            !identical(_session, widget.link?.session) ||
+            widget.link?.session?.isClosed == true)) {
+      _stop();
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    widget.controller.status.addListener(_changed);
+    widget.link?.addListener(_changed);
+    widget.link?.settings.addListener(_changed);
+  }
+
+  @override
+  void didUpdateWidget(covariant _CameraConnectionCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.controller != widget.controller ||
+        oldWidget.link != widget.link) {
+      oldWidget.controller.status.removeListener(_changed);
+      oldWidget.link?.removeListener(_changed);
+      oldWidget.link?.settings.removeListener(_changed);
+      if (_endpoint != null) {
+        unawaited(oldWidget.controller.roadStream.disconnect());
+      }
+      _endpoint = null;
+      _session = null;
+      widget.controller.status.addListener(_changed);
+      widget.link?.addListener(_changed);
+      widget.link?.settings.addListener(_changed);
+    }
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed) _stop();
+  }
+
+  @override
+  void dispose() {
+    _visibility?.removeListener(_visibilityChanged);
+    WidgetsBinding.instance.removeObserver(this);
+    widget.controller.status.removeListener(_changed);
+    widget.link?.removeListener(_changed);
+    widget.link?.settings.removeListener(_changed);
+    _stop();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
-    final stream = controller.roadStream;
+    final stream = widget.controller.roadStream;
     final statusLabel = switch (stream.status) {
       RoadStreamStatus.idle => '꺼짐',
       RoadStreamStatus.connecting => '연결 중',
       RoadStreamStatus.streaming => '보는 중',
       RoadStreamStatus.error => '연결 안 됨',
     };
-    final endpoint = signalingEndpoint;
+    final endpoint = widget.controller.cameraEndpointFor(link: widget.link);
     return Card(
       key: const ValueKey('camera-card'),
       child: Padding(
@@ -374,7 +453,7 @@ class _CameraConnectionCard extends StatelessWidget {
             ] else if (endpoint == null) ...[
               const SizedBox(height: 10),
               const Text(
-                '콤마를 연결하면 켤 수 있어요.',
+                '콤마를 와이파이 또는 등록된 VPN으로 연결해 주세요. 주행 정보 없이도 켤 수 있어요.',
                 style: TextStyle(color: Color(0xFF8E9DA9), fontSize: 12),
               ),
             ],
@@ -386,21 +465,34 @@ class _CameraConnectionCard extends StatelessWidget {
                     key: const ValueKey('camera-on'),
                     onPressed:
                         stream.status == RoadStreamStatus.connecting ||
+                            stream.status == RoadStreamStatus.streaming ||
+                            stream.cleanupBlocked ||
                             endpoint == null
                         ? null
-                        : () => stream.connect(
-                            signalingEndpoint: endpoint,
-                            session: link?.sessionFor(endpoint),
-                          ),
+                        : () {
+                            // Recheck on tap, not only at the preceding build.
+                            if (endpoint !=
+                                widget.controller.cameraEndpointFor(
+                                  link: widget.link,
+                                )) {
+                              return;
+                            }
+                            _endpoint = endpoint;
+                            _session = widget.link?.session;
+                            debugPrint('KovaLink camera: device.start');
+                            unawaited(
+                              stream.connect(
+                                signalingEndpoint: endpoint,
+                                session: widget.link?.sessionFor(endpoint),
+                              ),
+                            );
+                          },
                     icon: const Icon(Icons.play_arrow),
                     label: const Text('카메라 켜기'),
                   ),
                 ),
                 const SizedBox(width: 10),
-                OutlinedButton(
-                  onPressed: stream.disconnect,
-                  child: const Text('끄기'),
-                ),
+                OutlinedButton(onPressed: _stop, child: const Text('끄기')),
               ],
             ),
           ],

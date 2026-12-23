@@ -362,7 +362,8 @@ void main() {
         await tester.pump();
         final value = settings.value;
         expect(find.byKey(const ValueKey('setting-viewpoint')), findsNothing);
-        expect(find.text('새 로드뷰 · 후방 시점'), findsOneWidget);
+        expect(find.text('버드아이뷰 · 기본 로드뷰 · 콤마 차량 데이터'), findsOneWidget);
+        expect(value.gatewayBev, isTrue);
         expect(value.viewpoint, SceneViewpoint.chase);
         expect(value.sceneTheme, SceneTheme.night);
         expect(value.renderQuality, RenderQuality.saver);

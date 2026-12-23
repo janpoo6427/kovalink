@@ -88,8 +88,9 @@ void main() {
       controller.dispose();
     });
 
-    test('a file without them is not written again on start', () async {
+    test('an already migrated file is not written again on start', () async {
       final store = MemorySettingsStore({
+        'gatewayBev': true,
         'speedUnit': 'mph',
         'lastDeviceEndpoint': 'http://192.168.0.40:8082',
       });
@@ -235,7 +236,13 @@ void main() {
       expect(find.textContaining('192.168.0.40'), findsWidgets);
       expect(find.text('지금 찾기'), findsOneWidget);
       expect(find.byKey(const ValueKey('auto-connect-status')), findsOneWidget);
-      expect(find.text('카메라 켜기'), findsOneWidget);
+      expect(
+        find.text('카메라 켜기'),
+        const bool.fromEnvironment("KOVALINK_CAMERA_PREVIEW") &&
+                const bool.fromEnvironment("KOVALINK_CAMERA_DIAGNOSTICS")
+            ? findsOneWidget
+            : findsNothing,
+      );
       expect(find.textContaining('입력한 주소'), findsNothing);
 
       expect(gateway.mode, GatewayMode.disconnected);

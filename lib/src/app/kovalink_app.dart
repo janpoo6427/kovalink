@@ -246,6 +246,7 @@ class _KovaLinkAppState extends State<KovaLinkApp> with WidgetsBindingObserver {
           AppLifecycleState.detached:
         _wasBackgrounded = true;
         autoConnect?.setForeground(false);
+        unawaited(controller.roadStream.disconnect());
       case AppLifecycleState.inactive:
         break;
     }

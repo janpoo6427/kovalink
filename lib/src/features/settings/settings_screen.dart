@@ -1361,23 +1361,15 @@ class _RoadViewScreenSection extends StatelessWidget {
       children: [
         const _SectionTitle('로드뷰 화면'),
         const _SectionNote(
-          '로드뷰 시점 스위치를 켜면 콤마에서 받은 도로를 버드아이뷰로 봅니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
+          '로드뷰는 콤마에서 받은 도로를 버드아이뷰로 표시합니다. 카메라는 로드뷰의 카메라 버튼으로만 켭니다. 밝기는 기기 밝기가 아닌 앱의 주행 화면만 조절합니다.',
         ),
         Card(
           child: Column(
             children: [
-              SwitchListTile(
-                title: const Text('로드뷰 시점'),
-                secondary: const Tooltip(
-                  message: '버드아이뷰',
-                  child: Icon(Icons.map_outlined),
-                ),
-                subtitle: Text(
-                  value.gatewayBev ? '버드아이뷰 · 콤마 차량 데이터' : '새 로드뷰 · 후방 시점',
-                ),
-                value: value.gatewayBev,
-                onChanged: (enabled) =>
-                    settings.update((s) => s.copyWith(gatewayBev: enabled)),
+              const ListTile(
+                title: Text('로드뷰 시점'),
+                leading: Icon(Icons.map_outlined),
+                subtitle: Text('버드아이뷰 · 기본 로드뷰 · 콤마 차량 데이터'),
               ),
               Padding(
                 padding: const EdgeInsets.fromLTRB(20, 12, 16, 6),

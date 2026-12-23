@@ -33,7 +33,8 @@ class AppSettings {
   const AppSettings({
     this.lastSettingsTab = SettingsTab.app,
     this.speedUnit = SpeedUnit.kph,
-    this.gatewayBev = false,
+    // Retired opt-in, accepted only for source compatibility.
+    bool gatewayBev = true,
     this.viewpoint = SceneViewpoint.chase,
     this.sceneTheme = SceneTheme.clear,
     this.appTheme = AppThemeMode.light,
@@ -76,7 +77,9 @@ class AppSettings {
   /// Last opened settings tab; old/invalid files default to the app tab.
   final SettingsTab lastSettingsTab;
   final SpeedUnit speedUnit;
-  final bool gatewayBev;
+
+  /// BEV is the default road view. Legacy false values no longer opt out.
+  bool get gatewayBev => true;
   final SceneViewpoint viewpoint;
   final SceneTheme sceneTheme;
   final AppThemeMode appTheme;
@@ -310,7 +313,7 @@ class AppSettings {
         pick(SettingsTab.values, 'lastSettingsTab', defaults.lastSettingsTab),
       ),
       speedUnit: pick(SpeedUnit.values, 'speedUnit', defaults.speedUnit),
-      gatewayBev: flag('gatewayBev', false),
+      gatewayBev: true,
       viewpoint: pick(SceneViewpoint.values, 'viewpoint', defaults.viewpoint),
       sceneTheme: pick(SceneTheme.values, 'sceneTheme', defaults.sceneTheme),
       appTheme: pick(AppThemeMode.values, 'appTheme', defaults.appTheme),
@@ -453,7 +456,8 @@ class SettingsController extends ChangeNotifier {
         if (AppSettings.legacyEndpointKeys.any(json.containsKey) ||
             (json.containsKey('registeredComma') &&
                 !json.containsKey('registeredCommas')) ||
-            json['lastSettingsTab'] == 'session') {
+            json['lastSettingsTab'] == 'session' ||
+            json['gatewayBev'] != true) {
           _write(_value.toJson());
         }
       }

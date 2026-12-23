@@ -72,6 +72,7 @@ Future<KovaParamsController> _pumpHome(
       MaterialApp(
         theme: KovaLinkApp.theme(Brightness.dark),
         home: KovaLinkHome(
+          simulateDisplayModes: true,
           controller: controller,
           settings: settings,
           library: VehicleModelLibrary(storageRoot: () async => root),

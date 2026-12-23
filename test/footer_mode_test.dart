@@ -63,6 +63,7 @@ void footerModeTests({bool capture = false}) {
             home: RepaintBoundary(
               key: boundary,
               child: KovaLinkHome(
+                simulateDisplayModes: true,
                 controller: gateway,
                 settings: settings,
                 autoConnect: auto,

@@ -1,3 +1,8 @@
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_live_adapter.dart';
+import 'package:kovalink/src/features/road_view/hud/drive_hud.dart';
+import 'nav_cards_test.dart' as nav;
+import 'section_average_test.dart' as section;
+import 'cluster_lane_change_test.dart' as cluster;
 import 'package:kovalink/src/features/settings/settings_screen.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
@@ -59,27 +64,42 @@ class Feed extends GatewayController {
 
 void main() {
   test(
-    'gateway BEV requires an explicit opt-in even on a legacy top-down preference',
-    () {
-      final old = AppSettings.fromJson({
-        'viewpoint': 'topDown',
-        'birdsEyeView': true,
-      });
-      expect(old.gatewayBev, isFalse);
-      final opt = AppSettings.fromJson(old.copyWith(gatewayBev: true).toJson());
-      expect(opt.gatewayBev, isTrue);
-      expect(opt.copyWith(gatewayBev: false).gatewayBev, isFalse);
+    'new and existing settings always select BEV without losing preferences',
+    () async {
+      expect(const AppSettings().gatewayBev, isTrue);
+      expect(const AppSettings(gatewayBev: false).gatewayBev, isTrue);
+      for (final saved in [
+        <String, dynamic>{},
+        {'gatewayBev': false},
+        {'gatewayBev': true},
+      ]) {
+        final store = MemorySettingsStore({
+          ...saved,
+          'brightness': 0.7,
+          'showHud': false,
+          'showNavigation': false,
+        });
+        final settings = SettingsController(store: store);
+        await settings.load();
+        expect(settings.value.gatewayBev, isTrue);
+        expect(settings.value.copyWith(gatewayBev: false).gatewayBev, isTrue);
+        expect(settings.value.brightness, 0.7);
+        expect(settings.value.showHud, isFalse);
+        expect(settings.value.showNavigation, isFalse);
+        await settings.update((s) => s); // Wait for the queued migration write.
+        expect(store.data!['gatewayBev'], isTrue);
+        settings.dispose();
+      }
     },
   );
-  testWidgets('the live view is opt-in via More App Settings, and persists', (
+  testWidgets('settings describes default BEV without obsolete opt-in', (
     t,
   ) async {
     t.view.physicalSize = const Size(900, 3600);
     t.view.devicePixelRatio = 1;
     addTearDown(t.view.reset);
     final gateway = Feed()..frame(wire());
-    final store = MemorySettingsStore();
-    final settings = SettingsController(store: store);
+    final settings = SettingsController(store: MemorySettingsStore());
     await t.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -89,19 +109,78 @@ void main() {
     );
     await t.tap(find.byKey(const ValueKey('settings-open-more')));
     await t.pumpAndSettle();
-    final switcher = find.widgetWithText(SwitchListTile, '로드뷰 시점');
-    expect(t.widget<SwitchListTile>(switcher).value, isFalse);
-    await t.tap(switcher);
-    await t.pumpAndSettle();
-    expect(settings.value.gatewayBev, isTrue);
-    final reloaded = SettingsController(store: store);
-    await reloaded.load();
-    expect(reloaded.value.gatewayBev, isTrue);
+    expect(find.widgetWithText(SwitchListTile, '로드뷰 시점'), findsNothing);
+    expect(find.text('버드아이뷰 · 기본 로드뷰 · 콤마 차량 데이터'), findsOneWidget);
     await t.pumpWidget(const SizedBox());
-    reloaded.dispose();
     settings.dispose();
     gateway.dispose();
   });
+  testWidgets(
+    'default BEV retains navigation section cluster lead and warnings',
+    (t) async {
+      t.view.physicalSize = const Size(1000, 1200);
+      t.view.devicePixelRatio = 1;
+      addTearDown(t.view.reset);
+      final c = Feed()
+        ..frame({
+          ...wire(),
+          'navigation': nav.v2,
+          'tbt': nav.turn,
+          'sectionAverage': section.contract(),
+          'clusterLaneChange': {
+            ...cluster.state(left: true),
+            'leftAvailable': true,
+            'rightAvailable': true,
+          },
+          'objects': [
+            {
+              'id': 8,
+              'kind': 'vehicle',
+              'distanceMeters': -2,
+              'leftMeters': -3.5,
+              'relativeSpeedMps': 0,
+            },
+            {
+              'id': 7,
+              'kind': 'vehicle',
+              'distanceMeters': 18,
+              'leftMeters': 0,
+              'relativeSpeedMps': 0,
+              'isLead': true,
+            },
+          ],
+        });
+      await t.pumpWidget(
+        MaterialApp(
+          home: Scaffold(body: RoadViewScreen(controller: c)),
+        ),
+      );
+      expect(find.byKey(const ValueKey('gateway-bev')), findsOneWidget);
+      expect(find.byKey(const ValueKey('tbt-card')), findsOneWidget);
+      expect(section.sectionFinder(), findsWidgets);
+      final hud = t.widget<DriveHud>(find.byType(DriveHud));
+      expect(hud.scene.navigation, same(c.scene.navigation));
+      expect(hud.scene.sectionAverage, same(c.scene.sectionAverage));
+      expect(hud.scene.clusterLaneChange, isNotNull);
+      final warning = t
+          .widgetList<CustomPaint>(find.byType(CustomPaint))
+          .map((w) => w.foregroundPainter)
+          .whereType<FreshWarningPainter>()
+          .single;
+      expect(warning.scene, same(c.scene));
+      expect(warning.warningScene.leadObject, isNotNull);
+      expect(warning.frame.blindSpots, isNotEmpty);
+      expect(find.text('문 열림 · 오른쪽 사각지대'), findsOneWidget);
+      c.lost();
+      await t.pump();
+      expect(find.byKey(const ValueKey('gateway-bev')), findsNothing);
+      expect(find.byKey(const ValueKey('tbt-card')), findsNothing);
+      expect(section.sectionFinder(), findsNothing);
+      expect(t.takeException(), isNull);
+      await t.pumpWidget(const SizedBox());
+      c.dispose();
+    },
+  );
   test('missing and confirmed off stay different after geometry smoothing', () {
     final j = wire()
       ..remove('doorOpen')
@@ -150,7 +229,7 @@ void main() {
       final c = Feed()..frame(wire());
       await t.pumpWidget(
         MaterialApp(
-          home: Scaffold(body: RoadViewScreen(controller: c, gatewayBev: true)),
+          home: Scaffold(body: RoadViewScreen(controller: c)),
         ),
       );
       final hit = find.descendant(
