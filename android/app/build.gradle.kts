@@ -27,7 +27,25 @@ if (hasUploadSigning) {
     }
 }
 
+// The bird's-eye view: android/bev_view, or another folder with the same
+// layout named by KOVA_BEV_MODULE (android/bev_view/README.md).
+val bevModule = System.getenv("KOVA_BEV_MODULE").orEmpty().ifBlank { null }
+    ?.let { file(it) } ?: rootProject.file("bev_view")
+require(bevModule.resolve("java").isDirectory) {
+    "Not a bird's-eye view folder: $bevModule"
+}
+
 android {
+    sourceSets.getByName("main") {
+        java.srcDir(bevModule.resolve("java"))
+        assets.srcDir(bevModule.resolve("assets"))
+        jniLibs.srcDir(bevModule.resolve("jniLibs"))
+    }
+    // Build-type manifests are merged over the main one.
+    bevModule.resolve("AndroidManifest.xml").takeIf { it.isFile }?.let {
+        sourceSets.getByName("release").manifest.srcFile(it)
+    }
+    androidResources.noCompress += listOf("onnx", "data")
     signingConfigs {
         if (hasUploadSigning) {
             create("upload") {
@@ -62,6 +80,7 @@ android {
         release {
             // Preserve existing sideload builds; Play mode above fails closed.
             signingConfig = signingConfigs.getByName(if (hasUploadSigning) "upload" else "debug")
+            proguardFile(bevModule.resolve("proguard.pro"))
         }
     }
 
@@ -90,4 +109,5 @@ dependencies {
     // Exactly the androidx.webkit webview_flutter_android 4.14.1 builds with
     // (its android/build.gradle.kts) - no other version.
     implementation("androidx.webkit:webkit:1.15.0")
+    implementation(fileTree(bevModule.resolve("libs")) { include("*.jar") })
 }

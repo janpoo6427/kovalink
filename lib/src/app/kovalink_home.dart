@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
 import 'package:kovalink/src/app/kovalink_pages.dart';
 import 'package:kovalink/src/features/connect/auto_connect_panel.dart';
+import 'package:kovalink/src/features/road_view/bev_drive_view.dart';
 import 'package:kovalink/src/features/road_view/gpu_road_surface.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
@@ -12,6 +13,7 @@ import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
+import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
@@ -39,6 +41,8 @@ class KovaLinkHome extends StatefulWidget {
     this.autoConnect,
     this.link,
     this.kovawebCookies,
+    this.bev,
+    this.bevViewBuilder,
     super.key,
   });
 
@@ -61,6 +65,12 @@ class KovaLinkHome extends StatefulWidget {
   /// Whose kovaweb cookies the settings > kovapilot web view keeps.
   final KovawebCookieKeeper? kovawebCookies;
 
+  /// Native bird's-eye view: replaces the road scene while its frames arrive.
+  final BevFeed? bev;
+
+  /// Test hook in place of [BevDriveView].
+  final WidgetBuilder? bevViewBuilder;
+
   /// Capture/test hooks forwarded to [RoadViewScreen].
   final GpuSurfaceBuilder? gpuSurfaceBuilder;
   final GpuViewHost? gpuViewHost;
@@ -77,7 +87,13 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
   void initState() {
     super.initState();
     _display = RoadDisplayController(widget.controller);
+    widget.bev?.addListener(_bevChanged);
+    _bevChanged();
   }
+
+  bool _canPromptClosed = false;
+
+  void _bevChanged() => _display.setOwnFeed(widget.bev?.showing ?? false);
 
   @override
   void didUpdateWidget(covariant KovaLinkHome oldWidget) {
@@ -87,11 +103,18 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
       _display.dispose();
       _display = RoadDisplayController(widget.controller)
         ..selectShowroom(selection);
+      _bevChanged();
+    }
+    if (oldWidget.bev != widget.bev) {
+      oldWidget.bev?.removeListener(_bevChanged);
+      widget.bev?.addListener(_bevChanged);
+      _bevChanged();
     }
   }
 
   @override
   void dispose() {
+    widget.bev?.removeListener(_bevChanged);
     _roadMode.dispose();
     _display.dispose();
     super.dispose();
@@ -108,6 +131,7 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
     autoConnect: widget.autoConnect,
     link: widget.link,
     kovawebCookies: widget.kovawebCookies,
+    bev: widget.bev,
   );
 
   @override
@@ -233,6 +257,63 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
   }
 
   Widget _roadView({bool lowHeightRail = false}) {
+    final bev = widget.bev;
+    if (bev == null) return _ownRoadView(lowHeightRail: lowHeightRail);
+    return AnimatedBuilder(
+      animation: Listenable.merge([bev, _display, _roadMode]),
+      builder: (context, _) {
+        final shown =
+            bev.showing &&
+            _roadMode.value == RoadViewMode.scene &&
+            !_display.showroom &&
+            widget.controller.mode != GatewayMode.demo;
+        // Asked while parked only: it takes minutes and both hands.
+        final ask =
+            bev.value.live &&
+            bev.value.parked &&
+            bev.value.canSet == false &&
+            !_canPromptClosed;
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            if (shown)
+              KeyedSubtree(
+                key: const ValueKey('bev-drive-view'),
+                child:
+                    widget.bevViewBuilder?.call(context) ??
+                    const BevDriveView(),
+              )
+            else
+              KeyedSubtree(
+                key: const ValueKey('own-road-view'),
+                child: _ownRoadView(lowHeightRail: lowHeightRail),
+              ),
+            if (widget.settings case final settings?
+                when shown && settings.value.brightness < 1)
+              _dimmer(settings.value.brightness),
+            if (ask)
+              Align(
+                alignment: Alignment.bottomCenter,
+                child: _CanSetupPrompt(
+                  onStart: () =>
+                      KovaRoutes.open(context, _pages.canSetupPage()),
+                  onClose: () => setState(() => _canPromptClosed = true),
+                ),
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  static Widget _dimmer(double brightness) => IgnorePointer(
+    child: ColoredBox(
+      key: const ValueKey('road-dimmer'),
+      color: Colors.black.withValues(alpha: (1 - brightness).clamp(0.0, 0.6)),
+    ),
+  );
+
+  Widget _ownRoadView({bool lowHeightRail = false}) {
     final settings = widget.settings;
     if (settings == null) {
       return RoadViewScreen(
@@ -277,20 +358,52 @@ class _KovaLinkHomeState extends State<KovaLinkHome> {
               gpuViewHost: widget.gpuViewHost,
               director: widget.director,
             ),
-            if (value.brightness < 1)
-              IgnorePointer(
-                child: ColoredBox(
-                  key: const ValueKey('road-dimmer'),
-                  color: Colors.black.withValues(
-                    alpha: (1 - value.brightness).clamp(0.0, 0.6),
-                  ),
-                ),
-              ),
+            if (value.brightness < 1) _dimmer(value.brightness),
           ],
         );
       },
     );
   }
+}
+
+/// First drive with a car whose CAN signals were not analysed yet.
+class _CanSetupPrompt extends StatelessWidget {
+  const _CanSetupPrompt({required this.onStart, required this.onClose});
+
+  final VoidCallback onStart;
+  final VoidCallback onClose;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.all(12),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(maxWidth: 520),
+      child: Material(
+        key: const ValueKey('can-setup-prompt'),
+        color: const Color(0xE6FFFFFF),
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
+          child: Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  '이 차의 CAN 신호를 아직 분석하지 않았어요. 3분이면 돼요.',
+                  style: TextStyle(fontSize: 14, color: Color(0xFF1B2839)),
+                ),
+              ),
+              TextButton(onPressed: onStart, child: const Text('분석')),
+              IconButton(
+                tooltip: '닫기',
+                icon: const Icon(Icons.close_rounded),
+                onPressed: onClose,
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
 }
 
 /// Available-space enlargement limit. Never reduces a normal-size setting;

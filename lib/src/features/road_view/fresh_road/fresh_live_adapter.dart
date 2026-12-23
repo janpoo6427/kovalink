@@ -41,7 +41,7 @@ class FreshMarkerCamera extends PerspectiveCamera {
       );
 }
 
-/// Reuses existing colors, text, bands, rings and director warning fade.
+/// Reuses existing colors, text and director warning fade for the lead.
 /// Only marker input is raw: display occupancies cannot raise warnings.
 class FreshWarningPainter extends CustomPainter {
   const FreshWarningPainter({
@@ -72,15 +72,8 @@ class FreshWarningPainter extends CustomPainter {
     final raw = warningScene;
     canvas.save();
     canvas.clipRect(Offset.zero & size);
-    SceneMarkers.paintBlindSpots(
-      canvas,
-      camera,
-      raw,
-      frame.blindSpots,
-      egoLength: FreshEgoModel(egoModel).length,
-      egoWidth: FreshEgoModel(egoModel).width,
-      timeSeconds: scene.monotonicTimeNanos / 1e9,
-    );
+    // Blind spots are drawn by FreshRoadPainter in the ID.4 BEV style (red
+    // car and lane line under the scene), not as an overlay band here.
     SceneMarkers.paintLeadBubble(
       canvas,
       camera,

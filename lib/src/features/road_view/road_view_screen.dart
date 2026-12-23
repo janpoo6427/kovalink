@@ -755,6 +755,7 @@ class _RoadViewScreenState extends State<RoadViewScreen>
           layers: widget.layers,
           viewport: _freshViewport(scene, size),
           egoModel: _vehicleModel,
+          blindSpots: widget.layers.objects ? frame.blindSpots : const [],
         ),
         foregroundPainter: widget.layers.objects
             ? FreshWarningPainter(

@@ -27,6 +27,7 @@ import 'package:kovalink/src/models/road_scene.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/demo_drive_scenario.dart';
+import 'package:kovalink/src/services/bev_feed.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
 import 'package:kovalink/src/settings/app_settings.dart';
@@ -48,7 +49,9 @@ class SettingsScreen extends StatefulWidget {
     this.initialTab,
     this.onTabSelected,
     this.onOpenConnect,
+    this.onOpenCanSetup,
     this.onOpenRoadView,
+    this.bev,
     this.link,
     this.autoConnect,
     this.kovawebCookies,
@@ -84,6 +87,12 @@ class SettingsScreen extends StatefulWidget {
 
   /// Opens 장치 연결 (내 콤마 card, bottom bar 연결).
   final VoidCallback? onOpenConnect;
+
+  /// Opens 차량 CAN 신호 설정. Null hides the entry.
+  final VoidCallback? onOpenCanSetup;
+
+  /// Native bird's-eye view, for its switches; null or unavailable hides them.
+  final BevFeed? bev;
 
   /// Bottom bar 로드뷰: back to the drive screen. Null pops this page when
   /// there is one under it.
@@ -487,6 +496,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (settings == null) return _homeChildren(context);
     return [
       _ConnectionOptions(settings: settings),
+      if (widget.onOpenCanSetup case final open?)
+        _BirdsEyeSection(
+          settings: settings,
+          bev: widget.bev,
+          onOpenCanSetup: open,
+        ),
       _RoadViewScreenSection(settings: settings),
       _LayerSection(settings: settings),
       _ShowroomSection(settings: settings),
@@ -1403,6 +1418,78 @@ class _RoadViewScreenSection extends StatelessWidget {
                     ),
                   ],
                 ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// 버드아이뷰: the switches need the native module, the CAN setup does not.
+class _BirdsEyeSection extends StatelessWidget {
+  const _BirdsEyeSection({
+    required this.settings,
+    required this.bev,
+    required this.onOpenCanSetup,
+  });
+
+  final SettingsController settings;
+  final BevFeed? bev;
+  final VoidCallback onOpenCanSetup;
+
+  @override
+  Widget build(BuildContext context) {
+    final value = settings.value;
+    final available = bev?.available ?? false;
+    final canRecognize = bev?.canRecognize ?? false;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const _SectionTitle('버드아이뷰'),
+        _SectionNote(
+          available
+              ? '콤마의 인식과 차의 CAN 신호${canRecognize ? ', 카메라 영상 인식을' : '를'} 합쳐 '
+                    '주행 화면에 실시간으로 그려요. 두 번 두드리면 리얼리티뷰로 바뀌어요.'
+              : '이 휴대폰에서는 버드아이뷰 화면을 쓸 수 없어요. CAN 신호 설정은 할 수 있어요.',
+        ),
+        Card(
+          child: Column(
+            children: [
+              if (available) ...[
+                SwitchListTile(
+                  key: const ValueKey('setting-birds-eye'),
+                  title: const Text('주행 화면을 버드아이뷰로'),
+                  subtitle: const Text('콤마 데이터가 올 때'),
+                  value: value.birdsEyeView,
+                  onChanged: (on) =>
+                      settings.update((s) => s.copyWith(birdsEyeView: on)),
+                ),
+                if (canRecognize)
+                  SwitchListTile(
+                    key: const ValueKey('setting-birds-eye-vision'),
+                    title: const Text('카메라 영상 인식'),
+                    subtitle: const Text(
+                      '레이더에 없는 차·사람·신호등을 이 휴대폰이 찾아요. 지원하는 칩에서만 돌고 배터리를 더 써요.',
+                    ),
+                    value: value.birdsEyeVision,
+                    onChanged: value.birdsEyeView
+                        ? (on) => settings.update(
+                            (s) => s.copyWith(birdsEyeVision: on),
+                          )
+                        : null,
+                  ),
+              ],
+              ListTile(
+                key: const ValueKey('settings-open-can-setup'),
+                title: const Text('차량 CAN 신호 설정'),
+                subtitle: const Text('차마다 다른 깜빡이·브레이크·문·전조등·사각지대 신호 찾기'),
+                trailing: const Icon(
+                  Icons.chevron_right_rounded,
+                  color: KovaTheme.accentText,
+                ),
+                onTap: onOpenCanSetup,
               ),
             ],
           ),

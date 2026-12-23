@@ -5,6 +5,7 @@ import 'package:kovalink/src/models/road_lane_color.dart';
 import 'package:kovalink/src/models/object_orientation.dart';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/rendering.dart';
 
 import '../../../models/road_scene.dart';
@@ -12,6 +13,9 @@ import 'fresh_projection.dart';
 import '../scene3d/road_world_painter.dart' show SceneLayers;
 import 'fresh_presentation_catalog.dart';
 import 'fresh_projected_asset.dart';
+import 'fresh_bev_style.dart';
+import '../scene3d/scene_director.dart' show BlindSpotMark;
+import '../scene3d/scene_markers.dart' show SceneMarkers;
 
 /// Clean-sheet Canvas-only road view. Pass the producer RoadScene, not a
 /// manually display-filtered clone. HUD/warnings/navigation remain the parent's job.
@@ -22,6 +26,7 @@ class FreshRoadPainter extends CustomPainter {
     this.layers = const SceneLayers(),
     this.viewport,
     this.egoModel,
+    this.blindSpots = const [],
   }) : _rawPreview = false,
        syntheticStyles = const {},
        syntheticEgoStyle = FreshPresentationStyle.sedan;
@@ -36,6 +41,7 @@ class FreshRoadPainter extends CustomPainter {
   }) : layers = const SceneLayers(),
        viewport = null,
        egoModel = null,
+       blindSpots = const [],
        _rawPreview = true,
        syntheticStyles = Map.unmodifiable(styles);
   final bool _rawPreview;
@@ -43,6 +49,11 @@ class FreshRoadPainter extends CustomPainter {
   final FreshPresentationStyle? syntheticEgoStyle;
 
   final VehicleModelLoadResult? egoModel;
+
+  /// Director blind-spot marks (raw-scene policy with fade). Drawn the
+  /// ID.4 BEV way: the car in the blind spot turns red and that side's lane
+  /// line glows red, stronger while the blinker points there.
+  final List<BlindSpotMark> blindSpots;
   final RoadScene scene;
   final bool night;
   final SceneLayers layers;
@@ -85,16 +96,35 @@ class FreshRoadPainter extends CustomPainter {
       _surface(canvas, camera, boundaries.first, boundaries.last);
     }
 
-    for (final edge in layers.lanes ? scene.roadEdges : <List<ScenePoint>>[]) {
-      final color = night ? const Color(0xff69767b) : const Color(0xffbbc0c5);
+    final edges = layers.lanes ? scene.roadEdges : <List<ScenePoint>>[];
+    for (var i = 0; i < edges.length; i++) {
+      final edge = edges[i];
+      final color = night ? const Color(0xff9aa1b0) : const Color(0xffa9b0b8);
       final extended = freshLaneDisplayPoints(edge);
       if (!identical(extended, edge)) {
         _line(canvas, camera, [extended.first, edge.first], color, 1.8);
       }
-      // Preserve the observed boundary path and road-surface geometry.
-      _line(canvas, camera, edge, color, 1.8);
+      if (!FreshBevStyle.usable(edge)) {
+        // Preserve the observed boundary path when it cannot be banded.
+        _line(canvas, camera, edge, color, 1.8);
+        continue;
+      }
+      // Curb: wide faint base plus a thin bright line (BEV app).
+      final std = i < scene.roadEdgeStds.length ? scene.roadEdgeStds[i] : 0.0;
+      final a = (std.isFinite ? .9 - std : .6).clamp(0.0, .6) / .6;
+      for (final (half, alpha) in [(.275, .12), (.08, .85)]) {
+        FreshBevStyle.ribbon(
+          canvas,
+          camera,
+          edge,
+          from: edge.first.forwardMeters,
+          to: edge.last.forwardMeters,
+          half: half,
+          up: .004,
+          color: (_) => color.withValues(alpha: alpha * a),
+        );
+      }
     }
-    if (layers.path && scene.plannedPathReported) _plannedPath(canvas, camera);
     for (final lane in layers.lanes ? lanes : <LaneLine>[]) {
       final confidence = _unit(lane.probability) * _unit(lane.fade);
       final status = RoadLaneColor.overrideArgb(scene, lane);
@@ -109,8 +139,25 @@ class FreshRoadPainter extends CustomPainter {
       final alpha = status != null
           ? (0.25 + 0.75 * lane.probability) * lane.fade.clamp(0.0, 1.0)
           : confidence * (lane.color == LaneLineColor.unknown ? .65 : 1);
+      if (FreshBevStyle.usable(lane.points) && alpha > .02) {
+        // Soft glow under the line (BEV app), same color, very faint.
+        FreshBevStyle.ribbon(
+          canvas,
+          camera,
+          lane.points,
+          from: lane.points.first.forwardMeters,
+          to: lane.points.last.forwardMeters,
+          half: lane.style == LaneLineStyle.doubleSolid ? .375 : .275,
+          up: .006,
+          color: (_) => color.withValues(alpha: alpha * (night ? .08 : .10)),
+        );
+      }
       _lane(canvas, camera, lane, color.withValues(alpha: alpha));
     }
+    if (layers.objects) _blindSpotLanes(canvas, camera, lanes);
+    if (layers.path && scene.plannedPathReported) _plannedPath(canvas, camera);
+    if (layers.lanes) _laneChangeArrow(canvas, camera, lanes);
+    if (layers.objects && layers.path) _leadGlow(canvas, camera);
 
     // Sort objects ONCE by center depth. No face/triangle sorting or mesh.
     // Live geometry uses the producer display list, including explicit empty.
@@ -304,24 +351,331 @@ class FreshRoadPainter extends CustomPainter {
     }
   }
 
-  void _plannedPath(Canvas c, FreshProjection p) {
-    // Narrow ribbon is a plan marker, NOT a claim of drivable road width.
-    final points = scene.plannedPath;
-    final tint = _cyan.withValues(alpha: scene.engaged ? 1 : .30);
-    for (var i = 1; i < points.length; i++) {
-      final a = points[i - 1], b = points[i];
-      if (!FreshProjection.valid(a) || !FreshProjection.valid(b)) continue;
-      final dx = b.forwardMeters - a.forwardMeters,
-          dy = b.leftMeters - a.leftMeters;
-      final length = math.sqrt(dx * dx + dy * dy);
-      if (!length.isFinite || length < .00001) continue;
-      ScenePoint side(ScenePoint v, double sign) => ScenePoint(
-        forwardMeters: v.forwardMeters - dy / length * .65 * sign,
-        leftMeters: v.leftMeters + dx / length * .65 * sign,
-        upMeters: v.upMeters,
-      );
-      _face(c, p, [side(a, 1), side(b, 1), side(b, -1), side(a, -1)], tint);
+  double get _seconds => scene.monotonicTimeNanos / 1e9;
+
+  /// Displayed lead car (same list the objects are drawn from), if any.
+  TrackedObject? get _lead {
+    for (final o in scene.renderedObjects) {
+      if (o.isLead &&
+          o.distanceMeters.isFinite &&
+          o.leftMeters.isFinite &&
+          !o.displayAsSideZone &&
+          (o.displayHoldUntilNanos == null ||
+              scene.monotonicTimeNanos <= o.displayHoldUntilNanos!)) {
+        return o;
+      }
     }
+    return null;
+  }
+
+  void _plannedPath(Canvas c, FreshProjection p) {
+    // Plan marker as in the BEV app: a 1.75 m ribbon fading with distance,
+    // a flowing rainbow with bright edges while engaged, faint gray when not.
+    // With a lead car it ends 1 m behind that car (Tesla-like); the fade is
+    // measured on the whole plan so a lead change does not flash the color.
+    final points = scene.plannedPath;
+    if (!FreshBevStyle.usable(points)) return;
+    final start = math.max(0.0, points.first.forwardMeters);
+    final full = points.last.forwardMeters;
+    if (!(full > start + 3)) return;
+    final lead = layers.objects ? _lead : null;
+    final cut = lead != null && lead.distanceMeters > 4
+        ? lead.distanceMeters - 1
+        : double.infinity;
+    final end = math.min(full, cut);
+    if (!(end > start + .5)) return;
+    final taper = math.min(2.5, (end - start) * .5);
+    double fade(double x) {
+      final t = ((x - start) / (full - start)).clamp(0.0, 1.0);
+      var f = (1 - t) * (1 - t);
+      if (end < full) f *= ((end - x) / taper).clamp(0.0, 1.0);
+      return f;
+    }
+
+    final engaged = scene.engaged;
+    final seconds = _seconds;
+    if (engaged) {
+      FreshBevStyle.ribbon(
+        c,
+        p,
+        points,
+        from: start,
+        to: end,
+        half: FreshBevStyle.pathHalfWidth,
+        up: .02,
+        step: 1,
+        color: (x) => FreshBevStyle.rainbowAt(
+          x,
+          seconds,
+        ).withValues(alpha: .55 * fade(x)),
+      );
+      for (final side in [-1.0, 1.0]) {
+        FreshBevStyle.ribbon(
+          c,
+          p,
+          points,
+          from: start,
+          to: end,
+          half: .06,
+          offset: side * FreshBevStyle.pathEdgeOffset,
+          up: .022,
+          step: 1,
+          color: (x) => FreshBevStyle.rainbowAt(
+            x,
+            seconds,
+          ).withValues(alpha: .9 * fade(x)),
+        );
+      }
+    } else {
+      final gray = night ? FreshBevStyle.pathOff : FreshBevStyle.pathOffDay;
+      FreshBevStyle.ribbon(
+        c,
+        p,
+        points,
+        from: start,
+        to: end,
+        half: FreshBevStyle.pathHalfWidth,
+        up: .02,
+        step: 1,
+        color: (x) => gray.withValues(alpha: .24 * fade(x)),
+      );
+    }
+  }
+
+  /// Soft glow in the path color under the lead car while engaged.
+  void _leadGlow(Canvas c, FreshProjection p) {
+    final lead = _lead;
+    if (lead == null || !scene.engaged || !scene.plannedPathReported) return;
+    final (length, width, _) = _dimensions(lead);
+    FreshBevStyle.glow(
+      c,
+      p,
+      ScenePoint(
+        forwardMeters: lead.distanceMeters + length / 2,
+        leftMeters: lead.leftMeters,
+        upMeters: .015,
+      ),
+      length * .95,
+      width * 1.25,
+      FreshBevStyle.rainbowAt(
+        lead.distanceMeters,
+        _seconds,
+      ).withValues(alpha: .45),
+    );
+  }
+
+  /// Inner lane line on one side (left: positive), or a straight stand-in
+  /// 1.8 m from the plan when that line is not reported.
+  List<ScenePoint> _innerLine(List<LaneLine> lanes, bool left) {
+    List<ScenePoint>? best;
+    var bestY = double.infinity;
+    for (final lane in lanes) {
+      if (!FreshBevStyle.usable(lane.points)) continue;
+      final y = FreshBevStyle.leftAt(lane.points, 5);
+      if (y == null || (left ? y <= .3 : y >= -.3) || y.abs() > 3.5) continue;
+      if (y.abs() < bestY) {
+        bestY = y.abs();
+        best = lane.points;
+      }
+    }
+    if (best != null) return best;
+    final sign = left ? 1.0 : -1.0;
+    final path = scene.plannedPath;
+    final base = FreshBevStyle.usable(path)
+        ? path
+        : const [
+            ScenePoint(forwardMeters: 0, leftMeters: 0),
+            ScenePoint(forwardMeters: 60, leftMeters: 0),
+          ];
+    return [
+      for (final v in base)
+        ScenePoint(
+          forwardMeters: v.forwardMeters,
+          leftMeters: v.leftMeters + sign * 1.8,
+        ),
+    ];
+  }
+
+  /// Visible blind-spot marks (measured cars and side zones) per side.
+  ///
+  /// Like the warning overlay this reads the raw objects only, so a display
+  /// hold can never create a blind-spot warning.
+  @visibleForTesting
+  Map<bool, double> get blindLaneStrength => _blindStrength;
+
+  Map<bool, double> get _blindStrength {
+    final out = <bool, double>{};
+    if (!scene.telemetryFresh) return out;
+    final raw = scene.withGeometry(
+      plannedPath: scene.plannedPath,
+      laneLines: scene.laneLines,
+      roadEdges: scene.roadEdges,
+      displayObjects: scene.objects,
+      displayObjectHeadings: const {},
+    );
+    for (final mark in SceneMarkers.displayBlindSpots(raw, blindSpots)) {
+      final k = _unit(mark.strength);
+      if (k > (out[mark.left] ?? 0)) out[mark.left] = k;
+    }
+    return out;
+  }
+
+  /// Blind spot, BEV/Tesla style: a faint red wash on the adjacent lane
+  /// beside/behind the ego and that side's lane line in red, bolder while
+  /// the blinker points there. The car itself is tinted in [_object].
+  void _blindSpotLanes(Canvas c, FreshProjection p, List<LaneLine> lanes) {
+    for (final entry in _blindStrength.entries) {
+      final left = entry.key, k = entry.value;
+      if (k < .02) continue;
+      final sign = left ? 1.0 : -1.0;
+      final line = _innerLine(lanes, left);
+      double ends(double x) =>
+          (math.min(x + 11, 2 - x) / 3).clamp(0.0, 1.0).toDouble();
+      FreshBevStyle.ribbon(
+        c,
+        p,
+        line,
+        from: -11,
+        to: 2,
+        half: 1.65,
+        offset: sign * 1.65,
+        up: .012,
+        step: 1,
+        color: (x) => FreshBevStyle.bsdRed.withValues(alpha: k * .18 * ends(x)),
+      );
+      final toward = left ? scene.leftBlinker : scene.rightBlinker;
+      final strength = k * (toward ? 1 : .55);
+      double lineFade(double x) => x < -5
+          ? ((x + 11) / 6).clamp(0.0, 1.0)
+          : x > 12
+          ? ((30 - x) / 18).clamp(0.0, 1.0)
+          : 1.0;
+      for (final (half, alpha) in [(.45, .25), (toward ? .15 : .10, .95)]) {
+        FreshBevStyle.ribbon(
+          c,
+          p,
+          line,
+          from: -11,
+          to: 30,
+          half: half,
+          up: .014,
+          step: 1,
+          color: (x) => FreshBevStyle.bsdRed.withValues(
+            alpha: strength * alpha * lineFade(x),
+          ),
+        );
+      }
+    }
+  }
+
+  /// Red tint for a car in a blind-spot mark (matched by id, else position).
+  double _danger(TrackedObject o) {
+    var k = 0.0;
+    for (final mark in blindSpots) {
+      final m = mark.object;
+      if (m == null) continue;
+      final same =
+          identical(m, o) ||
+          (m.id != null && m.id == o.id) ||
+          (m.id == null &&
+              (m.distanceMeters - o.distanceMeters).abs() < 1.5 &&
+              (m.leftMeters - o.leftMeters).abs() < 1.2);
+      if (same) k = math.max(k, _unit(mark.strength));
+    }
+    return k;
+  }
+
+  /// Amber lane-change arrow from the ego lane into the blinker side lane,
+  /// with chevrons flowing forward (BEV app). Only above 30 km/h, where a
+  /// blinker means a lane change rather than a turn.
+  void _laneChangeArrow(Canvas c, FreshProjection p, List<LaneLine> lanes) {
+    if (scene.leftBlinker == scene.rightBlinker) return;
+    if (!(scene.speedKph >= 30)) return;
+    final left = scene.leftBlinker;
+    final sign = left ? 1.0 : -1.0;
+    final inner = _innerLine(lanes, left);
+    final path = scene.plannedPath;
+    double center(double x) =>
+        FreshBevStyle.usable(path) ? FreshBevStyle.leftAt(path, x) ?? 0 : 0;
+    double target(double x) =>
+        (FreshBevStyle.leftAt(inner, x) ?? sign * 1.8) + sign * 1.75;
+    final arrow = <ScenePoint>[];
+    for (var i = 0; i <= 28; i++) {
+      final x = 4.0 + i;
+      var t = ((x - 7) / 20).clamp(0.0, 1.0);
+      t = t * t * (3 - 2 * t);
+      final y = center(x) + (target(x) - center(x)) * t;
+      arrow.add(ScenePoint(forwardMeters: x, leftMeters: y, upMeters: .024));
+    }
+    FreshBevStyle.ribbon(
+      c,
+      p,
+      arrow,
+      from: 4,
+      to: 32,
+      half: .55,
+      up: .024,
+      step: 1,
+      color: (x) => FreshBevStyle.blinkAmber.withValues(
+        alpha: .30 * ((x - 4) / 4).clamp(0.0, 1.0),
+      ),
+    );
+    // Arc length along the arrow for evenly spaced flowing chevrons.
+    final s = <double>[0];
+    for (var i = 1; i < arrow.length; i++) {
+      s.add(
+        s.last +
+            math.sqrt(
+              math.pow(arrow[i].forwardMeters - arrow[i - 1].forwardMeters, 2) +
+                  math.pow(arrow[i].leftMeters - arrow[i - 1].leftMeters, 2),
+            ),
+      );
+    }
+    (ScenePoint, double) at(double d) {
+      var i = 1;
+      while (i < arrow.length - 1 && s[i] < d) {
+        i++;
+      }
+      final a = arrow[i - 1], b = arrow[i];
+      final t = ((d - s[i - 1]) / math.max(1e-4, s[i] - s[i - 1])).clamp(
+        0.0,
+        1.0,
+      );
+      return (
+        FreshProjection.mix(a, b, t),
+        math.atan2(
+          b.leftMeters - a.leftMeters,
+          b.forwardMeters - a.forwardMeters,
+        ),
+      );
+    }
+
+    final total = s.last;
+    final phase = (_seconds / .8) % 1;
+    final count = (total / 9).round().clamp(2, 5);
+    for (var k = 0; k < count; k++) {
+      final u = (k + phase) / count;
+      final (tip, heading) = at(4 + (total - 8) * u);
+      FreshBevStyle.chevron(
+        c,
+        p,
+        tip,
+        heading,
+        .9,
+        1.1,
+        FreshBevStyle.blinkAmber.withValues(alpha: .85 * math.sin(math.pi * u)),
+      );
+    }
+    final (tip, heading) = at(total);
+    FreshBevStyle.chevron(
+      c,
+      p,
+      tip,
+      heading,
+      1.6,
+      1.8,
+      FreshBevStyle.blinkAmber.withValues(alpha: .9),
+    );
   }
 
   void _lane(Canvas c, FreshProjection p, LaneLine lane, Color color) {
@@ -446,7 +800,10 @@ class FreshRoadPainter extends CustomPainter {
         Color(
           _rawPreview
               ? _amber.toARGB32()
-              : o.displayPaint(_amber.toARGB32(), scene.monotonicTimeNanos),
+              : o.displayPaint(
+                  FreshBevStyle.bsdRed.toARGB32(),
+                  scene.monotonicTimeNanos,
+                ),
         ).withValues(alpha: .35),
       );
       return;
@@ -454,11 +811,16 @@ class FreshRoadPainter extends CustomPainter {
     final (length, width, height) = _dimensions(o);
     // Classification and appearance remain separate from display continuity.
     final baseBody = night ? 0xffaab0b7 : 0xffb9bec5;
-    final body = Color(
-      _rawPreview
-          ? baseBody
-          : o.displayPaint(baseBody, scene.monotonicTimeNanos),
-    );
+    final danger = _rawPreview ? 0.0 : _danger(o);
+    final body = Color.lerp(
+      Color(
+        _rawPreview
+            ? baseBody
+            : o.displayPaint(baseBody, scene.monotonicTimeNanos),
+      ),
+      FreshBevStyle.dangerPaint,
+      danger,
+    )!;
     final heading = o.motionHeadingRadians;
     final yaw = _rawPreview
         ? (heading != null && heading.isFinite ? heading : 0.0)
@@ -1068,6 +1430,7 @@ class FreshRoadPainter extends CustomPainter {
       night != oldDelegate.night ||
       !identical(egoModel, oldDelegate.egoModel) ||
       layers != oldDelegate.layers ||
+      !identical(blindSpots, oldDelegate.blindSpots) ||
       viewport != oldDelegate.viewport ||
       _rawPreview != oldDelegate._rawPreview ||
       syntheticStyles != oldDelegate.syntheticStyles ||

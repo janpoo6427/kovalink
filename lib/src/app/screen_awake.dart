@@ -31,6 +31,8 @@ class ScreenAwake extends NavigatorObserver {
     final enabled =
         _foreground &&
         (_page == KovaRoutes.drive ||
+            // Followed by eye for minutes with both hands on the car.
+            _page == KovaRoutes.canSetup ||
             (_keepSettingsOn && (_page?.startsWith('/settings/') ?? false)));
     if (_enabled == enabled) return;
     _enabled = enabled;

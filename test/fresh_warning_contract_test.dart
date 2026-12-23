@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kovalink/src/features/road_view/fresh_road/fresh_live_adapter.dart';
 import 'package:kovalink/src/features/road_view/fresh_road/fresh_projection.dart';
+import 'package:kovalink/src/features/road_view/fresh_road/fresh_road_painter.dart';
 import 'package:kovalink/src/features/road_view/road_view_screen.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_camera.dart';
 import 'package:kovalink/src/features/road_view/scene3d/scene_director.dart';
@@ -136,15 +137,7 @@ void main() {
       final actual = await pixels((c) => painter.paint(c, size));
       final expected = await pixels((c) {
         final raw = fixture.scene([lead, side]);
-        SceneMarkers.paintBlindSpots(
-          c,
-          FreshMarkerCamera(size),
-          raw,
-          frame.blindSpots,
-          egoLength: 4.6,
-          egoWidth: 1.85,
-          timeSeconds: 1,
-        );
+        // Blind spots moved to FreshRoadPainter (ID.4 BEV red lane/car).
         SceneMarkers.paintLeadBubble(
           c,
           FreshMarkerCamera(size),
@@ -166,6 +159,28 @@ void main() {
         equals(await pixels((c) {})),
       );
       expect(SceneDirector.blindSpotObject(held, left: false), isNull);
+      // ID.4 BEV red lane: raw marks light their side; a display hold alone
+      // never does, and neither does stale telemetry.
+      expect(
+        FreshRoadPainter(
+          scene: s,
+          night: true,
+          blindSpots: frame.blindSpots,
+        ).blindLaneStrength,
+        {true: 1.0},
+      );
+      expect(
+        FreshRoadPainter(scene: held, night: true).blindLaneStrength,
+        isEmpty,
+      );
+      expect(
+        FreshRoadPainter(
+          scene: RoadScene.unavailable,
+          night: true,
+          blindSpots: frame.blindSpots,
+        ).blindLaneStrength,
+        isEmpty,
+      );
     },
   );
   testWidgets(

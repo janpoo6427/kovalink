@@ -44,6 +44,8 @@ class AppSettings {
     this.showScenery = true,
     this.showHud = true,
     this.showNavigation = true,
+    this.birdsEyeView = true,
+    this.birdsEyeVision = true,
     this.demoMode = false,
     this.demoRoute = DemoRoute.city,
     this.vehicleModelId,
@@ -91,6 +93,11 @@ class AppSettings {
   final bool showScenery;
   final bool showHud;
   final bool showNavigation;
+
+  /// Builds with the bird's-eye module only: use it as the drive scene, and
+  /// recognise cars and people in the comma's camera video on this phone.
+  final bool birdsEyeView;
+  final bool birdsEyeVision;
   final bool demoMode;
   final DemoRoute demoRoute;
 
@@ -176,6 +183,8 @@ class AppSettings {
     bool? showScenery,
     bool? showHud,
     bool? showNavigation,
+    bool? birdsEyeView,
+    bool? birdsEyeVision,
     bool? demoMode,
     DemoRoute? demoRoute,
     String? vehicleModelId,
@@ -206,6 +215,8 @@ class AppSettings {
     showScenery: showScenery ?? this.showScenery,
     showHud: showHud ?? this.showHud,
     showNavigation: showNavigation ?? this.showNavigation,
+    birdsEyeView: birdsEyeView ?? this.birdsEyeView,
+    birdsEyeVision: birdsEyeVision ?? this.birdsEyeVision,
     demoMode: demoMode ?? this.demoMode,
     demoRoute: demoRoute ?? this.demoRoute,
     vehicleModelId: clearVehicleModel
@@ -245,6 +256,8 @@ class AppSettings {
     'showScenery': showScenery,
     'showHud': showHud,
     'showNavigation': showNavigation,
+    'birdsEyeView': birdsEyeView,
+    'birdsEyeVision': birdsEyeVision,
     'demoMode': demoMode,
     'demoRoute': demoRoute.name,
     'vehicleModelId': ?vehicleModelId,
@@ -321,6 +334,8 @@ class AppSettings {
       showScenery: flag('showScenery', defaults.showScenery),
       showHud: flag('showHud', defaults.showHud),
       showNavigation: flag('showNavigation', defaults.showNavigation),
+      birdsEyeView: flag('birdsEyeView', defaults.birdsEyeView),
+      birdsEyeVision: flag('birdsEyeVision', defaults.birdsEyeVision),
       demoMode: flag('demoMode', defaults.demoMode),
       demoRoute: pick(DemoRoute.values, 'demoRoute', defaults.demoRoute),
       vehicleModelId:

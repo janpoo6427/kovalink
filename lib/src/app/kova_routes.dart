@@ -12,6 +12,7 @@
 //   /settings/kovapilot        콤마 설정 웹 (요약's 콤마 설정 웹 열기)  replaces the tab shown
 //   /settings/install          설치 안내 (요약's link)           replaces the tab shown
 //   /settings/app/diagnostics  진단 (요약's link, 더 많은 앱 설정)  pushed
+//   /settings/app/can-setup    차량 CAN 신호 설정 (더 많은 앱 설정, drive screen banner)  pushed
 //   /settings/kovapilot/version  kovapilot 버전 (from the kovapilot tab)  pushed
 //
 // kovalink_mockup_1217 (janpoo 12/17 21:50, 승인 시안): settings tabs still
@@ -29,6 +30,7 @@ abstract final class KovaRoutes {
   static const settingsSession = '/settings/session';
   static const settingsKovapilot = '/settings/kovapilot';
   static const diagnostics = '/settings/app/diagnostics';
+  static const canSetup = '/settings/app/can-setup';
   static const kovapilotInfo = '/settings/kovapilot/info';
   static const kovapilotVersion = '/settings/kovapilot/version';
 

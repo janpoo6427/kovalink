@@ -2,6 +2,7 @@ import 'package:kovalink/src/models/vehicle_support_snapshot.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:kovalink/src/app/kova_routes.dart';
+import 'package:kovalink/src/features/can_setup/can_setup_screen.dart';
 import 'package:kovalink/src/features/connect/connect_screen.dart';
 import 'package:kovalink/src/features/kovapilot_git/kovapilot_version_screen.dart';
 import 'package:kovalink/src/features/settings/renderer_diagnostics_card.dart';
@@ -10,6 +11,8 @@ import 'package:kovalink/src/features/settings/kovaweb_tab.dart';
 import 'package:kovalink/src/features/settings/vehicle_model_import.dart';
 import 'package:kovalink/src/kova_params/kova_params_controller.dart';
 import 'package:kovalink/src/services/auto_connect_controller.dart';
+import 'package:kovalink/src/services/bev_feed.dart';
+import 'package:kovalink/src/services/can_setup_client.dart';
 import 'package:kovalink/src/services/comma_link.dart';
 import 'package:kovalink/src/services/gateway_controller.dart';
 import 'package:kovalink/src/services/vehicle_model_repository.dart';
@@ -33,6 +36,7 @@ class KovaLinkPages {
     this.autoConnect,
     this.link,
     this.kovawebCookies,
+    this.bev,
     this.drive,
   });
 
@@ -50,6 +54,9 @@ class KovaLinkPages {
 
   /// Whose kovaweb cookies the settings > kovapilot web view keeps.
   final KovawebCookieKeeper? kovawebCookies;
+
+  /// Native bird's-eye view; null or unavailable in builds without it.
+  final BevFeed? bev;
 
   /// The drive screen for [KovaRoutes.drive]; only the app sets it.
   final WidgetBuilder? drive;
@@ -83,6 +90,7 @@ class KovaLinkPages {
         null => null,
       },
       KovaRoutes.connect => connectPage(),
+      KovaRoutes.canSetup => canSetupPage(),
       KovaRoutes.diagnostics => RendererDiagnosticsPage.route(),
       KovaRoutes.kovapilotVersion => KovapilotVersionScreen.route(
         endpoint: kovaParams?.endpoint ?? settings?.value.settingsEndpoint,
@@ -110,6 +118,30 @@ class KovaLinkPages {
     ),
   );
 
+  /// Where the comma may be: the bird's-eye feed, the live connection, then
+  /// the addresses the app remembers.
+  Iterable<String> _commaHosts() => {
+    ?bev?.value.peer,
+    for (final url in [
+      controller.connectedEndpoint,
+      settings?.value.lastDeviceEndpoint,
+      ...?settings?.value.registeredCommas.map((c) => c.endpoints.origin),
+    ])
+      if (url != null) ?Uri.tryParse(url)?.host,
+  }.where((host) => host.isNotEmpty);
+
+  /// 차량 CAN 신호 설정: once per car, for the bird's-eye view.
+  Route<void> canSetupPage({bool fromSettings = false}) => KovaPageRoute(
+    name: KovaRoutes.canSetup,
+    builder: (context) => KovaPage(
+      title: '차량 CAN 신호 설정',
+      backTooltip: fromSettings
+          ? KovaRoutes.backToSettings
+          : KovaRoutes.backToDrive,
+      child: _CanSetupHost(hosts: _commaHosts),
+    ),
+  );
+
   Route<void> settingsPage(SettingsTab tab, {bool instant = false}) =>
       KovaPageRoute(
         name: settingsRoute(tab),
@@ -132,6 +164,9 @@ class KovaLinkPages {
               link: link,
               autoConnect: autoConnect,
               kovawebCookies: kovawebCookies,
+              bev: bev,
+              onOpenCanSetup: () =>
+                  KovaRoutes.open(context, canSetupPage(fromSettings: true)),
               onOpenConnect: () =>
                   KovaRoutes.open(context, connectPage(fromSettings: true)),
               onOpenRoadView: () =>
@@ -146,4 +181,21 @@ class KovaLinkPages {
           ),
         ),
       );
+}
+
+/// Makes the page's one UDP client; the screen starts and disposes it.
+class _CanSetupHost extends StatefulWidget {
+  const _CanSetupHost({required this.hosts});
+
+  final Iterable<String> Function() hosts;
+
+  @override
+  State<_CanSetupHost> createState() => _CanSetupHostState();
+}
+
+class _CanSetupHostState extends State<_CanSetupHost> {
+  late final _client = CanSetupClient(hosts: widget.hosts);
+
+  @override
+  Widget build(BuildContext context) => CanSetupScreen(client: _client);
 }
