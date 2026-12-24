@@ -325,8 +325,9 @@ class _DiagnosticCameraState extends State<_CameraConnectionCard>
   String? _endpoint;
   Object? _session;
   void _stop() {
-    if (_endpoint == null && !widget.controller.roadStream.cleanupBlocked)
+    if (_endpoint == null && !widget.controller.roadStream.cleanupBlocked) {
       return;
+    }
     _endpoint = null;
     _session = null;
     unawaited(widget.controller.roadStream.disconnect());
