@@ -652,21 +652,42 @@ class VehicleSignals {
     this.brake,
     this.door,
     this.steering,
+    this.latActive,
+    this.longActive,
+    this.aEgo,
+    this.gasPressed,
   });
   final bool? left, right, brake, door;
   final double? steering;
+
+  /// Independent control observations, never inferred from overall engaged.
+  final bool? latActive, longActive;
+
+  /// Wheel-speed acceleration estimate (m/s²), positive acceleration/negative
+  /// deceleration. Availability/gear gating belongs to the server.
+  final double? aEgo;
+
+  /// Pedal pressed, not pedal travel (%); may be reported in any gear.
+  final bool? gasPressed;
   factory VehicleSignals.fromJson(Map<String, dynamic> json) {
     bool? bit(String name) => switch (json[name]) {
       final bool v => v,
       _ => null,
     };
     final angle = json['steeringAngleDegrees'];
+    final acceleration = json['aEgo'];
     return VehicleSignals(
       left: bit('leftBlinker'),
       right: bit('rightBlinker'),
       brake: bit('brakeActive'),
       door: bit('doorOpen'),
       steering: angle is num && angle.isFinite ? angle.toDouble() : null,
+      latActive: bit('latActive'),
+      longActive: bit('longActive'),
+      aEgo: acceleration is num && acceleration.isFinite
+          ? acceleration.toDouble()
+          : null,
+      gasPressed: bit('gasPressed'),
     );
   }
 }

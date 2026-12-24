@@ -165,6 +165,55 @@ void main() {
     },
   );
   test(
+    'optional vehicle fields clear on the next live frame and lifecycle',
+    () async {
+      await bev.load();
+      await open();
+      gateway.frame(
+        wire()
+          ..['latActive'] = true
+          ..['longActive'] = false
+          ..['aEgo'] = -1.5
+          ..['gasPressed'] = false
+          ..['engaged'] = false,
+      );
+      sync();
+      await flush();
+      Map lastEgo() =>
+          (jsonDecode(
+                    calls
+                            .lastWhere(
+                              (c) =>
+                                  c.method == 'setFrame' &&
+                                  c.arguments is String,
+                            )
+                            .arguments
+                        as String,
+                  )
+                  as Map)['ego']
+              as Map;
+      expect(lastEgo()['lat'], true);
+      expect(lastEgo()['lon'], false);
+      expect(lastEgo()['acc'], -1.5);
+      expect(lastEgo()['gas'], false);
+      expect(lastEgo()['eng'], 0);
+      gateway.frame(wire());
+      sync();
+      await flush();
+      for (final key in ['lat', 'lon', 'acc', 'gas']) {
+        expect(lastEgo().containsKey(key), false);
+      }
+      sync(active: false);
+      await flush();
+      // Peer reset clears native Frame/guide; lifecycle does not send setFrame.
+      expect(
+        calls.lastWhere((c) => c.method == 'setGatewayPeer').arguments,
+        isNull,
+      );
+      expect(calls.lastWhere((c) => c.method == 'setGuide').arguments, isNull);
+    },
+  );
+  test(
     'no selected verified link means no receiver even with live gateway flag',
     () async {
       await bev.load();

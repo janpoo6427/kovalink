@@ -159,13 +159,15 @@ final class World {
       pathY = follow(pathY, f.path.y, k);
     }
     updateModel(f, k, kf, dt);
-    boolean lon = f.longActive, lat = f.latActive || lon;
-    // Gateway exposes overall engagement, not independent lateral/long flags.
-    // Use only the reported overall state for path emphasis, never invent flags.
-    boolean pathOn = f.gatewayFrame ? f.engagementKnown && f.engaged : lat;
-    pathAlpha += ((pathOn ? 1f : 0f) - pathAlpha) * kf;
-    rainbow += ((lon ? 1f : 0f) - rainbow) * kf;
-    green += ((lat && !lon ? 1f : 0f) - green) * kf;
+    boolean lon = f.longitudinalShown(), lat = f.lateralShown();
+    // Unknown gateway control loses its emphasis immediately, not after a fade.
+    // Longitudinal-only control must never imply lateral path activation.
+    if (f.gatewayFrame && !f.latActiveKnown) pathAlpha = 0f;
+    else pathAlpha += ((lat ? 1f : 0f) - pathAlpha) * kf;
+    if (f.gatewayFrame && !f.longActiveKnown) rainbow = 0f;
+    else rainbow += ((lon ? 1f : 0f) - rainbow) * kf;
+    if (f.gatewayFrame && !f.latActiveKnown) green = 0f;
+    else green += ((lat && !lon ? 1f : 0f) - green) * kf;
     lcState = f.lcState;
     lcSide = f.lcState > 0 && (f.lcDir == 1 || f.lcDir == 2) ? f.lcDir - 1 : -1;
     for (int s = 0; s < 2; s++) {

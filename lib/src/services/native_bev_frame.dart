@@ -24,6 +24,11 @@ Map<String, Object?> nativeBevFrame(RoadScene s) {
         _ => 'U',
       },
       if (s.engagementKnown) 'eng': s.engaged ? 1 : 0,
+      // Gateway-only strict booleans; legacy PR integer flags remain separate.
+      if (sig.latActive != null) 'lat': sig.latActive!,
+      if (sig.longActive != null) 'lon': sig.longActive!,
+      if (sig.aEgo != null && sig.aEgo!.isFinite) 'acc': sig.aEgo!,
+      if (sig.gasPressed != null) 'gas': sig.gasPressed!,
       if (sig.steering != null) 'str': sig.steering!,
       if (sig.brake != null) 'brk': sig.brake! ? 1 : 0,
       if (sig.left != null) 'bl': sig.left! ? 1 : 0,

@@ -48,6 +48,8 @@ public final class Frame {
   static volatile boolean laneLeadsSeen;
 
   public boolean gatewayFrame, engagementKnown = true;
+  /** Gateway availability is independent per field; false/zero are observations. */
+  public boolean latActiveKnown, longActiveKnown, accelKnown, gasKnown;
   public String missing = "";
   public int gatewayDoor = -1;
   public double t;
@@ -204,6 +206,7 @@ public final class Frame {
     JSONObject o = new JSONObject(json);
     Frame f = new Frame();
     f.gatewayFrame = o.optBoolean("gateway", false);
+    if (f.gatewayFrame) f.accel = Float.NaN;
     f.missing = o.optString("missing", "");
     f.gatewayDoor = o.optInt("gatewayDoor", -1);
     f.t = o.optDouble("t", 0);
@@ -233,13 +236,20 @@ public final class Frame {
     JSONObject e = o.optJSONObject("ego");
     if (e != null) {
       f.speed = (float) e.optDouble("spd", 0);
-      f.accel = (float) e.optDouble("acc", 0);
+      if (f.gatewayFrame) {
+        f.accel = finiteFloat(e, "acc");
+        f.accelKnown = Float.isFinite(f.accel);
+        f.gasKnown = e.opt("gas") instanceof Boolean;
+        f.gas = Boolean.TRUE.equals(e.opt("gas"));
+      } else {
+        f.accel = (float) e.optDouble("acc", 0);
+        f.gas = e.optInt("gas", 0) != 0;
+      }
       f.steer = (float) e.optDouble("str", 0);
       f.hasYaw = e.has("yaw");
       f.yaw = (float) e.optDouble("yaw", 0);
       f.gear = e.optString("gear", "U");
       f.brake = e.optInt("brk", 0) != 0;
-      f.gas = e.optInt("gas", 0) != 0;
       f.blinkL = e.optInt("bl", 0) != 0;
       f.blinkR = e.optInt("br", 0) != 0;
       f.bsdL = e.optInt("bsdL", 0) != 0;
@@ -251,9 +261,17 @@ public final class Frame {
       if (e.has("soc")) f.soc = (float) e.optDouble("soc", Double.NaN);
       f.engagementKnown = e.has("eng");
       f.engaged = e.optInt("eng", 0) != 0;
-      // lat: 조향 작동(상시조향 포함), lon: 종방향까지 작동. 예전 실시간 프레임엔 lon 이 없어 eng 로 대신한다.
-      f.latActive = e.optInt("lat", 0) != 0 || e.optInt("aol", 0) != 0;
-      f.longActive = e.has("lon") ? e.optInt("lon", 0) != 0 : !f.gatewayFrame && f.engaged;
+      if (f.gatewayFrame) {
+        // Neither engaged, aol nor the other axis can fill an unknown flag.
+        f.latActiveKnown = e.opt("lat") instanceof Boolean;
+        f.longActiveKnown = e.opt("lon") instanceof Boolean;
+        f.latActive = Boolean.TRUE.equals(e.opt("lat"));
+        f.longActive = Boolean.TRUE.equals(e.opt("lon"));
+      } else {
+        // Preserve legacy PR integer/aol/eng fallbacks outside the gateway.
+        f.latActive = e.optInt("lat", 0) != 0 || e.optInt("aol", 0) != 0;
+        f.longActive = e.has("lon") ? e.optInt("lon", 0) != 0 : f.engaged;
+      }
     }
     readLines(o.optJSONArray("lanes"), "c", f.lanes, f.gatewayFrame);
     readLines(o.optJSONArray("edges"), "s", f.edges, f.gatewayFrame);
@@ -296,6 +314,34 @@ public final class Frame {
       f.lcDir = f.model.laneChangeDir < 0 ? 1 : (f.model.laneChangeDir > 0 ? 2 : 0);
     }
     return f;
+  }
+
+  /** Gateway numbers must be real finite numbers, including negative and zero.
+   * Reject float overflow instead of passing infinity to the renderer. */
+  private static float finiteFloat(JSONObject object, String key) {
+    Object raw = object.opt(key);
+    if (!(raw instanceof Number)) return Float.NaN;
+    double value = ((Number) raw).doubleValue();
+    float narrowed = (float) value;
+    return Double.isFinite(value) && Float.isFinite(narrowed) ? narrowed : Float.NaN;
+  }
+
+  boolean lateralShown() { return gatewayFrame ? latActiveKnown && latActive : latActive || longActive; }
+  boolean longitudinalShown() { return gatewayFrame ? longActiveKnown && longActive : longActive; }
+
+  /** Compact HUD rows; unknown is not a confirmed off/zero observation. */
+  String gatewayControlText() {
+    return "횡 " + activeText(latActiveKnown, latActive) + " · 종 " + activeText(longActiveKnown, longActive);
+  }
+  private static String activeText(boolean known, boolean active) {
+    return !known ? "미수신" : active ? "켜짐" : "꺼짐";
+  }
+  String gatewayAccelerationText() {
+    return "차륜 가속 " + (accelKnown
+        ? String.format(java.util.Locale.US, "%+.1f m/s²", accel) : "미수신");
+  }
+  String gatewayGasText() {
+    return "가속페달 " + (!gasKnown ? "미수신" : gas ? "밟음" : "안 밟음");
   }
 
   private static Model model(JSONObject o) {

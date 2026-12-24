@@ -39,6 +39,80 @@ public final class GatewayContractTest {
     check(pedestrian.vehicles.isEmpty() && pedestrian.seen.size()==1);
     check("person".equals(pedestrian.seen.get(0).kind));
     close(pedestrian.seen.get(0).x,11.52f);
+    vehicleSignals();
     System.out.println("PASS production Frame+World: lane slots, valid-to-empty/missing geometry, bumper/camera offset, nullable navigation/card text, pedestrian carrier");
   }
+  static Frame gateway(String ego) throws Exception {
+    return Frame.parse("{\"gateway\":true,\"ego\":"+ego+"}");
+  }
+  static void vehicleSignals() throws Exception {
+    for (String raw : new String[]{"null", "\"false\"", "[]", "{}"}) {
+      Frame f=gateway("{\"lat\":"+raw+",\"lon\":"+raw+",\"acc\":"+raw+",\"gas\":"+raw+"}");
+      unknownSignals(f);
+    }
+    for (String raw : new String[]{"0", "1", "-1", "\"true\""}) {
+      Frame f=gateway("{\"lat\":"+raw+",\"lon\":"+raw+",\"gas\":"+raw+"}");
+      check(!f.latActiveKnown && !f.longActiveKnown && !f.gasKnown);
+    }
+    // Real parser boundary: booleans, numeric strings, NaN/Infinity, overflow.
+    for (String raw : new String[]{"true", "false", "\"0\"", "\"NaN\"", "\"Infinity\"", "NaN", "Infinity", "1e309", "1e40", "-1e40"}) {
+      Frame f=gateway("{\"acc\":"+raw+"}");
+      check(!f.accelKnown && Float.isNaN(f.accel));
+      check(f.gatewayAccelerationText().contains("미수신"));
+    }
+    unknownSignals(gateway("{}"));
+    unknownSignals(Frame.parse("{\"gateway\":true}"));
+    Frame zero=gateway("{\"lat\":false,\"lon\":false,\"acc\":0,\"gas\":false}");
+    check(zero.latActiveKnown && zero.longActiveKnown && zero.accelKnown && zero.gasKnown);
+    check(!zero.latActive && !zero.longActive && !zero.gas); close(zero.accel,0);
+    check(zero.gatewayControlText().equals("횡 꺼짐 · 종 꺼짐"));
+    check(zero.gatewayAccelerationText().equals("차륜 가속 +0.0 m/s²"));
+    check(zero.gatewayGasText().equals("가속페달 안 밟음"));
+    Frame lateral=gateway("{\"eng\":0,\"lat\":true,\"lon\":false,\"acc\":-2.75,\"gas\":true}");
+    check(!lateral.engaged && lateral.latActive && !lateral.longActive);
+    check(lateral.accelKnown && lateral.gasKnown && lateral.gas); close(lateral.accel,-2.75f);
+    check(lateral.gatewayAccelerationText().contains("-2.8"));
+    check(lateral.gatewayGasText().equals("가속페달 밟음"));
+    check(Float.isNaN(lateral.pedal) && !lateral.hasYaw && lateral.can==null);
+    World w=new World(); w.update(lateral,0.05f);
+    check(w.pathAlpha>0 && w.green>0 && w.rainbow==0);
+    Frame noLong=gateway("{\"eng\":0,\"lat\":true}");
+    check(noLong.latActiveKnown && !noLong.longActiveKnown);
+    w.update(noLong,0.05f);check(w.pathAlpha>0 && w.green>0 && w.rainbow==0);
+    check(noLong.gatewayControlText().equals("횡 켜짐 · 종 미수신"));
+    Frame longitudinal=gateway("{\"eng\":1,\"lon\":true,\"aol\":1}");
+    check(longitudinal.longActiveKnown && !longitudinal.latActiveKnown && !longitudinal.latActive);
+    w.update(longitudinal,0.05f);
+    check(w.pathAlpha==0 && w.green==0 && w.rainbow>0);
+    check(longitudinal.gatewayControlText().equals("횡 미수신 · 종 켜짐"));
+    Frame noGas=gateway("{\"lat\":true,\"lon\":true,\"acc\":1.25}");
+    check(noGas.latActiveKnown && noGas.longActiveKnown && noGas.accelKnown && !noGas.gasKnown);
+    Frame noAccel=gateway("{\"lat\":true,\"lon\":true,\"gas\":true}");
+    check(noAccel.latActiveKnown && noAccel.longActiveKnown && noAccel.gasKnown && !noAccel.accelKnown);
+    // Next-frame absence must clear active control immediately, not retain smoothing.
+    w.update(noGas,0.05f);check(w.pathAlpha>0 && w.rainbow>0);
+    Frame missing=gateway("{\"eng\":1}"); w.update(missing,0.05f);
+    unknownSignals(w.last);check(w.pathAlpha==0 && w.green==0 && w.rainbow==0);
+    // Do not add client-side D-only/vehicle eligibility gates.
+    for (String gear:new String[]{"P","R","N","D","U"}) {
+      Frame f=gateway("{\"gear\":\""+gear+"\",\"acc\":-1,\"gas\":true}");
+      check(f.accelKnown && f.gasKnown && f.gas);close(f.accel,-1);
+    }
+    // Original non-gateway PR compatibility (integer/aol/eng fallback).
+    Frame legacy=Frame.parse("{\"ego\":{\"eng\":1,\"lat\":0,\"acc\":-1,\"gas\":1}}");
+    check(legacy.longActive && !legacy.latActive && legacy.gas);close(legacy.accel,-1);
+    World old=new World();old.update(legacy,0.05f);check(old.pathAlpha>0 && old.rainbow>0);
+    Frame aol=Frame.parse("{\"ego\":{\"eng\":0,\"aol\":1}}");
+    check(aol.latActive && !aol.longActive);
+    System.out.println("PASS production Frame+World: strict nullable control/motion, finite numbers, signed accel, zero/false, independent axes, next-frame clear, HUD text, legacy compatibility");
+  }
+  static void unknownSignals(Frame f) {
+    check(!f.latActiveKnown && !f.longActiveKnown && !f.accelKnown && !f.gasKnown);
+    check(!f.latActive && !f.longActive && !f.gas && Float.isNaN(f.accel));
+    check(!f.lateralShown() && !f.longitudinalShown());
+    check(f.gatewayControlText().equals("횡 미수신 · 종 미수신"));
+    check(f.gatewayAccelerationText().equals("차륜 가속 미수신"));
+    check(f.gatewayGasText().equals("가속페달 미수신"));
+  }
+
 }

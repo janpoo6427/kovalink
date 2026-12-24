@@ -81,6 +81,7 @@ final class HudOverlay extends View {
     // 낮에는 왼쪽 글자 묶음(기어~앞차) 뒤에 반투명 흰 판. 흐린 낮의 회색 바탕에서도 글자가 읽히게.
     if (day > 0.05f) {
       float bottom = y0 + u * 13.5f + u * 7.5f + (f != null && f.lead != null ? u * 11.8f : u * 7.2f);
+      if (f != null && f.gatewayFrame) bottom += u * 10.5f;
       r.set(x0 - u * 1.8f, y0 - u * 4.2f, x0 + u * 34f, bottom);
       p.setStyle(Paint.Style.FILL);
       p.setColor(Color.argb(Math.round(205 * Math.min(1f, day * 1.4f)), 246, 248, 251));
@@ -120,19 +121,32 @@ final class HudOverlay extends View {
     if (f != null) {
       // 설정 속도 + 작동 표시
       float by = sy + u * 7.5f;
-      boolean on = f.gatewayFrame ? f.engaged : f.longActive || f.latActive;
+      boolean on = f.gatewayFrame ? f.lateralShown() || f.longitudinalShown() : f.longActive || f.latActive;
       // 롱컨까지 작동 파랑, 상시조향(조향만) 초록
-      int onColor = f.longActive ? BLUE : GREEN_ON;
+      int onColor = f.longitudinalShown() ? BLUE : GREEN_ON;
       r.set(x0, by, x0 + u * 15f, by + u * 6f);
       p.setStyle(Paint.Style.FILL);
       p.setColor(on ? Color.argb(60, Color.red(onColor), Color.green(onColor), Color.blue(onColor)) : Color.argb(40, 255, 255, 255));
       c.drawRoundRect(r, u * 3f, u * 3f, p);
-      if (f.engagementKnown) drawWheel(c, x0 + u * 3.2f, by + u * 3f, u * 1.9f, on ? onColor : DIM);
+      if (f.gatewayFrame ? f.latActiveKnown : f.engagementKnown)
+        drawWheel(c, x0 + u * 3.2f, by + u * 3f, u * 1.9f,
+            f.gatewayFrame ? (f.lateralShown() ? GREEN_ON : DIM) : (on ? onColor : DIM));
       p.setStyle(Paint.Style.FILL);
       p.setColor(on ? TEXT : DIM);
       p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
       p.setTextSize(u * 3.0f);
       c.drawText(f.setSpeed > 0 ? String.valueOf(f.setSpeed) : "--", x0 + u * 6.4f, by + u * 4.1f, p);
+
+      if (f.gatewayFrame) {
+        p.setTypeface(Typeface.DEFAULT);
+        p.setTextSize(u * 2.0f);
+        p.setColor(DIM);
+        // Separate bounded rows, not an ever-widening top badge strip.
+        String[] rows = {f.gatewayControlText(), f.gatewayAccelerationText(), f.gatewayGasText()};
+        for (int i = 0; i < rows.length; i++)
+          c.drawText(ellipsize(rows[i], u * 32f), x0, by + u * (9f + i * 3.2f), p);
+        by += u * 10.5f;
+      }
 
       // 깜빡이 뜻(차선 변경·회전·유턴)과 그렇게 본 까닭. 3D 화살표 모양과 같다.
       float chipY = by + u * 10f;
